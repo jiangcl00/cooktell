@@ -17,11 +17,12 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // never cache API / auth traffic
+  if (req.cache === 'no-store') return; // the check for a new version must reach the server
 
   if (req.mode === 'navigate') {
-    // network first, so a new deploy shows up immediately
+    // network first and past the browser's own cache, so a new deploy shows up immediately
     event.respondWith(
-      fetch(req)
+      fetch(new Request(req, { cache: 'no-cache' }))
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));

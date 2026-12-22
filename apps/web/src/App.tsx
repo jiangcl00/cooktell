@@ -7,6 +7,7 @@ import { TimerProvider } from './kitchen';
 import { FamilySetup, Login } from './pages/AuthPages';
 import { Shell, Splash } from './Shell';
 import { FeedbackProvider, useFeedback } from './ui';
+import { UpdateBar } from './update';
 
 export function App() {
   return (
@@ -14,6 +15,7 @@ export function App() {
       <FeedbackProvider>
         <TimerProvider>
           <Root />
+          <UpdateBar />
         </TimerProvider>
       </FeedbackProvider>
     </I18nProvider>

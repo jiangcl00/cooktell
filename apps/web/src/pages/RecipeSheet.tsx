@@ -1,28 +1,45 @@
 import {
+  addDays,
+  dayLabel,
   indexInventory,
   matchRecipe,
   missingAsWants,
+  netOfList,
   planCook,
   planShoppingAdd,
+  restorePlans,
+  undoCooking,
   uuid,
   type LineMatch,
+  type PlanItem,
   type Recipe,
 } from '@cooktell/core';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
-import { useFamily, useRun, useSettings, useToday } from '../store';
+import { useFamily, useRun, useSettings, useToday, useUndo } from '../store';
+import { haptic } from '../interact';
 import { Icon, Sheet, useFeedback } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
+import { Plate } from '../plate';
+import { CookMode, cookProgress } from './CookMode';
 
-export function RecipeSheet({ recipe, onClose }: { recipe: Recipe; onClose(): void }) {
+const PLAN_CHIP_DAYS = 7;
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+
+/** A recipe's detail; `plan` when opened from the meal plan (servings then follow the planned meal). */
+export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: PlanItem; onClose(): void }) {
   const s = useFamily();
   const settings = useSettings();
-  const { t, name, amount, title, steps } = useI18n();
+  const { t, lang, name, amount, title, steps, ago, list } = useI18n();
   const { toast, confirm } = useFeedback();
+  const undo = useUndo();
   const run = useRun();
   const today = useToday();
-  const [servings, setServings] = useState(recipe.servings);
+  const [servings, setServingsState] = useState(plan?.servings ?? recipe.servings);
   const [cooking, setCooking] = useState(false);
+  const [guided, setGuided] = useState(false);
+  const resumeAt = cookProgress(recipe.id);
+  const guideLabel = resumeAt > 0 ? t('cookMode.resume', { n: resumeAt }) : t('cookMode.start');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -33,19 +50,65 @@ export function RecipeSheet({ recipe, onClose }: { recipe: Recipe; onClose(): vo
   );
   const lineName = (l: LineMatch) => name(l.ing);
   const dishTitle = title(recipe);
+  const history = s.cooked.filter((c) => c.recipe_id === recipe.id);
+  const hidden = !recipe.family_id && settings.hiddenRecipes.includes(recipe.id);
+
+  async function setHidden(next: boolean) {
+    if (!(await run({ t: 'recipe.hide', id: recipe.id, hidden: next }))) return;
+    if (next) undo(t('recipe.hidden', { title: dishTitle }), [{ t: 'recipe.hide', id: recipe.id, hidden: false }]);
+    else toast(t('recipe.unhidden', { title: dishTitle }));
+  }
+  const planned = s.plans.filter((p) => p.recipe_id === recipe.id && !p.done && p.day >= today);
+  const chipDays = Array.from({ length: PLAN_CHIP_DAYS }, (_, i) => addDays(today, i));
+
+  function setServings(next: number) {
+    setServingsState(next);
+    if (plan && next !== plan.servings) void run({ t: 'plan.update', id: plan.id, patch: { servings: next } });
+  }
+
+  async function togglePlan(day: string) {
+    const label = dayLabel(lang, day, today);
+    const existing = planned.filter((p) => p.day === day);
+    if (existing.length) {
+      if (!(await run({ t: 'plan.delete', ids: existing.map((p) => p.id) }))) return;
+      undo(t('plan.removed', { title: dishTitle }), restorePlans(existing, uuid));
+    } else if (await run({ t: 'plan.add', items: [{ id: uuid(), day, recipe_id: recipe.id, servings }] })) {
+      toast(t('plan.added', { day: label }));
+    }
+  }
+
+  // only what the list does not cover yet, so pressing "add missing" twice does not double the amounts
+  const unlisted = netOfList(missingAsWants(m, lineName), s.shopping);
 
   async function addMissing() {
     setBusy(true);
-    const wants = missingAsWants(m, lineName);
-    const plan = planShoppingAdd(wants, s.shopping, dishTitle, uuid);
+    const wants = unlisted;
+    const add = planShoppingAdd(wants, s.shopping, dishTitle, uuid);
     const ok = await run(
-      plan.inserts.length > 0 && { t: 'shop.add', items: plan.inserts },
-      ...plan.bumps.map((b) => ({ t: 'shop.bump' as const, id: b.id, delta: b.delta })),
+      add.inserts.length > 0 && { t: 'shop.add', items: add.inserts },
+      ...add.bumps.map((b) => ({ t: 'shop.bump' as const, id: b.id, delta: b.delta })),
     );
     setBusy(false);
     if (!ok) return;
-    if (plan.inserts.length + plan.bumps.length === 0) toast(t('recipe.alreadyOnList'));
-    else toast(t('recipe.addedMissing', { names: wants.map((w) => w.name).join('、') }));
+    if (add.inserts.length + add.bumps.length === 0) toast(t('recipe.alreadyOnList'));
+    else toast(t('recipe.addedMissing', { names: list(wants.map((w) => w.name)) }));
+  }
+
+  /** what one missing line would put on the list, and whether the list already covers it */
+  function wantOf(l: LineMatch) {
+    const [want] = netOfList(missingAsWants({ ...m, missing: [l] }, lineName), s.shopping);
+    return { want, listed: !want };
+  }
+
+  function addOne(l: LineMatch) {
+    const { want } = wantOf(l);
+    if (!want) return;
+    const add = planShoppingAdd([want], s.shopping, dishTitle, uuid);
+    haptic('tap');
+    void run(
+      add.inserts.length > 0 && { t: 'shop.add', items: add.inserts },
+      ...add.bumps.map((b) => ({ t: 'shop.bump' as const, id: b.id, delta: b.delta })),
+    ).then((ok) => ok && toast(t('inv.addedToList', { name: want.name })));
   }
 
   async function remove() {
@@ -55,7 +118,12 @@ export function RecipeSheet({ recipe, onClose }: { recipe: Recipe; onClose(): vo
 
   return (
     <Sheet
-      title={dishTitle}
+      title={
+        <span className="sheet-dish">
+          <Plate recipe={recipe} size={52} />
+          <span>{dishTitle}</span>
+        </span>
+      }
       onClose={onClose}
       actions={
         recipe.family_id ? (
@@ -67,13 +135,30 @@ export function RecipeSheet({ recipe, onClose }: { recipe: Recipe; onClose(): vo
               <Icon name="trash" />
             </button>
           </>
-        ) : undefined
+        ) : (
+          <button
+            className="icon-btn"
+            onClick={() => void setHidden(!hidden)}
+            aria-label={hidden ? t('recipe.unhide') : t('recipe.hide')}
+            title={hidden ? t('recipe.unhide') : t('recipe.hide')}
+          >
+            <Icon name={hidden ? 'eye' : 'eyeOff'} />
+          </button>
+        )
       }
       footer={
         <div className="row gap">
-          <button className="btn ghost grow" disabled={busy || m.missing.length === 0} onClick={addMissing}>
-            <Icon name="cart" size={18} /> {t('recipe.addMissing', { n: m.missing.length })}
-          </button>
+          {unlisted.length > 0 ? (
+            <button className="btn ghost grow" disabled={busy} onClick={addMissing}>
+              <Icon name="cart" size={18} /> {t('recipe.addMissing', { n: unlisted.length })}
+            </button>
+          ) : (
+            steps(recipe).length > 0 && (
+              <button className="btn ghost" onClick={() => setGuided(true)}>
+                <Icon name="play" size={16} /> {guideLabel}
+              </button>
+            )
+          )}
           <button className={`btn grow ${m.canMake ? 'primary' : 'soft'}`} onClick={() => setCooking(true)}>
             <Icon name="check" size={18} /> {t('recipe.cooked')}
           </button>
@@ -96,13 +181,42 @@ export function RecipeSheet({ recipe, onClose }: { recipe: Recipe; onClose(): vo
           )}
         </div>
         <div className="stepper" aria-label={t('recipe.servingsN', { n: servings })}>
-          <button onClick={() => setServings((v) => Math.max(1, v - 1))} aria-label="-">
+          <button onClick={() => setServings(Math.max(1, servings - 1))} aria-label="-">
             <Icon name="minus" size={16} />
           </button>
           <span>{t('recipe.servingsN', { n: servings })}</span>
-          <button onClick={() => setServings((v) => Math.min(20, v + 1))} aria-label="+">
+          <button onClick={() => setServings(Math.min(20, servings + 1))} aria-label="+">
             <Icon name="plus" size={16} />
           </button>
+        </div>
+      </div>
+
+      {hidden && (
+        <p className="muted small history-line">
+          <Icon name="eyeOff" size={14} /> {t('recipe.isHidden')}
+        </p>
+      )}
+
+      {history.length > 0 && (
+        <p className="muted small history-line">
+          <Icon name="clock" size={14} /> {t('cook.lastCooked', { when: ago(history[0].cooked_at) })} · {t('cook.timesCooked', { n: history.length })}
+        </p>
+      )}
+
+      <div className="plan-chips">
+        <span className="small muted">
+          <Icon name="calendar" size={14} /> {t('plan.addTo')}
+        </span>
+        <div className="chips">
+          {chipDays.map((day) => {
+            const on = planned.some((p) => p.day === day);
+            return (
+              <button key={day} className={`chip day ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => void togglePlan(day)}>
+                {on && <Icon name="check" size={12} />}
+                {cap(dayLabel(lang, day, today).replace(/ \d+\/\d+$/, ''))}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -128,12 +242,31 @@ export function RecipeSheet({ recipe, onClose }: { recipe: Recipe; onClose(): vo
               {l.state === 'assumed' && t('recipe.assumed')}
               {l.state === 'short' && t('recipe.short', { amt: amount(l.deficit, l.ing.unit) })}
               {l.state === 'missing' && t('recipe.missing')}
+              {m.missing.includes(l) &&
+              (wantOf(l).listed ? (
+                <span className="line-listed" title={t('recipe.onList')} aria-label={t('recipe.onList')}>
+                  <Icon name="cart" size={15} />
+                  <Icon name="check" size={11} />
+                </span>
+              ) : (
+                <button className="line-add" onClick={() => addOne(l)} aria-label={t('recipe.addOne', { name: lineName(l) })} title={t('recipe.addOne', { name: lineName(l) })}>
+                  <Icon name="cart" size={15} />
+                  <Icon name="plus" size={11} />
+                </button>
+              ))}
             </span>
           </li>
         ))}
       </ul>
 
-      <h4 className="section-title">{t('recipe.steps')}</h4>
+      <div className="row between steps-head">
+        <h4 className="section-title">{t('recipe.steps')}</h4>
+        {steps(recipe).length > 0 && (
+          <button className="btn tiny soft" onClick={() => setGuided(true)}>
+            <Icon name="play" size={14} /> {guideLabel}
+          </button>
+        )}
+      </div>
       {steps(recipe).length ? (
         <ol className="steps">
           {steps(recipe).map((st, i) => (
@@ -144,16 +277,39 @@ export function RecipeSheet({ recipe, onClose }: { recipe: Recipe; onClose(): vo
         <p className="muted">{t('recipe.noSteps')}</p>
       )}
 
-      {cooking && <CookSheet recipe={recipe} servings={servings} onClose={() => setCooking(false)} onDone={onClose} />}
+      {guided && (
+        <CookMode
+          recipe={recipe}
+          lines={m.lines.filter((l) => l.state !== 'skip')}
+          onClose={() => setGuided(false)}
+          onFinish={() => {
+            setGuided(false);
+            setCooking(true);
+          }}
+        />
+      )}
+      {cooking && <CookSheet recipe={recipe} servings={servings} plan={plan} onClose={() => setCooking(false)} onDone={onClose} />}
       {editing && <RecipeEditor recipe={recipe} onClose={() => setEditing(false)} />}
     </Sheet>
   );
 }
 
-function CookSheet({ recipe, servings, onClose, onDone }: { recipe: Recipe; servings: number; onClose(): void; onDone(): void }) {
+function CookSheet({
+  recipe,
+  servings,
+  plan,
+  onClose,
+  onDone,
+}: {
+  recipe: Recipe;
+  servings: number;
+  plan?: PlanItem;
+  onClose(): void;
+  onDone(): void;
+}) {
   const s = useFamily();
   const settings = useSettings();
-  const { t, name, amount, title } = useI18n();
+  const { t, name, amount, title, list } = useI18n();
   const { toast } = useFeedback();
   const run = useRun();
   const today = useToday();
@@ -177,23 +333,30 @@ function CookSheet({ recipe, servings, onClose, onDone }: { recipe: Recipe; serv
     const deductions = lines
       .map((l, i) => ({ inventory_id: l.inventory_id, amount: Math.max(0, Number(amounts[i]) || 0) }))
       .filter((d) => d.amount > 0);
-    const ok = await run({ t: 'cook', recipe_id: recipe.id, title: recipe.title, servings, deductions });
+    // the meal this cooking fulfils: the one it was opened from, else the earliest one due by today
+    const meal =
+      (plan && !plan.done ? plan : undefined) ??
+      s.plans.filter((p) => p.recipe_id === recipe.id && !p.done && p.day <= today).sort((a, b) => a.day.localeCompare(b.day))[0];
+    const cook = { t: 'cook' as const, recipe_id: recipe.id, title: recipe.title, servings, deductions, log_id: uuid() };
+    const ok = await run(cook, meal && { t: 'plan.update', id: meal.id, patch: { done: true } });
     setBusy(false);
     if (!ok) return;
     const usedUp = lines.filter((l, i) => (Number(amounts[i]) || 0) >= l.item.quantity - 1e-9 && l.item.quantity > 0).map((l) => l.item);
     onClose();
     onDone();
-    const plan = planShoppingAdd(
+    const restock = planShoppingAdd(
       usedUp.map((i) => ({ name: i.name, key: i.ingredient_key, qty: null, unit: null })),
       s.shopping,
       recipe.title,
       uuid,
     );
-    if (plan.inserts.length) {
-      toast(`${t('cookSheet.done')} ${t('cookSheet.usedUp', { names: usedUp.map((i) => name(i)).join('、') })}`, {
-        action: { label: t('cookSheet.addUsedUp'), run: () => void run({ t: 'shop.add', items: plan.inserts }) },
+    // cooked the wrong dish, or tapped too soon: one tap puts everything back
+    const takeBack = { label: t('common.undo'), run: () => void run(...undoCooking(cook, meal?.id)).then((done) => done && toast(t('cookSheet.undone'))) };
+    if (restock.inserts.length) {
+      toast(`${t('cookSheet.done')} ${t('cookSheet.usedUp', { names: list(usedUp.map((i) => name(i))) })}`, {
+        action: [{ label: t('cookSheet.addUsedUp'), run: () => void run({ t: 'shop.add', items: restock.inserts }) }, takeBack],
       });
-    } else toast(t('cookSheet.done'));
+    } else toast(t('cookSheet.done'), { action: takeBack });
   }
 
   return (

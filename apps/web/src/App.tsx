@@ -3,6 +3,7 @@ import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@s
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearUserCache, familiesKey, getSupabase, safeStorage } from './config';
 import { I18nProvider, useI18n } from './i18n';
+import { TimerProvider } from './kitchen';
 import { FamilySetup, Login } from './pages/AuthPages';
 import { Shell, Splash } from './Shell';
 import { FeedbackProvider, useFeedback } from './ui';
@@ -11,7 +12,9 @@ export function App() {
   return (
     <I18nProvider>
       <FeedbackProvider>
-        <Root />
+        <TimerProvider>
+          <Root />
+        </TimerProvider>
       </FeedbackProvider>
     </I18nProvider>
   );

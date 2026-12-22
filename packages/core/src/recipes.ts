@@ -1,5 +1,5 @@
 import { getIngredient } from './catalog';
-import type { Recipe, RecipeIngredient } from './types';
+import type { FamilySettings, Recipe, RecipeIngredient } from './types';
 
 /**
  * Compact ingredient spec: "key qty unit[?]" or "key[?]" (= 适量 / to taste). "?" marks optional.
@@ -190,4 +190,17 @@ export function recipeTitle(r: Recipe, lang: 'zh' | 'en'): string {
 
 export function recipeSteps(r: Recipe, lang: 'zh' | 'en'): string[] {
   return lang === 'en' && r.steps_en?.length ? r.steps_en : r.steps;
+}
+
+/** The hidden-recipe list with `id` hidden or shown again (order kept, no duplicates). */
+export function withHidden(list: readonly string[] | undefined, id: string, hidden: boolean): string[] {
+  const rest = (list ?? []).filter((x) => x !== id);
+  return hidden ? [...rest, id] : rest;
+}
+
+/** The recipes to offer when choosing what to cook: the family's own, plus the built-ins it has not hidden. */
+export function visibleRecipes(familyRecipes: Recipe[], settings: FamilySettings): Recipe[] {
+  if (settings.hideBuiltin) return familyRecipes;
+  const hidden = new Set(settings.hiddenRecipes ?? []);
+  return [...familyRecipes, ...BUILTIN_RECIPES.filter((r) => !hidden.has(r.id))];
 }

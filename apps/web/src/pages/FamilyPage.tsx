@@ -1,4 +1,4 @@
-import { leaveFamily, rotateInviteCode, setDisplayName, settingsOf, type FamilySettings } from '@cooktell/core';
+import { BUILTIN_RECIPES, leaveFamily, rotateInviteCode, setDisplayName, settingsOf, type FamilySettings } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { APP_VERSION } from '../config';
@@ -17,10 +17,11 @@ export function inviteLink(code: string): string {
 export function FamilyPage({ account }: { account: Account }) {
   const s = useFamily();
   const repo = useRepo();
-  const { t, lang, setLang } = useI18n();
+  const { t, lang, setLang, title } = useI18n();
   const { toast, confirm } = useFeedback();
   const run = useRun();
   const settings = settingsOf(s.family);
+  const hiddenRecipes = settings.hiddenRecipes.map((id) => BUILTIN_RECIPES.find((r) => r.id === id)).filter((r) => r != null);
   const me = s.members.find((m) => m.user_id === s.userId);
   const [familyName, setFamilyName] = useState(s.family?.name ?? '');
   const [myName, setMyName] = useState(me?.display_name ?? '');
@@ -176,6 +177,24 @@ export function FamilyPage({ account }: { account: Account }) {
         <Toggle checked={settings.assumeStaples} onChange={(v) => setSetting({ assumeStaples: v })} label={t('fam.assumeStaples')} />
         <Toggle checked={settings.assumeAromatics} onChange={(v) => setSetting({ assumeAromatics: v })} label={t('fam.assumeAromatics')} />
         <Toggle checked={settings.hideBuiltin} onChange={(v) => setSetting({ hideBuiltin: v })} label={t('fam.hideBuiltin')} />
+        {hiddenRecipes.length > 0 && (
+          <div className="field hidden-recipes">
+            <span>{t('fam.hiddenRecipes', { n: hiddenRecipes.length })}</span>
+            <ul className="chips">
+              {hiddenRecipes.map((r) => (
+                <li key={r.id}>
+                  <button
+                    className="chip day"
+                    onClick={() => void run({ t: 'recipe.hide', id: r.id, hidden: false })}
+                    aria-label={`${t('fam.unhide')} ${title(r)}`}
+                  >
+                    {title(r)} <Icon name="eye" size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div className="field">
           <span>{t('fam.language')}</span>
           <Segmented

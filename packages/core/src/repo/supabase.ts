@@ -1,12 +1,22 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { tsMs } from '../dates';
-import type { Family, FamilyData, InventoryItem, Member, Recipe, ShoppingItem } from '../types';
+import { addDays, todayStr, tsMs } from '../dates';
+import type { CookEntry, Family, FamilyData, FamilySettings, InventoryItem, Member, PlanItem, Recipe, ShoppingItem } from '../types';
+import { withHidden } from '../recipes';
 import { applyMutation, type Mutation } from './mutations';
 import { Emitter, uuid, type Connection, type FamilyRepo, type FamilyState, type KV } from './repo';
 
 type Row = { id: string; updated_at: string };
-type TableKey = 'inventory' | 'shopping' | 'recipes';
-const TABLES: Record<TableKey, string> = { inventory: 'inventory_items', shopping: 'shopping_items', recipes: 'recipes' };
+type TableKey = 'inventory' | 'shopping' | 'recipes' | 'plans' | 'cooked';
+const TABLES: Record<TableKey, string> = {
+  inventory: 'inventory_items',
+  shopping: 'shopping_items',
+  recipes: 'recipes',
+  plans: 'meal_plans',
+  cooked: 'cook_log',
+};
+/** meal plans older than this are not loaded */
+const PLAN_DAYS_BACK = 14;
+const HISTORY_LIMIT = 200;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function parseJson<T>(v: unknown, fallback: T): T {
@@ -72,11 +82,46 @@ export function normRecipe(r: any): Recipe {
   };
 }
 
+export function normPlan(r: any): PlanItem {
+  return {
+    id: r.id,
+    family_id: r.family_id,
+    day: String(r.day ?? '').slice(0, 10),
+    recipe_id: r.recipe_id ?? '',
+    servings: Number(r.servings ?? 2),
+    done: !!r.done,
+    note: r.note ?? null,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+    updated_by: r.updated_by ?? null,
+  };
+}
+
+export function normCook(r: any): CookEntry & { updated_at: string } {
+  return {
+    id: r.id,
+    family_id: r.family_id,
+    recipe_id: r.recipe_id ?? '',
+    recipe_title: r.recipe_title ?? '',
+    servings: Number(r.servings ?? 2),
+    cooked_by: r.cooked_by ?? null,
+    cooked_at: r.cooked_at,
+    // log rows never change; this only feeds the "newer row wins" merge
+    updated_at: r.cooked_at,
+  };
+}
+
 export function normFamily(r: any): Family {
   return { ...r, settings: parseJson(r.settings, {}) } as Family;
 }
 
-const NORM: Record<TableKey, (r: any) => any> = { inventory: normInventory, shopping: normShopping, recipes: normRecipe };
+const NORM: Record<TableKey, (r: any) => any> = {
+  inventory: normInventory,
+  shopping: normShopping,
+  recipes: normRecipe,
+  plans: normPlan,
+  cooked: normCook,
+};
 
 // ---------------------------------------------------------------------------
 // Offline queue
@@ -173,7 +218,13 @@ export interface SupabaseRepoOptions {
 export class SupabaseFamilyRepo implements FamilyRepo {
   readonly mode = 'cloud' as const;
   private emitter = new Emitter();
-  private maps: Record<TableKey, Map<string, any>> = { inventory: new Map(), shopping: new Map(), recipes: new Map() };
+  private maps: Record<TableKey, Map<string, any>> = {
+    inventory: new Map(),
+    shopping: new Map(),
+    recipes: new Map(),
+    plans: new Map(),
+    cooked: new Map(),
+  };
   private family: Family | null = null;
   private members: Member[] = [];
   private tomb = new Set<string>();
@@ -223,6 +274,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         inventory: [...this.maps.inventory.values()],
         shopping: [...this.maps.shopping.values()].sort((a, b) => tsMs(a.created_at) - tsMs(b.created_at)),
         recipes: [...this.maps.recipes.values()],
+        plans: [...this.maps.plans.values()].sort((a, b) => a.day.localeCompare(b.day) || tsMs(a.created_at) - tsMs(b.created_at)),
+        cooked: [...this.maps.cooked.values()].sort((a, b) => tsMs(b.cooked_at) - tsMs(a.cooked_at)),
       };
       const ctx = { now: new Date().toISOString(), userId: this.userId, familyId: this.familyId };
       for (const op of this.queue) data = applyMutation(data, op.m, ctx);
@@ -285,6 +338,22 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         this.sb.from('inventory_items').select('*').eq('family_id', fid).order('created_at').abortSignal(s).retry(false),
         this.sb.from('shopping_items').select('*').eq('family_id', fid).order('created_at').abortSignal(s).retry(false),
         this.sb.from('recipes').select('*').eq('family_id', fid).order('created_at').abortSignal(s).retry(false),
+        this.sb
+          .from('meal_plans')
+          .select('*')
+          .eq('family_id', fid)
+          .gte('day', addDays(todayStr(), -PLAN_DAYS_BACK))
+          .order('day')
+          .abortSignal(s)
+          .retry(false),
+        this.sb
+          .from('cook_log')
+          .select('*')
+          .eq('family_id', fid)
+          .order('cooked_at', { ascending: false })
+          .limit(HISTORY_LIMIT)
+          .abortSignal(s)
+          .retry(false),
       ]);
     } finally {
       clearTimeout(timer);
@@ -301,7 +370,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
       }
       return;
     }
-    const [fam, mem, inv, shop, rec] = res;
+    const [fam, mem, inv, shop, rec, plans, cooked] = res;
     if (!fam.data) {
       // removed from the family (or it was deleted): nothing queued for it can ever be applied
       this.error = 'family-not-found';
@@ -315,6 +384,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
     this.replaceTable('inventory', inv.data ?? []);
     this.replaceTable('shopping', shop.data ?? []);
     this.replaceTable('recipes', rec.data ?? []);
+    this.replaceTable('plans', plans.data ?? []);
+    this.replaceTable('cooked', cooked.data ?? []);
     this.ready = true;
     this.backOnline(true);
     this.changed();
@@ -605,9 +676,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
           at: new Date().toISOString(),
           family: this.family,
           members: this.members,
-          inventory: [...this.maps.inventory.values()],
-          shopping: [...this.maps.shopping.values()],
-          recipes: [...this.maps.recipes.values()],
+          ...Object.fromEntries((Object.keys(TABLES) as TableKey[]).map((k) => [k, [...this.maps[k].values()]])),
         }),
       );
     } catch {
@@ -652,6 +721,36 @@ export class SupabaseFamilyRepo implements FamilyRepo {
       // a resend of an insert that had already landed: pick those rows up as they are now
       this.upsertRows(key, (await this.request((s) => this.sb.from(table).select('*').in('id', missing).abortSignal(s).retry(false))) ?? []);
     }
+  }
+
+  /**
+   * Change the family settings without losing a family member's change: read the row as it is now,
+   * apply `change`, and write only if nobody wrote in between (else read again). The local copy may
+   * be stale here, since a refresh sends the queue before its own read comes back.
+   */
+  private async writeSettings(change: (cur: FamilySettings) => FamilySettings, extra: Record<string, unknown> = {}): Promise<void> {
+    const sb = this.sb;
+    const fid = this.familyId;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const cur = await this.request((s) => sb.from('families').select('*').eq('id', fid).abortSignal(s).retry(false).maybeSingle());
+      if (!cur) return; // not visible any more (left the family): nothing to change
+      const fam = normFamily(cur);
+      const row = await this.request((s) =>
+        sb
+          .from('families')
+          .update({ ...extra, settings: change(fam.settings ?? {}) })
+          .eq('id', fid)
+          .eq('updated_at', fam.updated_at)
+          .select()
+          .abortSignal(s)
+          .maybeSingle(),
+      );
+      if (row) {
+        this.family = normFamily(row);
+        return;
+      }
+    }
+    throw new SyncError('family settings keep changing; try again', 409, 'conflict');
   }
 
   private async send(op: QueuedOp): Promise<void> {
@@ -712,11 +811,31 @@ export class SupabaseFamilyRepo implements FamilyRepo {
               p_title: m.title,
               p_servings: m.servings,
               p_deductions: m.deductions,
-              p_op: op.id,
+              // the history entry is stored under this id, so the one shown on screen is the one the server keeps
+              p_op: m.log_id ?? op.id,
             })
             .abortSignal(s),
-        )) as any[] | null;
-        this.upsertRows('inventory', rows ?? []);
+        )) as { inventory?: any[]; log?: any } | any[] | null;
+        // 0002 returned the rows only; 0003 returns {inventory, log}
+        this.upsertRows('inventory', Array.isArray(rows) ? rows : (rows?.inventory ?? []));
+        if (rows && !Array.isArray(rows) && rows.log) this.upsertRows('cooked', [rows.log]);
+        return;
+      }
+      case 'plan.add':
+        return this.insertRows('plans', m.items.map((p) => ({ ...p, note: p.note ?? null, family_id: fid })));
+      case 'plan.update': {
+        const rows = await this.request((s) => sb.from('meal_plans').update(m.patch).eq('id', m.id).select().abortSignal(s));
+        this.upsertRows('plans', rows ?? []);
+        return;
+      }
+      case 'plan.delete': {
+        await this.request((s) => sb.from('meal_plans').delete().in('id', m.ids).abortSignal(s));
+        this.removeRows('plans', m.ids);
+        return;
+      }
+      case 'cook.unlog': {
+        await this.request((s) => sb.from('cook_log').delete().eq('id', m.log_id).abortSignal(s));
+        this.removeRows('cooked', [m.log_id]);
         return;
       }
       case 'recipe.save': {
@@ -737,14 +856,17 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         return;
       }
       case 'family.update': {
-        const patch: Record<string, unknown> = {};
-        if (m.name !== undefined) patch.name = m.name;
-        // merged with the settings as they are when this is sent, so a queued change only touches its own keys
-        if (m.settings) patch.settings = { ...(this.family?.settings ?? {}), ...m.settings };
-        const row = await this.request((s) => sb.from('families').update(patch).eq('id', fid).select().abortSignal(s).maybeSingle());
-        if (row) this.family = normFamily(row);
-        return;
+        const extra = m.name !== undefined ? { name: m.name } : {};
+        if (!m.settings) {
+          const row = await this.request((s) => sb.from('families').update(extra).eq('id', fid).select().abortSignal(s).maybeSingle());
+          if (row) this.family = normFamily(row);
+          return;
+        }
+        // a queued change only touches its own keys
+        return this.writeSettings((cur) => ({ ...cur, ...m.settings }), extra);
       }
+      case 'recipe.hide':
+        return this.writeSettings((cur) => ({ ...cur, hiddenRecipes: withHidden(cur.hiddenRecipes, m.id, m.hidden) }));
     }
   }
 }

@@ -1,16 +1,25 @@
-import { expiryState, type FamilyRepo, type FamilyState } from '@cooktell/core';
-import { useEffect, useState, type ReactNode } from 'react';
+import { dateLine, expiryState, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n';
 import { CookPage } from './pages/CookPage';
 import { FamilyPage, type Account } from './pages/FamilyPage';
 import { InventoryPage } from './pages/InventoryPage';
+import { outlookOf, PlanPage } from './pages/PlanPage';
 import { ShoppingPage } from './pages/ShoppingPage';
 import { RepoProvider, useFamilyState, useToday } from './store';
-import { Icon, useFeedback } from './ui';
+import { Icon, layerOpen, useFeedback } from './ui';
 
-const TABS = ['cook', 'inventory', 'shopping', 'family'] as const;
+const TABS = ['cook', 'plan', 'inventory', 'shopping', 'family'] as const;
 type Tab = (typeof TABS)[number];
-const ICONS: Record<Tab, string> = { cook: 'pot', inventory: 'box', shopping: 'cart', family: 'users' };
+const ICONS: Record<Tab, string> = { cook: 'pot', plan: 'calendar', inventory: 'box', shopping: 'cart', family: 'users' };
+const WARN_BADGE: ReadonlySet<Tab> = new Set(['inventory', 'plan']);
+const TITLES: Record<Tab, MessageKey> = {
+  cook: 'cook.title',
+  plan: 'plan.title',
+  inventory: 'tab.inventory',
+  shopping: 'shop.title',
+  family: 'tab.family',
+};
 
 function readTab(): Tab {
   const h = location.hash.replace(/^#\/?/, '');
@@ -48,7 +57,7 @@ export function Splash({ children }: { children?: ReactNode }) {
 
 export function Shell({ repo, account }: { repo: FamilyRepo; account: Account }) {
   const s = useFamilyState(repo);
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const today = useToday();
   const [tab, setTabState] = useState<Tab>(readTab);
 
@@ -67,6 +76,31 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   useEffect(() => {
     if (account.mode === 'cloud' && s.error === 'family-not-found') account.afterLeave();
   }, [s.error, account]);
+
+  // keyboard: 1–5 switch pages, / jumps to the page's search or add field
+  const setTabRef = useRef(setTab);
+  setTabRef.current = setTab;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || layerOpen()) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= TABS.length) {
+        e.preventDefault();
+        setTabRef.current(TABS[n - 1]);
+      } else if (e.key === '/') {
+        const field = document.querySelector<HTMLInputElement>('main .search input, main .addbar input');
+        if (field) {
+          e.preventDefault();
+          field.focus();
+          field.select();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   if (!s.ready) {
     return (
@@ -88,33 +122,43 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
 
   const toBuy = s.shopping.filter((i) => !i.checked).length;
   const expiring = s.inventory.filter((i) => i.quantity > 0 && ['expired', 'today', 'soon'].includes(expiryState(i, today, 2).state)).length;
-  const badges: Partial<Record<Tab, number>> = { shopping: toBuy, inventory: expiring };
+  const planMissing = outlookOf(s, today).meals.filter((m) => m.status === 'missing').length;
+  const badges: Partial<Record<Tab, number>> = { shopping: toBuy, inventory: expiring, plan: planMissing };
 
   return (
     <RepoProvider repo={repo}>
       <div className="app">
         <header className="topbar">
-          <div className="brand">
-            <img src="./favicon.svg" alt="" width={28} height={28} />
-            <div>
-              <strong>Cooktell</strong>
-              <span className="family-name">{s.family ? s.family.name : ''}</span>
-            </div>
+          <div className="brand-text">
+            <span className="family-name">
+              {dateLine(lang, today)}
+              {s.family && ` · ${s.family.name}`}
+            </span>
+            <h1 className="page-title">{t(TITLES[tab])}</h1>
           </div>
           <ConnectionPill s={s} />
         </header>
         <main>
-          {tab === 'cook' && <CookPage />}
+          {tab === 'cook' && <CookPage goPantry={() => setTab('inventory')} />}
+          {tab === 'plan' && <PlanPage goShopping={() => setTab('shopping')} />}
           {tab === 'inventory' && <InventoryPage />}
           {tab === 'shopping' && <ShoppingPage goCook={() => setTab('cook')} />}
           {tab === 'family' && <FamilyPage account={account} />}
         </main>
-        <nav className="tabbar" aria-label="main">
+        <nav className="tabbar" aria-label="main" style={{ ['--n' as string]: TABS.length, ['--i' as string]: TABS.indexOf(tab) }}>
+          <span className="tab-indicator" aria-hidden="true" />
           {TABS.map((k) => (
-            <button key={k} className={k === tab ? 'on' : ''} onClick={() => setTab(k)} aria-current={k === tab ? 'page' : undefined}>
+            <button
+              key={k}
+              className={k === tab ? 'on' : ''}
+              onClick={() => setTab(k)}
+              aria-current={k === tab ? 'page' : undefined}
+              aria-keyshortcuts={String(TABS.indexOf(k) + 1)}
+              title={`${t(`tab.${k}`)} (${TABS.indexOf(k) + 1})`}
+            >
               <span className="tab-icon">
                 <Icon name={ICONS[k]} size={24} />
-                {!!badges[k] && <span className={`tab-badge ${k === 'inventory' ? 'warn' : ''}`}>{badges[k]}</span>}
+                {!!badges[k] && <span className={`tab-badge ${WARN_BADGE.has(k) ? 'warn' : ''}`}>{badges[k]}</span>}
               </span>
               <span>{t(`tab.${k}`)}</span>
             </button>

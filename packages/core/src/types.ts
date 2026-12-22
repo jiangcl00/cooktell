@@ -71,6 +71,31 @@ export interface Recipe {
   updated_by?: string | null;
 }
 
+/** A row of public.meal_plans: a dish the family means to cook on a given day */
+export interface PlanItem {
+  id: string;
+  family_id: string;
+  day: string; // YYYY-MM-DD
+  recipe_id: string; // 'builtin:…' or a family recipe id
+  servings: number;
+  done: boolean;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+  updated_by: string | null;
+}
+
+/** A row of public.cook_log: a meal that was cooked ("做完了") */
+export interface CookEntry {
+  id: string;
+  family_id: string;
+  recipe_id: string;
+  recipe_title: string;
+  servings: number;
+  cooked_by: string | null;
+  cooked_at: string;
+}
+
 export interface FamilySettings {
   /** 盐糖油酱醋等基础调味料默认视为家里有 */
   assumeStaples?: boolean;
@@ -78,6 +103,8 @@ export interface FamilySettings {
   assumeAromatics?: boolean;
   /** 隐藏 App 自带的菜谱，只看自家菜谱 */
   hideBuiltin?: boolean;
+  /** 单独隐藏的内置菜谱 id（全家共享） */
+  hiddenRecipes?: string[];
 }
 
 export interface Family {
@@ -103,12 +130,17 @@ export interface FamilyData {
   inventory: InventoryItem[];
   shopping: ShoppingItem[];
   recipes: Recipe[]; // family recipes only; built-ins come from BUILTIN_RECIPES
+  /** meal plan, from a couple of weeks back onwards */
+  plans: PlanItem[];
+  /** recent cooking history, newest first */
+  cooked: CookEntry[];
 }
 
 export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   assumeStaples: true,
   assumeAromatics: false,
   hideBuiltin: false,
+  hiddenRecipes: [],
 };
 
 export function settingsOf(f: Family | null | undefined): Required<FamilySettings> {

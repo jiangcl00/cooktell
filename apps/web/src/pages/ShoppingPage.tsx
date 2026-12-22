@@ -1,21 +1,97 @@
-import { parseItemList, planIntake, planShoppingAdd, shoppingToIntake, uuid, type ShoppingItem } from '@cooktell/core';
-import { useState } from 'react';
+import {
+  applyMutation,
+  categoryOf,
+  CATEGORY_ORDER,
+  emptyData,
+  newlyCookable,
+  parseItemList,
+  planIntake,
+  planShoppingAdd,
+  resolveIngredientKey,
+  restockIdeas,
+  restoreShopping,
+  shoppingToIntake,
+  uuid,
+  visibleRecipes,
+  type Category,
+  type RestockIdea,
+  type ShoppingItem,
+} from '@cooktell/core';
+import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
-import { useFamily, useRun, useToday, useWho } from '../store';
+import { useFamily, useRun, useSettings, useToday, useUndo, useWho } from '../store';
+import { animated, haptic, SwipeRow, vt } from '../interact';
 import { Empty, Icon, useFeedback } from '../ui';
 import { AddBar } from './AddBar';
+import { usePlanOutlook } from './PlanPage';
 
 export function ShoppingPage({ goCook }: { goCook(): void }) {
   const s = useFamily();
-  const { t, name, amount } = useI18n();
+  const { t, name, amount, title, list } = useI18n();
+  const settings = useSettings();
   const who = useWho();
   const run = useRun();
   const { toast } = useFeedback();
   const today = useToday();
   const [busy, setBusy] = useState(false);
+  const undo = useUndo();
+
+  function remove(items: ShoppingItem[]) {
+    const text = items.length === 1 ? t('common.deleted', { name: name(items[0]) }) : t('common.deletedN', { n: items.length });
+    animated(() => {
+      void run({ t: 'shop.delete', ids: items.map((i) => i.id) }).then((ok) => ok && undo(text, restoreShopping(items, uuid)));
+    });
+  }
+
+  function toggle(i: ShoppingItem) {
+    if (!i.checked) haptic('tap');
+    animated(() => void run({ t: 'shop.update', id: i.id, patch: { checked: !i.checked } }));
+  }
 
   const toBuy = s.shopping.filter((i) => !i.checked);
   const bought = s.shopping.filter((i) => i.checked);
+  const groups = useMemo(() => groupByAisle(toBuy), [toBuy]);
+  const outlook = usePlanOutlook();
+  // each idea shows what one tap would really do: a new item in buying units, or "+1 can" on one already listed
+  const ideas = useMemo(
+    () =>
+      restockIdeas(outlook.wants, s.inventory, s.shopping, 12)
+        .map((idea) => {
+          const p = planShoppingAdd([idea.want], s.shopping, null, () => '');
+          const ins = p.inserts[0];
+          const bump = p.bumps[0];
+          const onList = bump && s.shopping.find((x) => x.id === bump.id);
+          const label = ins ? (ins.quantity != null ? amount(ins.quantity, ins.unit) : '') : onList ? `+${amount(bump.delta, onList.unit)}` : null;
+          return label == null ? null : { ...idea, label };
+        })
+        .filter((x) => x != null)
+        .slice(0, 8),
+    [outlook.wants, s.inventory, s.shopping, amount],
+  );
+
+  /** one tap on a suggestion puts it on the list; the chip leaves and the row slides in */
+  function addIdeas(picked: RestockIdea[]) {
+    const plan = planShoppingAdd(
+      picked.map((i) => i.want),
+      s.shopping,
+      null,
+      uuid,
+    );
+    for (const ins of plan.inserts) {
+      const idea = picked.find((i) => i.want.name === ins.name);
+      if (idea?.why === 'plan') ins.source = t('plan.source');
+    }
+    haptic('tap');
+    animated(() => {
+      void run(
+        plan.inserts.length > 0 && { t: 'shop.add', items: plan.inserts },
+        ...plan.bumps.map((b) => ({ t: 'shop.bump' as const, id: b.id, delta: b.delta })),
+      ).then((ok) => {
+        if (ok && picked.length === 1) toast(t('inv.addedToList', { name: name(picked[0].want) }));
+        else if (ok) toast(t('shop.added', { n: picked.length }));
+      });
+    });
+  }
 
   async function add(text: string): Promise<boolean> {
     const parsed = parseItemList(text);
@@ -37,24 +113,41 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
     return ok;
   }
 
-  async function stock() {
-    if (!bought.length) return;
+  function stock() {
+    if (!bought.length || busy) return;
     setBusy(true);
     const ops = planIntake(shoppingToIntake(bought), s.inventory, today, uuid);
-    const ok = await run({ t: 'intake', ops });
-    setBusy(false);
-    if (ok) toast(t('shop.stocked', { n: ops.length }), { action: { label: t('tab.cook'), run: goCook } });
+    // what the pantry will hold afterwards, to say which dishes the groceries just unlocked
+    const after = applyMutation({ ...emptyData(), inventory: s.inventory, shopping: s.shopping }, { t: 'intake', ops }, { now: new Date().toISOString(), userId: null, familyId: '' });
+    const fresh = newlyCookable(
+      visibleRecipes(s.recipes, { hideBuiltin: settings.hideBuiltin, hiddenRecipes: settings.hiddenRecipes }),
+      s.inventory,
+      after.inventory,
+      { today, assumeStaples: settings.assumeStaples, assumeAromatics: settings.assumeAromatics },
+    );
+    animated(() => {
+      void run({ t: 'intake', ops }).then((ok) => {
+        setBusy(false);
+        if (!ok) return;
+        haptic('success');
+        if (fresh.length) {
+          const dishes = list(fresh.slice(0, 3).map((r) => title(r))) + (fresh.length > 3 ? '…' : '');
+          toast(t('shop.stockedCan', { n: ops.length, dishes }), { action: { label: t('shop.goCook'), run: goCook } });
+        } else toast(t('shop.stocked', { n: ops.length }), { action: { label: t('tab.cook'), run: goCook } });
+      });
+    });
   }
 
   const row = (i: ShoppingItem) => (
-    <li key={i.id} className={`item shop ${i.checked ? 'checked' : ''}`}>
-      <button
-        className="check"
-        role="checkbox"
-        aria-checked={i.checked}
-        aria-label={name(i)}
-        onClick={() => void run({ t: 'shop.update', id: i.id, patch: { checked: !i.checked } })}
-      >
+    <SwipeRow
+      key={i.id}
+      className={`item shop ${i.checked ? 'checked' : ''}`}
+      style={vt('shop', i.id)}
+      hint={i.id === toBuy[0]?.id}
+      start={{ label: i.checked ? t('shop.putBack') : t('shop.gotIt'), icon: i.checked ? 'back' : 'check', tone: 'ok', run: () => toggle(i) }}
+      end={{ label: t('common.delete'), icon: 'trash', tone: 'bad', leave: true, run: () => remove([i]) }}
+    >
+      <button className="check" role="checkbox" aria-checked={i.checked} aria-label={name(i)} onClick={() => toggle(i)}>
         {i.checked && <Icon name="check" size={16} />}
       </button>
       <span className="item-main static">
@@ -67,32 +160,87 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
           </span>
         )}
       </span>
-      <button className="icon-btn subtle" aria-label={t('common.delete')} onClick={() => void run({ t: 'shop.delete', ids: [i.id] })}>
+      <button className="icon-btn subtle" aria-label={t('common.delete')} onClick={() => remove([i])}>
         <Icon name="x" size={18} />
       </button>
-    </li>
+    </SwipeRow>
   );
 
   return (
     <div className="page">
       <AddBar placeholder={t('shop.addPlaceholder')} button={t('inv.add')} onSubmit={add} />
 
+      {ideas.length > 0 && (
+        <section className="ideas" aria-label={t('shop.ideas')}>
+          <div className="row between">
+            <h4 className="section-title">{t('shop.ideas')}</h4>
+            {ideas.length > 1 && (
+              <button className="btn tiny ghost" onClick={() => addIdeas(ideas)}>
+                {t('shop.addAll')}
+              </button>
+            )}
+          </div>
+          <div className="idea-chips">
+            {ideas.map((i) => (
+              <button key={`${i.why}:${i.want.key ?? i.want.name}`} className={`chip idea ${i.why}`} style={vt('idea', i.want.key ?? i.want.name)} onClick={() => addIdeas([i])}>
+                <Icon name="plus" size={14} />
+                <span>{name(i.want)}</span>
+                {i.label && <span className="idea-amt">{i.label}</span>}
+                <span className="idea-why">{t(i.why === 'plan' ? 'shop.why.plan' : 'shop.why.out')}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {s.shopping.length === 0 ? (
         <Empty icon="cart">{t('shop.empty')}</Empty>
       ) : (
         <>
-          <p className="muted small">{t('shop.stockHint')}</p>
+          {bought.length > 0 ? (
+            <div
+              className={`shop-progress${toBuy.length === 0 ? ' complete' : ''}`}
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={s.shopping.length}
+              aria-valuenow={bought.length}
+            >
+              <span className="shop-progress-text">
+                {toBuy.length === 0 ? (
+                  <>
+                    <Icon name="check" size={16} /> {t('shop.allBought')}
+                  </>
+                ) : (
+                  t('shop.progress', { n: bought.length, total: s.shopping.length })
+                )}
+              </span>
+              <span className="shop-progress-bar">
+                <span style={{ transform: `scaleX(${bought.length / s.shopping.length})` }} />
+              </span>
+            </div>
+          ) : (
+            <p className="muted small">{t('shop.stockHint')}</p>
+          )}
           {toBuy.length > 0 && (
             <section>
               <h4 className="section-title">{t('shop.toBuy', { n: toBuy.length })}</h4>
-              <ul className="list">{toBuy.map(row)}</ul>
+              <ul className="list">
+                {groups.flatMap((g) => [
+                  g.cat && (
+                    <li key={`aisle-${g.cat}`} className="list-group" role="presentation">
+                      {t(`cat.${g.cat}` as 'cat.veg')}
+                    </li>
+                  ),
+                  ...g.items.map(row),
+                ])}
+              </ul>
             </section>
           )}
           {bought.length > 0 && (
             <section className="bought">
               <div className="row between">
                 <h4 className="section-title">{t('shop.bought', { n: bought.length })}</h4>
-                <button className="btn tiny ghost" onClick={() => void run({ t: 'shop.delete', ids: bought.map((i) => i.id) })}>
+                <button className="btn tiny ghost" onClick={() => remove(bought)}>
                   {t('shop.clearBought')}
                 </button>
               </div>
@@ -106,4 +254,19 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
       )}
     </div>
   );
+}
+
+/** From this many items on, the list is split by aisle (vegetables, meat, …) so a supermarket run goes in one pass. */
+const GROUP_FROM = 6;
+
+function groupByAisle(items: ShoppingItem[]): Array<{ cat: Category | null; items: ShoppingItem[] }> {
+  if (items.length < GROUP_FROM) return [{ cat: null, items }];
+  const by = new Map<Category, ShoppingItem[]>();
+  for (const i of items) {
+    const cat = categoryOf(i.ingredient_key ?? resolveIngredientKey(i.name));
+    by.set(cat, [...(by.get(cat) ?? []), i]);
+  }
+  // headers only help when aisles bundle items; one header per item would just double the rows
+  if (by.size * 1.5 > items.length) return [{ cat: null, items }];
+  return CATEGORY_ORDER.filter((c) => by.has(c)).map((cat) => ({ cat, items: by.get(cat)! }));
 }

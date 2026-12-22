@@ -1,18 +1,30 @@
 import {
+  addDays,
+  displayName,
   isUnit,
   PICKER_UNITS,
   planShoppingAdd,
   resolveIngredientKey,
+  restoreInventory,
   unitLabel,
   uuid,
   type InventoryItem,
   type InventoryPatch,
   type Location,
+  type MessageKey,
 } from '@cooktell/core';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
-import { useFamily, useRun, useWho } from '../store';
+import { useFamily, useRun, useToday, useUndo, useWho } from '../store';
 import { Icon, Segmented, Sheet, useFeedback } from '../ui';
+
+const QUICK_DATES: Array<[MessageKey, number | null]> = [
+  ['item.quick.3d', 3],
+  ['item.quick.1w', 7],
+  ['item.quick.2w', 14],
+  ['item.quick.1m', 30],
+  ['item.quick.none', null],
+];
 
 export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): void }) {
   const s = useFamily();
@@ -20,6 +32,8 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   const who = useWho();
   const run = useRun();
   const { toast } = useFeedback();
+  const undo = useUndo();
+  const today = useToday();
   const [name, setName] = useState(item.name);
   const [qty, setQty] = useState(String(item.quantity));
   const [unit, setUnit] = useState(item.unit);
@@ -49,7 +63,9 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   }
 
   async function remove() {
-    if (await run({ t: 'inv.delete', ids: [item.id] })) onClose();
+    if (!(await run({ t: 'inv.delete', ids: [item.id] }))) return;
+    onClose();
+    undo(t('common.deleted', { name: displayName(item, lang) }), restoreInventory([item], uuid));
   }
 
   async function toList() {
@@ -110,6 +126,16 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
         <span>{t('item.expires')}</span>
         <input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
       </label>
+      <div className="chips quick-dates" role="group" aria-label={t('item.expires')}>
+        {QUICK_DATES.map(([key, days]) => {
+          const value = days == null ? '' : addDays(today, days);
+          return (
+            <button key={key} type="button" className={`chip day ${expires === value ? 'on' : ''}`} aria-pressed={expires === value} onClick={() => setExpires(value)}>
+              {t(key)}
+            </button>
+          );
+        })}
+      </div>
       <label className="field">
         <span>{t('item.note')}</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} />

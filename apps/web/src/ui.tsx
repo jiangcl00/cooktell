@@ -68,11 +68,38 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   chevron: <path d="m9 6 6 6-6 6" />,
+  back: <path d="m15 6-6 6 6 6" />,
+  shuffle: <path d="M16 4h4v4M4 20 20 4M20 16v4h-4M14.5 14.5 20 20M4 4l5 5" />,
+  play: <path d="M8 5.5v13a.6.6 0 0 0 .9.5l10.2-6.5a.6.6 0 0 0 0-1L8.9 5a.6.6 0 0 0-.9.5Z" />,
+  timer: (
+    <>
+      <circle cx="12" cy="13.5" r="7" />
+      <path d="M12 10v3.5l2 1.5M10 3h4M12 3v3.5" />
+    </>
+  ),
   users: (
     <>
       <circle cx="9" cy="8" r="3.2" />
       <path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5" />
       <path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.3c1.6.8 2.6 2.4 3 4.7" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  eyeOff: (
+    <>
+      <path d="M10.6 5.6c.5-.1.9-.1 1.4-.1 6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5c1.9 0 3.5-.6 4.9-1.5" />
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" />
     </>
   ),
   sparkle: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18" />,
@@ -104,20 +131,16 @@ export function Icon({ name, size = 20, className }: { name: keyof typeof PATHS 
 const sheetStack: number[] = [];
 let sheetSeq = 0;
 
-export function Sheet({
-  title,
-  onClose,
-  children,
-  footer,
-  actions,
-}: {
-  title: ReactNode;
-  onClose(): void;
-  children: ReactNode;
-  footer?: ReactNode;
-  actions?: ReactNode;
-}) {
-  const { t } = useI18n();
+/** true while a sheet or cook mode is open (page shortcuts stay quiet then) */
+export function layerOpen(): boolean {
+  return sheetStack.length > 0;
+}
+
+/**
+ * An overlay layer (a sheet, cook mode): while it is open the page behind is locked, and
+ * Escape closes only the topmost layer.
+ */
+export function useLayer(onClose: () => void) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -134,14 +157,67 @@ export function Sheet({
       if (sheetStack.length === 0) document.body.classList.remove('locked');
     };
   }, []);
+}
+
+export function Sheet({
+  title,
+  onClose,
+  children,
+  footer,
+  actions,
+}: {
+  title: ReactNode;
+  onClose(): void;
+  children: ReactNode;
+  footer?: ReactNode;
+  actions?: ReactNode;
+}) {
+  const { t } = useI18n();
+  const sheet = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  /** slide the sheet away (from wherever a drag left it), then let the owner unmount it */
+  const close = useCallback(() => {
+    const el = sheet.current;
+    const bd = backdrop.current;
+    if (closing.current) return;
+    if (!el || !bd || matchMedia('(prefers-reduced-motion: reduce)').matches) return closeRef.current();
+    closing.current = true;
+    bd.classList.add('closing');
+    const wide = matchMedia('(min-width: 700px)').matches;
+    const from = getComputedStyle(el).transform;
+    const anim = el.animate(
+      wide
+        ? [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.97)' }]
+        : [{ transform: from === 'none' ? 'translateY(0)' : from }, { transform: 'translateY(100%)' }],
+      { duration: wide ? 150 : 230, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
+    );
+    anim.onfinish = () => {
+      closeRef.current();
+      // an owner that keeps the sheet open after all gets it back
+      window.setTimeout(() => {
+        if (!sheet.current) return;
+        anim.cancel();
+        backdrop.current?.classList.remove('closing');
+        closing.current = false;
+      }, 60);
+    };
+  }, []);
+  useLayer(close);
+  const drag = useSheetDrag(sheet, backdrop, close);
+
   return createPortal(
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head">
+    <div ref={backdrop} className="sheet-backdrop" onClick={close}>
+      <div ref={sheet} className="sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-grip" aria-hidden="true" {...drag} />
+        <div className="sheet-head" {...drag}>
           <h2>{title}</h2>
           <div className="sheet-actions">
             {actions}
-            <button className="icon-btn" onClick={onClose} aria-label={t('common.close')}>
+            <button className="icon-btn" onClick={close} aria-label={t('common.close')}>
               <Icon name="x" />
             </button>
           </div>
@@ -154,6 +230,57 @@ export function Sheet({
   );
 }
 
+/**
+ * Pull a bottom sheet down by its header to dismiss it: past a third of its height, or with a
+ * quick flick, it goes; otherwise it springs back. The page behind brightens as it moves.
+ */
+function useSheetDrag(sheet: React.RefObject<HTMLDivElement | null>, backdrop: React.RefObject<HTMLDivElement | null>, close: () => void) {
+  const st = useRef<{ id: number; y0: number; dy: number; t: number; v: number } | null>(null);
+
+  const place = (dy: number, settle: boolean) => {
+    const el = sheet.current;
+    if (!el) return;
+    el.style.transition = settle ? 'transform 0.32s var(--ease)' : 'none';
+    el.style.transform = dy ? `translateY(${dy}px)` : '';
+    backdrop.current?.style.setProperty('--dim', String(1 - Math.min(1, Math.max(0, dy) / el.offsetHeight)));
+  };
+
+  const end = (e: React.PointerEvent) => {
+    const d = st.current;
+    if (!d || d.id !== e.pointerId) return;
+    st.current = null;
+    const h = sheet.current?.offsetHeight ?? 400;
+    if (d.dy > Math.min(160, h * 0.3) || (d.dy > 24 && d.v > 0.6)) close();
+    else place(0, true);
+  };
+
+  return {
+    onPointerDown(e: React.PointerEvent<HTMLElement>) {
+      if (e.button !== 0 || (e.target as HTMLElement).closest('button, a, input, select, textarea')) return;
+      if (matchMedia('(min-width: 700px)').matches) return; // a centred dialog there, nothing to pull
+      st.current = { id: e.pointerId, y0: e.clientY, dy: 0, t: e.timeStamp, v: 0 };
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // the pointer is already gone
+      }
+    },
+    onPointerMove(e: React.PointerEvent) {
+      const d = st.current;
+      if (!d || d.id !== e.pointerId) return;
+      const raw = e.clientY - d.y0;
+      const dy = raw >= 0 ? raw : -Math.sqrt(-raw) * 2; // a little give upwards, no more
+      const dt = e.timeStamp - d.t;
+      if (dt > 0) d.v = 0.8 * ((dy - d.dy) / dt) + 0.2 * d.v;
+      d.dy = dy;
+      d.t = e.timeStamp;
+      place(dy, false);
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Toasts + confirm
 // ---------------------------------------------------------------------------
@@ -162,11 +289,18 @@ interface ToastMsg {
   id: number;
   text: string;
   tone: 'info' | 'error';
-  action?: { label: string; run(): void };
+  actions: ToastAction[];
+  /** how long it stays, in ms */
+  life: number;
+}
+
+interface ToastAction {
+  label: string;
+  run(): void;
 }
 
 interface Feedback {
-  toast(text: string, opts?: { tone?: 'info' | 'error'; action?: ToastMsg['action'] }): void;
+  toast(text: string, opts?: { tone?: 'info' | 'error'; action?: ToastAction | ToastAction[] }): void;
   confirm(text: string, opts?: { danger?: boolean; ok?: string }): Promise<boolean>;
 }
 
@@ -175,16 +309,41 @@ const FeedbackCtx = createContext<Feedback | null>(null);
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const [toast, setToast] = useState<ToastMsg | null>(null);
+  const [paused, setPaused] = useState(false);
   const [ask, setAsk] = useState<{ text: string; danger?: boolean; ok?: string; resolve(v: boolean): void } | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const left = useRef({ ms: 0, since: 0 });
   const seq = useRef(0);
 
-  const show = useCallback<Feedback['toast']>((text, opts) => {
+  const arm = useCallback((id: number, ms: number) => {
     window.clearTimeout(timer.current);
-    const msg: ToastMsg = { id: ++seq.current, text, tone: opts?.tone ?? 'info', action: opts?.action };
-    setToast(msg);
-    timer.current = window.setTimeout(() => setToast((cur) => (cur?.id === msg.id ? null : cur)), opts?.action ? 6000 : 3200);
+    left.current = { ms, since: Date.now() };
+    timer.current = window.setTimeout(() => setToast((cur) => (cur?.id === id ? null : cur)), ms);
   }, []);
+
+  const show = useCallback<Feedback['toast']>(
+    (text, opts) => {
+      const actions = opts?.action ? ([] as ToastAction[]).concat(opts.action) : [];
+      const msg: ToastMsg = { id: ++seq.current, text, tone: opts?.tone ?? 'info', actions, life: actions.length ? 6000 : 3200 };
+      setToast(msg);
+      setPaused(false);
+      arm(msg.id, msg.life);
+    },
+    [arm],
+  );
+
+  // a finger (or the mouse) on the toast holds it, so "undo" never runs out while you reach for it
+  const hold = () => {
+    if (!toast || paused) return;
+    window.clearTimeout(timer.current);
+    left.current.ms -= Date.now() - left.current.since;
+    setPaused(true);
+  };
+  const release = () => {
+    if (!toast || !paused) return;
+    setPaused(false);
+    arm(toast.id, Math.max(1200, left.current.ms));
+  };
 
   const confirm = useCallback<Feedback['confirm']>(
     (text, opts) => new Promise<boolean>((resolve) => setAsk({ text, ...opts, resolve })),
@@ -200,19 +359,28 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     <FeedbackCtx.Provider value={{ toast: show, confirm }}>
       {children}
       {toast && (
-        <div className={`toast ${toast.tone}`} role="status" key={toast.id}>
+        <div
+          className={`toast ${toast.tone}${paused ? ' paused' : ''}`}
+          role="status"
+          key={toast.id}
+          style={{ ['--life' as string]: `${toast.life}ms` }}
+          onPointerEnter={hold}
+          onPointerLeave={release}
+        >
           <span>{toast.text}</span>
-          {toast.action && (
+          {toast.actions.map((a) => (
             <button
+              key={a.label}
               className="toast-action"
               onClick={() => {
-                toast.action!.run();
+                a.run();
                 setToast(null);
               }}
             >
-              {toast.action.label}
+              {a.label}
             </button>
-          )}
+          ))}
+          {toast.actions.length > 0 && <span className="toast-life" aria-hidden="true" />}
         </div>
       )}
       {ask && (
@@ -249,17 +417,21 @@ export function Segmented<T extends string>({
   options,
   onChange,
   small,
+  tabs,
 }: {
   value: T;
-  options: Array<{ value: T; label: ReactNode }>;
+  options: Array<{ value: T; label: ReactNode; count?: number }>;
   onChange(v: T): void;
   small?: boolean;
+  /** page-level filter: text tabs with an underline instead of a pill switch */
+  tabs?: boolean;
 }) {
   return (
-    <div className={`segmented${small ? ' small' : ''}`} role="tablist">
+    <div className={`segmented${small ? ' small' : ''}${tabs ? ' tabs' : ''}`} role="tablist">
       {options.map((o) => (
         <button key={o.value} role="tab" aria-selected={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
           {o.label}
+          {o.count != null && <span className="seg-count">{o.count}</span>}
         </button>
       ))}
     </div>

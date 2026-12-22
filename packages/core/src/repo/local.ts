@@ -1,7 +1,7 @@
 import { addDays, todayStr } from '../dates';
-import type { FamilyData, InventoryItem, ShoppingItem } from '../types';
+import type { FamilyData, InventoryItem, PlanItem, ShoppingItem } from '../types';
 import { applyMutation, type Mutation } from './mutations';
-import { Emitter, uuid, type FamilyRepo, type FamilyState, type KV } from './repo';
+import { emptyData, Emitter, uuid, type FamilyRepo, type FamilyState, type KV } from './repo';
 
 export interface LocalRepoOptions {
   storage: KV;
@@ -40,7 +40,8 @@ export class LocalFamilyRepo implements FamilyRepo {
   private load(): FamilyData | null {
     try {
       const raw = this.opts.storage.getItem(this.key);
-      return raw ? (JSON.parse(raw) as FamilyData) : null;
+      // data saved by older versions lacks the newer lists
+      return raw ? { ...emptyData(), ...(JSON.parse(raw) as Partial<FamilyData>) } : null;
     } catch {
       return null;
     }
@@ -115,6 +116,10 @@ export function demoSeed(userId: string, today = todayStr()): FamilyData {
     id: uuid(), family_id: fid, name, ingredient_key: key, quantity, unit, checked: false, checked_by: null, source,
     created_at: now, updated_at: now, updated_by: userId,
   });
+  const plan = (inDays: number, recipe_id: string, servings: number): PlanItem => ({
+    id: uuid(), family_id: fid, day: addDays(today, inDays), recipe_id, servings, done: false, note: null,
+    created_at: now, updated_at: now, updated_by: userId,
+  });
   return {
     family: { id: fid, name: '我家', invite_code: 'DEMO00', settings: { assumeStaples: true, assumeAromatics: false }, created_at: now, updated_at: now },
     members: [{ family_id: fid, user_id: userId, display_name: '我', role: 'owner', joined_at: now }],
@@ -137,5 +142,7 @@ export function demoSeed(userId: string, today = todayStr()): FamilyData {
     ],
     shopping: [shop('牛奶', 'milk', 1, 'bottle', null), shop('可乐', 'cola', 1, 'can', '可乐鸡翅')],
     recipes: [],
+    plans: [plan(0, 'builtin:tomato-egg', 2), plan(1, 'builtin:mapo-tofu', 2), plan(2, 'builtin:cola-wings', 3)],
+    cooked: [],
   };
 }

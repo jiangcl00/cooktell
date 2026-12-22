@@ -141,14 +141,23 @@ describe('supabase schema', () => {
     const [egg] = await as<{ id: string }>(U1, `select id from public.inventory_items where ingredient_key = 'egg'`);
     const [milk] = await as<{ id: string }>(U1, `select id from public.inventory_items where ingredient_key = 'milk'`);
     const ded = [{ inventory_id: egg.id, amount: 3 }, { inventory_id: milk.id, amount: 5 }];
-    const [res] = await as<{ r: Array<{ id: string; quantity: number }> }>(
+    const [res] = await as<{ r: { inventory: Array<{ id: string; quantity: number }>; log: { recipe_title: string } } }>(
       U2, `select public.cook_recipe($1, 'builtin:tomato-egg', '番茄炒蛋', 2, $2::jsonb, null) as r`, [familyId, JSON.stringify(ded)],
     );
-    expect(res.r.find((i) => i.id === egg.id)!.quantity).toBe(13);
-    expect(res.r.find((i) => i.id === milk.id)!.quantity).toBe(0);
+    expect(res.r.inventory.find((i) => i.id === egg.id)!.quantity).toBe(13);
+    expect(res.r.inventory.find((i) => i.id === milk.id)!.quantity).toBe(0);
+    expect(res.r.log.recipe_title).toBe('番茄炒蛋');
     const log = await as<{ recipe_title: string; cooked_by: string }>(U1, `select recipe_title, cooked_by from public.cook_log`);
     expect(log).toEqual([{ recipe_title: '番茄炒蛋', cooked_by: U2 }]);
     await expect(as(U3, `select public.cook_recipe($1, 'x', 'x', 2, '[]'::jsonb, null)`, [familyId])).rejects.toThrow(/not a member/);
+  });
+
+  it('undoing a cook: the family may delete its history entry, outsiders may not', async () => {
+    const [res] = await as<{ r: { log: { id: string } } }>(U1, `select public.cook_recipe($1, 'builtin:x', '撤销测试', 2, '[]'::jsonb, null) as r`, [familyId]);
+    const id = res.r.log.id;
+    expect(await as(U3, `delete from public.cook_log where id = $1 returning id`, [id])).toHaveLength(0);
+    expect(await as(U2, `delete from public.cook_log where id = $1 returning id`, [id])).toHaveLength(1);
+    expect(await as(U1, `select 1 from public.cook_log where id = $1`, [id])).toHaveLength(0);
   });
 
   it('replayed offline ops (same op id) land exactly once', async () => {
@@ -182,10 +191,12 @@ describe('supabase schema', () => {
     // cooking replayed: deducted once, logged once
     const ded = JSON.stringify([{ inventory_id: egg.id, amount: 3 }]);
     await as(U2, `select public.cook_recipe($1, 'builtin:steamed-egg', '蒸水蛋', 2, $2::jsonb, $3)`, [familyId, ded, op(4)]);
-    const [again] = await as<{ r: Array<{ id: string; quantity: number }> }>(
+    const [again] = await as<{ r: { inventory: Array<{ id: string; quantity: number }>; log: { id: string }; duplicate: boolean } }>(
       U2, `select public.cook_recipe($1, 'builtin:steamed-egg', '蒸水蛋', 2, $2::jsonb, $3) as r`, [familyId, ded, op(4)],
     );
-    expect(again.r.map((i) => [i.id, i.quantity])).toEqual([[egg.id, start + 2]]);
+    expect(again.r.duplicate).toBe(true);
+    expect(again.r.inventory.map((i) => [i.id, i.quantity])).toEqual([[egg.id, start + 2]]);
+    expect(again.r.log.id).toBe(op(4)); // the meal is logged under the op id
     expect(await qty(egg.id)).toBe(start + 2);
     expect(await as(U1, `select 1 from public.cook_log where recipe_title = '蒸水蛋'`)).toHaveLength(1);
 
@@ -201,6 +212,21 @@ describe('supabase schema', () => {
     const [{ n }] = (await db.query<{ n: number }>(`select count(*)::int as n from public.client_ops where family_id = $1`, [familyId])).rows;
     expect(n).toBe(5);
     expect(await qty(egg.id)).toBe(start + 3);
+  });
+
+  it('meal plans are shared within the family, stamped and hidden from others', async () => {
+    const [p] = await as<{ id: string; updated_by: string; done: boolean }>(
+      U1, `insert into public.meal_plans (family_id, day, recipe_id, servings) values ($1, '2026-11-08', 'builtin:mapo-tofu', 3) returning *`, [familyId],
+    );
+    expect(p.updated_by).toBe(U1);
+    expect(p.done).toBe(false);
+    const [done] = await as<{ done: boolean; updated_by: string }>(U2, `update public.meal_plans set done = true where id = $1 returning *`, [p.id]);
+    expect(done).toMatchObject({ done: true, updated_by: U2 });
+    expect(await as(U3, `select * from public.meal_plans`)).toHaveLength(0);
+    await expect(as(U3, `insert into public.meal_plans (family_id, day, recipe_id) values ($1, '2026-11-08', 'x')`, [familyId])).rejects.toThrow(/row-level security/);
+    await expect(as(U1, `insert into public.meal_plans (family_id, day, recipe_id, servings) values ($1, '2026-11-08', 'x', 0)`, [familyId])).rejects.toThrow(/check constraint/);
+    await as(U2, `delete from public.meal_plans where id = $1`, [p.id]);
+    expect(await as(U1, `select * from public.meal_plans`)).toHaveLength(0);
   });
 
   it('settings, invite rotation and leaving', async () => {

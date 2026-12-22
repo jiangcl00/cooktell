@@ -1,6 +1,6 @@
 import { categoryOf, defaultLocation, getIngredient, normalizeName, resolveIngredientKey, shelfDays, type IngredientDef } from './catalog';
 import { addDays, daysBetween } from './dates';
-import { convert, roundQty, roundUpForShopping } from './units';
+import { convert, roundQty, roundUpForShopping, unitDim } from './units';
 import type { InventoryItem, Location, Recipe, RecipeIngredient, ShoppingItem } from './types';
 
 /** Key used to decide that an inventory item, a recipe ingredient and a shopping item are "the same thing". */
@@ -179,6 +179,45 @@ export interface WantItem {
   unit: string | null;
 }
 
+/** Dishes that the change from `before` to `after` stock makes cookable, best match first. */
+export function newlyCookable(recipes: Recipe[], before: InventoryItem[], after: InventoryItem[], opts: MatchOptions): Recipe[] {
+  const could = new Set(rankRecipes(recipes, before, opts).filter((m) => m.canMake).map((m) => m.recipe.id));
+  return rankRecipes(recipes, after, opts)
+    .filter((m) => m.canMake && !could.has(m.recipe.id))
+    .map((m) => m.recipe);
+}
+
+export interface RestockIdea {
+  want: WantItem;
+  /** 'plan': a planned meal still needs it; 'out': it ran out at home */
+  why: 'plan' | 'out';
+}
+
+/**
+ * What the shopping list offers to add with one tap: first what this week's meals still need
+ * (their amounts already net of the list), then what has run out at home and is not on the
+ * list yet, bought or not. Each ingredient at most once.
+ */
+export function restockIdeas(planWants: WantItem[], inventory: InventoryItem[], shopping: ShoppingItem[], limit = 8): RestockIdea[] {
+  const listed = new Set(shopping.map((s) => matchKeyOf(s.name, s.ingredient_key)));
+  const stocked = new Set(inventory.filter((i) => i.quantity > 0).map((i) => matchKeyOf(i.name, i.ingredient_key)));
+  const seen = new Set<string>();
+  const out: RestockIdea[] = [];
+  for (const want of planWants) {
+    const k = matchKeyOf(want.name, want.key);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ want, why: 'plan' });
+  }
+  for (const i of inventory) {
+    const k = matchKeyOf(i.name, i.ingredient_key);
+    if (i.quantity > 0 || stocked.has(k) || listed.has(k) || seen.has(k)) continue;
+    seen.add(k);
+    out.push({ want: { name: i.name, key: i.ingredient_key, qty: null, unit: null }, why: 'out' });
+  }
+  return out.slice(0, limit);
+}
+
 export interface ShoppingPlan {
   inserts: NewShopping[];
   bumps: Array<{ id: string; delta: number }>;
@@ -187,6 +226,15 @@ export interface ShoppingPlan {
 }
 
 /** Merge wanted items into the existing (unchecked) shopping list. */
+/** A want in the unit people buy it in: 165 ml of cola → 1 can, 250 ml of milk → 1 box. */
+function inBuyingUnit(qty: number, unit: string, def: IngredientDef | undefined): { qty: number; unit: string } {
+  if (!def || def.unit === unit) return { qty, unit };
+  const measured = (u: string) => unitDim(u) === 'mass' || unitDim(u) === 'volume';
+  if (!measured(unit) || measured(def.unit)) return { qty, unit };
+  const c = convert(qty, unit, def.unit, def);
+  return c == null ? { qty, unit } : { qty: roundUpForShopping(c, def.unit), unit: def.unit };
+}
+
 export function planShoppingAdd(wants: WantItem[], existing: ShoppingItem[], source: string | null, newId: () => string): ShoppingPlan {
   const plan: ShoppingPlan = { inserts: [], bumps: [], already: 0 };
   const open = existing.filter((s) => !s.checked);
@@ -204,7 +252,8 @@ export function planShoppingAdd(wants: WantItem[], existing: ShoppingItem[], sou
       }
       const target = same.find((s) => s.quantity != null && s.unit && convert(w.qty!, w.unit!, s.unit, def) != null);
       if (target) {
-        const delta = convert(w.qty, w.unit, target.unit!, def)!;
+        // converted into the row's unit, then rounded up so nobody is asked to buy 0.52 cans
+        const delta = roundUpForShopping(convert(w.qty, w.unit, target.unit!, def)!, target.unit!);
         const ins = plan.inserts.find((i) => i.id === target.id);
         if (ins) ins.quantity = roundQty((ins.quantity ?? 0) + delta);
         else plan.bumps.push({ id: target.id, delta: roundQty(delta) });
@@ -215,16 +264,48 @@ export function planShoppingAdd(wants: WantItem[], existing: ShoppingItem[], sou
         continue;
       }
     }
+    const buy = w.qty == null || w.unit == null || w.unit === 'some' ? null : inBuyingUnit(w.qty, w.unit, def);
     plan.inserts.push({
       id: newId(),
       name: w.name,
       ingredient_key: def ? def.key : w.key,
-      quantity: w.qty == null || w.unit === 'some' ? null : roundQty(w.qty),
-      unit: w.unit === 'some' ? null : w.unit,
+      quantity: buy ? roundQty(buy.qty) : null,
+      unit: buy ? buy.unit : w.unit === 'some' ? null : w.unit,
       source,
     });
   }
   return plan;
+}
+
+/**
+ * The part of each want the shopping list does not cover yet, ticked rows included, so adding
+ * a recipe's missing items twice asks for them once. A row listed without an amount, or in a
+ * unit that cannot be compared, counts as covering it.
+ */
+export function netOfList(wants: WantItem[], shopping: ShoppingItem[]): WantItem[] {
+  const out: WantItem[] = [];
+  for (const w of wants) {
+    const mk = matchKeyOf(w.name, w.key);
+    const rows = shopping.filter((s) => matchKeyOf(s.name, s.ingredient_key) === mk);
+    if (!rows.length) {
+      out.push(w);
+      continue;
+    }
+    if (w.qty == null || w.unit == null || w.unit === 'some' || rows.some((s) => s.quantity == null || !s.unit)) continue;
+    const def = getIngredient(mk);
+    let listed = 0;
+    let comparable = false;
+    for (const s of rows) {
+      const c = convert(s.quantity!, s.unit!, w.unit, def);
+      if (c == null) continue;
+      listed += c;
+      comparable = true;
+    }
+    if (!comparable) continue;
+    const left = roundQty(w.qty - listed);
+    if (left > 0) out.push({ ...w, qty: left });
+  }
+  return out;
 }
 
 /** What to buy so that the recipe becomes cookable. */

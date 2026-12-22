@@ -1,5 +1,6 @@
 import type { IntakeOp, NewInventory, NewShopping } from '../match';
-import type { Family, FamilyData, FamilySettings, InventoryItem, Recipe, ShoppingItem } from '../types';
+import { withHidden } from '../recipes';
+import type { CookEntry, Family, FamilyData, FamilySettings, InventoryItem, PlanItem, Recipe, ShoppingItem } from '../types';
 
 export interface CookDeduction {
   inventory_id: string;
@@ -9,6 +10,8 @@ export interface CookDeduction {
 export type InventoryPatch = Partial<Pick<InventoryItem, 'name' | 'ingredient_key' | 'quantity' | 'unit' | 'location' | 'expires_on' | 'note'>>;
 export type ShoppingPatch = Partial<Pick<ShoppingItem, 'name' | 'ingredient_key' | 'quantity' | 'unit' | 'checked' | 'source'>>;
 export type RecipeInput = Pick<Recipe, 'id' | 'title' | 'servings' | 'minutes' | 'tags' | 'ingredients' | 'steps'> & { note?: string | null };
+export type NewPlan = Pick<PlanItem, 'id' | 'day' | 'recipe_id' | 'servings'> & { note?: string | null };
+export type PlanPatch = Partial<Pick<PlanItem, 'day' | 'servings' | 'done' | 'note'>>;
 
 /** Every write the app can make. The same mutation is applied optimistically on the client and sent to the server. */
 export type Mutation =
@@ -21,10 +24,25 @@ export type Mutation =
   | { t: 'shop.bump'; id: string; delta: number }
   | { t: 'shop.delete'; ids: string[] }
   | { t: 'intake'; ops: IntakeOp[] }
-  | { t: 'cook'; recipe_id: string; title: string; servings: number; deductions: CookDeduction[] }
+  | {
+      t: 'cook';
+      recipe_id: string;
+      title: string;
+      servings: number;
+      deductions: CookDeduction[];
+      /** id of the cooking-history entry (made on the client so the entry shows at once) */
+      log_id?: string;
+    }
+  /** undoing "cooked it": drop the history entry (the amounts go back with inv.bump) */
+  | { t: 'cook.unlog'; log_id: string }
   | { t: 'recipe.save'; recipe: RecipeInput }
   | { t: 'recipe.delete'; id: string }
-  | { t: 'family.update'; name?: string; settings?: FamilySettings };
+  | { t: 'family.update'; name?: string; settings?: FamilySettings }
+  /** hide a built-in recipe from the family's lists, or show it again */
+  | { t: 'recipe.hide'; id: string; hidden: boolean }
+  | { t: 'plan.add'; items: NewPlan[] }
+  | { t: 'plan.update'; id: string; patch: PlanPatch }
+  | { t: 'plan.delete'; ids: string[] };
 
 export interface MutationCtx {
   now: string;
@@ -138,11 +156,17 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
     case 'cook': {
       const by = new Map<string, number>();
       for (const x of m.deductions) by.set(x.inventory_id, (by.get(x.inventory_id) ?? 0) + x.amount);
+      const entry: CookEntry | null = m.log_id
+        ? { id: m.log_id, family_id: ctx.familyId, recipe_id: m.recipe_id, recipe_title: m.title, servings: m.servings, cooked_by: ctx.userId, cooked_at: ctx.now }
+        : null;
       return {
         ...d,
         inventory: d.inventory.map((i) => (by.has(i.id) ? touch({ ...i, quantity: Math.max(0, round(i.quantity - by.get(i.id)!)) }, ctx) : i)),
+        cooked: entry && !d.cooked.some((c) => c.id === entry.id) ? [entry, ...d.cooked] : d.cooked,
       };
     }
+    case 'cook.unlog':
+      return { ...d, cooked: d.cooked.filter((c) => c.id !== m.log_id) };
     case 'recipe.save': {
       const existing = d.recipes.find((r) => r.id === m.recipe.id);
       const row: Recipe = {
@@ -156,6 +180,28 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
     }
     case 'recipe.delete':
       return { ...d, recipes: d.recipes.filter((r) => r.id !== m.id) };
+    case 'plan.add': {
+      const ids = new Set(m.items.map((p) => p.id));
+      const rows: PlanItem[] = m.items.map((p) => ({
+        id: p.id,
+        family_id: ctx.familyId,
+        day: p.day,
+        recipe_id: p.recipe_id,
+        servings: p.servings,
+        done: false,
+        note: p.note ?? null,
+        created_at: ctx.now,
+        updated_at: ctx.now,
+        updated_by: ctx.userId,
+      }));
+      return { ...d, plans: [...d.plans.filter((p) => !ids.has(p.id)), ...rows] };
+    }
+    case 'plan.update':
+      return { ...d, plans: d.plans.map((p) => (p.id === m.id ? touch({ ...p, ...m.patch }, ctx) : p)) };
+    case 'plan.delete': {
+      const ids = new Set(m.ids);
+      return { ...d, plans: d.plans.filter((p) => !ids.has(p.id)) };
+    }
     case 'family.update': {
       if (!d.family) return d;
       const family: Family = {
@@ -165,6 +211,11 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
         updated_at: ctx.now,
       };
       return { ...d, family };
+    }
+    case 'recipe.hide': {
+      if (!d.family) return d;
+      const settings = { ...d.family.settings, hiddenRecipes: withHidden(d.family.settings.hiddenRecipes, m.id, m.hidden) };
+      return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
     }
   }
 }

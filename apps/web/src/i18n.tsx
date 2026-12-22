@@ -21,6 +21,8 @@ interface I18n {
   title(r: Recipe): string;
   steps(r: Recipe): string[];
   ago(iso: string | null | undefined): string;
+  /** names run together the way the language does: 番茄、鸡蛋 / tomato, egg */
+  list(items: string[]): string;
 }
 
 const Ctx = createContext<I18n | null>(null);
@@ -50,6 +52,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       title: (r) => recipeTitle(r, lang),
       steps: (r) => recipeSteps(r, lang),
       ago: (iso) => relativeTime(lang, iso),
+      list: (items) => items.join(lang === 'zh' ? '、' : ', '),
     }),
     [lang, setLang],
   );

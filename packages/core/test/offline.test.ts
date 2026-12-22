@@ -5,7 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { cloudCacheKeys, SupabaseFamilyRepo, type KV, type Mutation, type NewShopping } from '../src';
+import { addDays, cloudCacheKeys, SupabaseFamilyRepo, todayStr, type KV, type Mutation, type NewShopping } from '../src';
 
 const F = 'f0000000-0000-4000-8000-000000000001';
 const U = 'a0000000-0000-4000-8000-000000000001';
@@ -40,6 +40,8 @@ class FakeSupabase {
     inventory_items: new Map(),
     shopping_items: new Map(),
     recipes: new Map(),
+    meal_plans: new Map(),
+    cook_log: new Map(),
   };
   private ops = new Set<string>();
   private lose: Array<(q: Req) => boolean> = [];
@@ -149,7 +151,14 @@ class FakeQuery {
     this.filters.push((r) => vs.includes(r[c]));
     return this;
   }
+  gte(c: string, v: any) {
+    this.filters.push((r) => r[c] >= v);
+    return this;
+  }
   order() {
+    return this;
+  }
+  limit() {
     return this;
   }
   abortSignal() {
@@ -371,5 +380,58 @@ describe('offline write queue', () => {
     expect(kv.getItem(keys.queue)).toBeNull();
     expect(kv.getItem(keys.snapshot)).toBeNull();
     r2.dispose();
+  });
+
+  it('syncs meal plans made offline, and keeps them in the offline copy', async () => {
+    const srv = new FakeSupabase();
+    const kv = new MemKV();
+    const r = await open(srv, kv);
+    const P = 'b0000000-0000-4000-8000-000000000001';
+    const day = addDays(todayStr(), 1);
+    srv.online = false;
+    await r.mutate({ t: 'plan.add', items: [{ id: P, day, recipe_id: 'builtin:tomato-egg', servings: 3 }] });
+    await r.mutate({ t: 'plan.update', id: P, patch: { done: true } });
+    expect(r.getState().plans).toMatchObject([{ id: P, day, servings: 3, done: true }]);
+    srv.online = true;
+    await r.refresh();
+    await until(() => r.getState().pending === 0, 'queue to drain');
+    expect(srv.tables.meal_plans.get(P)).toMatchObject({ day, servings: 3, done: true });
+    r.dispose();
+    const again = new SupabaseFamilyRepo(srv.client(), F, U, { storage: kv });
+    expect(again.getState().plans).toMatchObject([{ id: P, done: true }]);
+    again.dispose();
+  });
+
+  it("hiding a recipe offline keeps what a family member hid in the meantime", async () => {
+    const srv = new FakeSupabase();
+    const kv = new MemKV();
+    const r = await open(srv, kv);
+    srv.online = false;
+    await r.mutate({ t: 'recipe.hide', id: 'builtin:mapo-tofu', hidden: true });
+    expect(r.getState().family!.settings.hiddenRecipes).toEqual(['builtin:mapo-tofu']);
+    // meanwhile someone else in the family hides another dish
+    const fam = srv.tables.families.get(F)!;
+    srv.tables.families.set(F, { ...fam, settings: { assumeStaples: false, hiddenRecipes: ['builtin:cola-wings'] }, updated_at: srv.stamp() });
+    srv.online = true;
+    await r.refresh();
+    await until(() => r.getState().pending === 0, 'queue to drain');
+    expect(srv.tables.families.get(F)!.settings).toEqual({ assumeStaples: false, hiddenRecipes: ['builtin:cola-wings', 'builtin:mapo-tofu'] });
+    expect(r.getState().family!.settings.hiddenRecipes).toEqual(['builtin:cola-wings', 'builtin:mapo-tofu']);
+
+    // a family member's write lands between our read and our write: ours is redone on top of theirs
+    let raced = false;
+    srv.refuse = (q) => {
+      if (!raced && q.table === 'families' && q.kind === 'update') {
+        raced = true;
+        const f = srv.tables.families.get(F)!;
+        srv.tables.families.set(F, { ...f, settings: { ...f.settings, hideBuiltin: true }, updated_at: srv.stamp() });
+      }
+      return null;
+    };
+    await r.mutate({ t: 'recipe.hide', id: 'builtin:cola-wings', hidden: false });
+    expect(raced).toBe(true);
+    expect(srv.tables.families.get(F)!.settings).toEqual({ assumeStaples: false, hideBuiltin: true, hiddenRecipes: ['builtin:mapo-tofu'] });
+    expect(r.getState().family!.settings).toMatchObject({ hideBuiltin: true, hiddenRecipes: ['builtin:mapo-tofu'] });
+    r.dispose();
   });
 });

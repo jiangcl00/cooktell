@@ -1,0 +1,274 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
+import { Icon } from './ui';
+
+/*
+ * Small pieces that make the app answer a finger: list changes that animate, a buzz on
+ * phones that can, rows you swipe, and steppers you can hold down.
+ */
+
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+type WithTransitions = Document & { startViewTransition?: (update: () => void) => unknown };
+
+/**
+ * Apply a change so the browser animates what moved, appeared or went away. Rows carry a
+ * view-transition-name (see `vt`), so a ticked-off item glides into "bought" and the rest
+ * close the gap. Both repos update their state synchronously, which this relies on.
+ */
+export function animated(update: () => void): void {
+  const d = document as WithTransitions;
+  if (!d.startViewTransition || reducedMotion() || document.visibilityState !== 'visible') {
+    update();
+    return;
+  }
+  d.startViewTransition(() => flushSync(update));
+}
+
+/** the transition name that lets one element move smoothly between renders */
+export function vt(kind: string, id: string): CSSProperties {
+  return { viewTransitionName: `${kind}-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}` } as CSSProperties;
+}
+
+/** a short buzz on phones that support it (Android); nothing elsewhere */
+export function haptic(kind: 'tick' | 'tap' | 'success' | 'alarm' = 'tap'): void {
+  const pattern = { tick: 6, tap: 12, success: [12, 50, 24], alarm: [200, 120, 200, 120, 400] }[kind];
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    // some browsers throw before the first user gesture
+  }
+}
+
+/** keep receiving a pointer's moves after it leaves the element; harmless if the browser refuses */
+function capture(el: Element | null, pointerId: number) {
+  try {
+    el?.setPointerCapture(pointerId);
+  } catch {
+    // e.g. the pointer is already gone
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Swipeable list row
+// ---------------------------------------------------------------------------
+
+export interface SwipeAction {
+  label: string;
+  icon: string;
+  tone: 'ok' | 'bad' | 'brand';
+  run(): void;
+  /** the row slides away before the action runs (delete); otherwise it springs back */
+  leave?: boolean;
+}
+
+const HINT_KEY = 'cooktell.swipeHint';
+
+/**
+ * A list row that reveals an action when dragged sideways: `start` when pulled right, `end`
+ * when pulled left. Past the threshold the action arms (with a tick) and runs on release.
+ * Every swipe action also has a button in the row, so nothing depends on the gesture.
+ */
+export function SwipeRow({
+  start,
+  end,
+  className = '',
+  style,
+  hint,
+  children,
+}: {
+  start?: SwipeAction;
+  end?: SwipeAction;
+  className?: string;
+  style?: CSSProperties;
+  /** once per device, nudge this row to show that it can be swiped */
+  hint?: boolean;
+  children: ReactNode;
+}) {
+  const fg = useRef<HTMLDivElement>(null);
+  const g = useRef({ id: -1, x0: 0, y0: 0, dx: 0, decided: false, active: false, armed: false, swallow: false });
+  const [side, setSide] = useState<'start' | 'end' | null>(null);
+  const [armed, setArmed] = useState(false);
+
+  const move = (x: number, animate: boolean) => {
+    const el = fg.current;
+    if (!el) return;
+    el.style.transition = animate ? 'transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1)' : 'none';
+    el.style.transform = x ? `translateX(${x}px)` : '';
+  };
+
+  useEffect(() => {
+    if (!hint || !end || reducedMotion() || !matchMedia('(pointer: coarse)').matches) return;
+    try {
+      if (localStorage.getItem(HINT_KEY)) return;
+      localStorage.setItem(HINT_KEY, '1');
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setSide('end');
+      fg.current
+        ?.animate(
+          [
+            { transform: 'translateX(0)' },
+            { transform: 'translateX(-72px)', offset: 0.35 },
+            { transform: 'translateX(-72px)', offset: 0.65 },
+            { transform: 'translateX(0)' },
+          ],
+          { duration: 1400, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+        )
+        .finished.then(() => setSide(null), () => setSide(null));
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [hint, end]);
+
+  const onDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('input, textarea, select, [data-noswipe]')) return;
+    g.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, decided: false, active: false, armed: false, swallow: false };
+  };
+
+  const onMove = (e: React.PointerEvent) => {
+    const s = g.current;
+    if (e.pointerId !== s.id) return;
+    const dx = e.clientX - s.x0;
+    const dy = e.clientY - s.y0;
+    if (!s.decided) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      s.decided = true;
+      s.active = Math.abs(dx) > Math.abs(dy) * 1.4 && Boolean(dx > 0 ? start : end);
+      if (!s.active) return;
+      capture(fg.current, e.pointerId);
+    }
+    if (!s.active) return;
+    const width = fg.current?.offsetWidth ?? 320;
+    // follow the finger, stiffening past the threshold; never past an edge with no action
+    let x = dx > 0 ? (start ? dx : 0) : end ? dx : 0;
+    const limit = Math.min(120, width * 0.34);
+    if (Math.abs(x) > limit) x = Math.sign(x) * (limit + (Math.abs(x) - limit) * 0.45);
+    s.dx = x;
+    move(x, false);
+    setSide(x > 0 ? 'start' : x < 0 ? 'end' : null);
+    const arm = Math.abs(x) >= limit;
+    if (arm !== s.armed) {
+      s.armed = arm;
+      setArmed(arm);
+      if (arm) haptic('tick');
+    }
+  };
+
+  const onUp = (e: React.PointerEvent) => {
+    const s = g.current;
+    if (e.pointerId !== s.id) return;
+    s.id = -1;
+    if (!s.active) return;
+    s.swallow = true; // the click that follows a drag must not open the row
+    const action = s.dx > 0 ? start : end;
+    setArmed(false);
+    if (s.armed && action && e.type === 'pointerup') {
+      haptic('tap');
+      if (action.leave) {
+        const width = fg.current?.offsetWidth ?? 320;
+        move(Math.sign(s.dx) * (width + 40), true);
+        window.setTimeout(() => action.run(), 180);
+        return;
+      }
+      move(0, true);
+      window.setTimeout(() => {
+        setSide(null);
+        action.run();
+      }, 120);
+      return;
+    }
+    move(0, true);
+    window.setTimeout(() => setSide(null), 320);
+  };
+
+  const act = (a: SwipeAction | undefined, at: 'start' | 'end') =>
+    a && (
+      <div className={`swipe-act ${at} ${a.tone}${side === at ? ' shown' : ''}${armed && side === at ? ' armed' : ''}`} aria-hidden="true">
+        <Icon name={a.icon} size={20} />
+        <span>{a.label}</span>
+      </div>
+    );
+
+  return (
+    <li className="swipe" style={style}>
+      {act(start, 'start')}
+      {act(end, 'end')}
+      <div
+        ref={fg}
+        className={`swipe-fg ${className}`}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onClickCapture={(e) => {
+          if (g.current.swallow) {
+            g.current.swallow = false;
+            e.stopPropagation();
+            e.preventDefault();
+          }
+        }}
+      >
+        {children}
+      </div>
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Hold-to-repeat stepper
+// ---------------------------------------------------------------------------
+
+/**
+ * Press for one step, hold to keep stepping (faster the longer you hold). Steps pile up
+ * locally and are committed as one change when the finger lifts, so a long hold is one
+ * write, not thirty.
+ */
+export function useHoldStep(commit: (delta: number) => void) {
+  const [pending, setPending] = useState(0);
+  const acc = useRef(0);
+  const timer = useRef<number | undefined>(undefined);
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
+
+  const stop = () => {
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+    const d = acc.current;
+    acc.current = 0;
+    setPending(0);
+    if (d) commitRef.current(d);
+  };
+
+  const begin = (step: number) => {
+    stop();
+    const tick = (n: number) => {
+      acc.current += step;
+      setPending(acc.current);
+      haptic('tick');
+      timer.current = window.setTimeout(() => tick(n + 1), n === 0 ? 420 : Math.max(60, 160 - n * 8));
+    };
+    tick(0);
+  };
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  /** props for a +/- button that steps by `step` */
+  const button = (step: number) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      capture(e.currentTarget as HTMLElement, e.pointerId);
+      begin(step);
+    },
+    onPointerUp: stop,
+    onPointerCancel: stop,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    // keyboard: Enter / Space arrive as a click with no pointer before it
+    onClick: (e: React.MouseEvent) => {
+      if (e.detail === 0) commitRef.current(step);
+    },
+  });
+
+  return { pending, button };
+}

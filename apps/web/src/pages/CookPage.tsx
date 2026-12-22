@@ -1,30 +1,48 @@
 import {
-  BUILTIN_RECIPES,
+  dayLabel,
   expiryState,
+  lastCooked,
   normalizeName,
   rankRecipes,
+  visibleRecipes,
   type LineMatch,
   type RecipeMatch,
 } from '@cooktell/core';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
-import { useFamily, useSettings, useToday } from '../store';
-import { Empty, Icon, Segmented } from '../ui';
+import { useFamily, useRun, useSettings, useToday } from '../store';
+import { animated, vt } from '../interact';
+import { Plate } from '../plate';
+import { Icon, Segmented } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
+import { DishPicker } from './DishPicker';
 import { RecipeSheet } from './RecipeSheet';
 
 type Filter = 'can' | 'almost' | 'all';
 
-export function CookPage() {
+export function CookPage({ goPantry }: { goPantry(): void }) {
   const s = useFamily();
+  const run = useRun();
   const settings = useSettings();
-  const { t, name, title } = useI18n();
+  const { t, lang, name, title } = useI18n();
   const today = useToday();
+  const last = useMemo(() => lastCooked(s.cooked), [s.cooked]);
+  const nextPlanned = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of s.plans) {
+      if (p.done || p.day < today) continue;
+      const cur = m.get(p.recipe_id);
+      if (!cur || p.day < cur) m.set(p.recipe_id, p.day);
+    }
+    return m;
+  }, [s.plans, today]);
   const [q, setQ] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [picking, setPicking] = useState(false);
 
-  const recipes = useMemo(() => [...s.recipes, ...(settings.hideBuiltin ? [] : BUILTIN_RECIPES)], [s.recipes, settings.hideBuiltin]);
+  const { hideBuiltin, hiddenRecipes } = settings;
+  const recipes = useMemo(() => visibleRecipes(s.recipes, { hideBuiltin, hiddenRecipes }), [s.recipes, hideBuiltin, hiddenRecipes]);
   const ranked = useMemo(
     () => rankRecipes(recipes, s.inventory, { today, assumeStaples: settings.assumeStaples, assumeAromatics: settings.assumeAromatics }),
     [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics],
@@ -40,113 +58,300 @@ export function CookPage() {
   );
 
   const needle = normalizeName(q);
+  const matches = (m: (typeof ranked)[number], n: string) =>
+    normalizeName(m.recipe.title).includes(n) ||
+    normalizeName(m.recipe.title_en ?? '').includes(n) ||
+    m.lines.some((l) => normalizeName(l.ing.name).includes(n) || normalizeName(name(l.ing)).includes(n));
   const shown = ranked.filter((m) => {
     if (active === 'can' && !m.canMake) return false;
     if (active === 'almost' && (m.canMake || m.missing.length > 2)) return false;
-    if (!needle) return true;
-    if (normalizeName(m.recipe.title).includes(needle) || normalizeName(m.recipe.title_en ?? '').includes(needle)) return true;
-    return m.lines.some((l) => normalizeName(l.ing.name).includes(needle) || normalizeName(name(l.ing)).includes(needle));
+    return !needle || matches(m, needle);
   });
 
   const open = openId ? ranked.find((m) => m.recipe.id === openId) : undefined;
 
+  // "pick one for me": what you can make (or nearly), anything cooked in the last two days last
+  const pickPool = useMemo(() => {
+    const can = ranked.filter((m) => m.canMake);
+    const base = can.length >= 2 ? can : ranked.filter((m) => m.canMake || m.missing.length <= 2);
+    const recent = (id: string) => {
+      const at = last.get(id);
+      return !!at && Date.now() - Date.parse(at) < 2 * 86_400_000;
+    };
+    return [...base.filter((m) => !recent(m.recipe.id)), ...base.filter((m) => recent(m.recipe.id))];
+  }, [ranked, last]);
+
   return (
     <div className="page">
-      <section className="hero">
-        <h1>{t('cook.title')}</h1>
-        <p className="muted">{t('cook.summary', { can, almost })}</p>
-      </section>
-
-      {expiring.length > 0 && (
-        <div className="banner warn">
+      {expiring.length > 0 && ranked.length > 0 && (
+        <div className="banner warn use-soon">
           <Icon name="clock" size={18} />
-          <span>{t('cook.expiringBanner', { names: expiring.slice(0, 3).map((i) => name(i)).join('、') + (expiring.length > 3 ? '…' : '') })}</span>
+          <div>
+            <span>{t('cook.useSoonLead')}</span>
+            <span className="use-soon-chips">
+              {uniqueNames(expiring.map((i) => name(i))).map((n) => (
+                <button
+                  key={n}
+                  className={`chip soon-pick${q === n ? ' on' : ''}`}
+                  aria-pressed={q === n}
+                  onClick={() =>
+                    animated(() => {
+                      setQ(q === n ? '' : n);
+                      setFilter(q === n ? null : 'all');
+                    })
+                  }
+                >
+                  {n}
+                </button>
+              ))}
+            </span>
+            <span className="use-soon-hint">{t('cook.useSoonHint')}</span>
+          </div>
         </div>
       )}
 
-      <div className="search">
-        <Icon name="search" size={18} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('cook.search')} type="search" enterKeyHint="search" />
-      </div>
+      {ranked.length > 0 && (
+        <>
+          <div className="search">
+            <Icon name="search" size={18} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('cook.search')} type="text" enterKeyHint="search" />
+            {q && (
+              <button className="icon-btn subtle search-clear" aria-label={t('common.clear')} onClick={() => animated(() => setQ(''))}>
+                <Icon name="x" size={16} />
+              </button>
+            )}
+          </div>
 
-      <Segmented<Filter>
-        value={active}
-        onChange={setFilter}
-        options={[
-          { value: 'can', label: `${t('cook.filter.can')} ${can}` },
-          { value: 'almost', label: `${t('cook.filter.almost')} ${almost}` },
-          { value: 'all', label: `${t('cook.filter.all')} ${ranked.length}` },
-        ]}
-      />
+          <Segmented<Filter>
+            tabs
+            value={active}
+            onChange={(v) => animated(() => setFilter(v))}
+            options={[
+              { value: 'can', label: t('cook.filter.can'), count: can },
+              { value: 'almost', label: t('cook.filter.almost'), count: almost },
+              { value: 'all', label: t('cook.filter.all'), count: ranked.length },
+            ]}
+          />
+        </>
+      )}
+
+      {pickPool.length >= 2 && !needle && shown.length > 0 && (
+        <button className="pick-me" onClick={() => setPicking(true)}>
+          <Icon name="shuffle" size={18} />
+          <span>{t('pick.button')}</span>
+          <Icon name="chevron" size={16} />
+        </button>
+      )}
 
       {shown.length === 0 ? (
-        <Empty icon="pot">{t('cook.empty')}</Empty>
+        <CookEmpty
+          ownOnly={!!hideBuiltin && ranked.length === 0}
+          needle={q.trim()}
+          active={active}
+          almost={almost}
+          inAll={needle ? ranked.filter((m) => matches(m, needle)).length : ranked.length}
+          onShowBuiltin={() => animated(() => void run({ t: 'family.update', settings: { hideBuiltin: false } }))}
+          onAdd={() => setEditing(true)}
+          onClear={() => animated(() => setQ(''))}
+          onFilter={(f) => animated(() => setFilter(f))}
+          goPantry={goPantry}
+        />
       ) : (
         <ul className="cards">
-          {shown.map((m) => (
-            <li key={m.recipe.id}>
-              <RecipeCard m={m} onOpen={() => setOpenId(m.recipe.id)} title={title(m.recipe)} />
+          {shown.map((m, i) => (
+            <li key={m.recipe.id} style={vt('dish', m.recipe.id)}>
+              <RecipeCard
+                m={m}
+                featured={i === 0 && active === 'can' && !needle}
+                onOpen={() => setOpenId(m.recipe.id)}
+                title={title(m.recipe)}
+                lastCooked={last.get(m.recipe.id)}
+                showReady={active !== 'can'}
+                planned={nextPlanned.has(m.recipe.id) ? dayLabel(lang, nextPlanned.get(m.recipe.id)!, today) : undefined}
+              />
             </li>
           ))}
         </ul>
       )}
 
-      <button className="btn ghost wide" onClick={() => setEditing(true)}>
-        <Icon name="plus" size={18} /> {t('cook.addRecipe')}
-      </button>
+      {ranked.length > 0 && (
+        <button className="btn ghost wide" onClick={() => setEditing(true)}>
+          <Icon name="plus" size={18} /> {t('cook.addRecipe')}
+        </button>
+      )}
 
       {open && <RecipeSheet recipe={open.recipe} onClose={() => setOpenId(null)} />}
       {editing && <RecipeEditor onClose={() => setEditing(false)} onSaved={(id) => setOpenId(id)} />}
+      {picking && (
+        <DishPicker
+          heading={t('pick.heading')}
+          pool={pickPool}
+          chooseLabel={t('pick.take')}
+          onClose={() => setPicking(false)}
+          onChoose={(m) => {
+            setPicking(false);
+            setOpenId(m.recipe.id);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-function chipClass(l: LineMatch): string {
-  if (l.state === 'ok') return l.uncertain ? 'chip have uncertain' : 'chip have';
-  if (l.state === 'short') return 'chip short';
-  if (l.state === 'missing') return 'chip missing';
-  return 'chip faint';
+function lineClass(l: LineMatch): string {
+  if (l.state === 'ok') return l.uncertain ? 'have uncertain' : 'have';
+  if (l.state === 'short') return 'short';
+  if (l.state === 'missing') return 'missing';
+  return 'faint';
 }
 
-function RecipeCard({ m, onOpen, title }: { m: RecipeMatch; onOpen(): void; title: string }) {
-  const { t, name } = useI18n();
+function RecipeCard({
+  m,
+  onOpen,
+  title,
+  lastCooked,
+  planned,
+  showReady,
+  featured,
+}: {
+  m: RecipeMatch;
+  onOpen(): void;
+  title: string;
+  lastCooked?: string;
+  planned?: string;
+  /** off in the "ready" list, where every card would say so */
+  showReady: boolean;
+  /** the first dish of the "ready" list, shown larger with the reason it comes first */
+  featured?: boolean;
+}) {
+  const { t, name, ago, list } = useI18n();
+  const soon = new Set(m.expiring.map((i) => i.id));
+  const usesSoon = (l: LineMatch) => l.state === 'ok' && l.items.some((it) => soon.has(it.id));
   // show the "real" ingredients; staples stay in the detail view
   const main = m.lines.filter((l) => l.def?.staple !== 'seasoning' && l.state !== 'assumed');
+  const soonUsed = main.filter(usesSoon);
   return (
-    <button className={`card recipe ${m.canMake ? 'ready' : ''}`} onClick={onOpen}>
-      <div className="row between">
+    <button className={`card recipe${featured ? ' featured' : ''}`} onClick={onOpen}>
+      <div className="recipe-body">
+        {featured && (
+          <span className="eyebrow">
+            {t('cook.pick')} · {soonUsed.length ? t('cook.pick.useSoon', { names: list(soonUsed.map((l) => name(l.ing))) }) : t('cook.pick.ready')}
+          </span>
+        )}
         <h3>
           {title}
           {m.recipe.family_id && <span className="badge soft">{t('cook.mine')}</span>}
         </h3>
+        <div className="meta">
+          {m.recipe.minutes != null && (
+            <span>
+              <Icon name="clock" size={13} /> {t('cook.minutes', { n: m.recipe.minutes })}
+            </span>
+          )}
+          {planned && (
+            <span className="pill tiny plan">
+              <Icon name="calendar" size={12} /> {t('cook.planned', { day: planned })}
+            </span>
+          )}
+          {lastCooked && <span>{t('cook.lastCooked', { when: ago(lastCooked) })}</span>}
+          {m.recipe.tags.slice(0, 2).map((tag) => (
+            <span key={tag} className="tag">
+              {t(`tag.${tag}` as 'tag.quick')}
+            </span>
+          ))}
+        </div>
+        <p className="ings">
+          {main.map((l, i) => (
+            <span key={i} className={`ing ${lineClass(l)}${usesSoon(l) ? ' soon' : ''}`} title={usesSoon(l) ? t('cook.useSoon') : undefined}>
+              {usesSoon(l) && <Icon name="clock" size={11} />}
+              {name(l.ing)}
+            </span>
+          ))}
+        </p>
+      </div>
+      <div className="recipe-side">
+        <Plate recipe={m.recipe} size={featured ? 96 : 58} />
         {m.canMake ? (
-          <span className="pill ok">
-            <Icon name="check" size={14} /> {t('cook.ready')}
-          </span>
+          showReady && <span className="recipe-status ok">{t('cook.ready')}</span>
         ) : (
-          <span className={`pill ${m.missing.length <= 2 ? 'warn' : 'bad'}`}>{t('cook.missingN', { n: m.missing.length })}</span>
+          <span className={`recipe-status ${m.missing.length <= 2 ? 'warn' : 'bad'}`}>{t('cook.missingN', { n: m.missing.length })}</span>
         )}
-      </div>
-      <div className="meta">
-        {m.recipe.minutes != null && (
-          <span>
-            <Icon name="clock" size={14} /> {t('cook.minutes', { n: m.recipe.minutes })}
-          </span>
-        )}
-        {m.expiring.length > 0 && <span className="pill tiny warn">{t('cook.useSoon')}</span>}
-        {m.recipe.tags.slice(0, 2).map((tag) => (
-          <span key={tag} className="tag">
-            {t(`tag.${tag}` as 'tag.quick')}
-          </span>
-        ))}
-      </div>
-      <div className="chips">
-        {main.map((l, i) => (
-          <span key={i} className={chipClass(l)}>
-            {name(l.ing)}
-          </span>
-        ))}
       </div>
     </button>
+  );
+}
+
+function uniqueNames(names: string[]): string[] {
+  return [...new Set(names)].slice(0, 6);
+}
+
+/** An empty list says why it is empty and offers the one step that fills it. */
+function CookEmpty({
+  ownOnly,
+  needle,
+  active,
+  almost,
+  inAll,
+  onShowBuiltin,
+  onAdd,
+  onClear,
+  onFilter,
+  goPantry,
+}: {
+  ownOnly: boolean;
+  needle: string;
+  active: Filter;
+  almost: number;
+  /** how many dishes the search finds across all of them */
+  inAll: number;
+  onShowBuiltin(): void;
+  onAdd(): void;
+  onClear(): void;
+  onFilter(f: Filter): void;
+  goPantry(): void;
+}) {
+  const { t } = useI18n();
+  let text: string;
+  let actions: Array<{ label: string; run(): void; primary?: boolean }>;
+  if (ownOnly) {
+    text = t('cook.empty.ownOnly');
+    actions = [
+      { label: t('cook.addRecipe'), run: onAdd, primary: true },
+      { label: t('cook.empty.showBuiltin'), run: onShowBuiltin },
+    ];
+  } else if (needle) {
+    text = t('cook.empty.search', { q: needle });
+    actions = [
+      ...(active !== 'all' && inAll > 0 ? [{ label: t('cook.empty.searchAll', { n: inAll }), run: () => onFilter('all'), primary: true }] : []),
+      { label: t('cook.empty.clear'), run: onClear },
+    ];
+  } else if (active === 'can') {
+    text = t('cook.empty.can');
+    actions = [
+      ...(almost > 0 ? [{ label: t('cook.empty.seeAlmost', { n: almost }), run: () => onFilter('almost'), primary: true }] : []),
+      { label: t('cook.empty.pantry'), run: goPantry },
+    ];
+  } else if (active === 'almost') {
+    text = t('cook.empty');
+    actions = [
+      { label: t('cook.empty.seeAll'), run: () => onFilter('all'), primary: true },
+      { label: t('cook.empty.pantry'), run: goPantry },
+    ];
+  } else {
+    text = t('cook.empty.none');
+    actions = [{ label: t('cook.addRecipe'), run: onAdd, primary: true }];
+  }
+  return (
+    <div className="empty cook-empty">
+      <Icon name={needle ? 'search' : 'pot'} size={36} />
+      <p>{text}</p>
+      <div className="row gap center">
+        {actions.map((a) => (
+          <button key={a.label} className={`btn ${a.primary ? 'primary' : 'ghost'}`} onClick={a.run}>
+            {a.label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

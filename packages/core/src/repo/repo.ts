@@ -48,7 +48,7 @@ export class Emitter {
 }
 
 export function emptyData(): FamilyData {
-  return { family: null, members: [], inventory: [], shopping: [], recipes: [] };
+  return { family: null, members: [], inventory: [], shopping: [], recipes: [], plans: [], cooked: [] };
 }
 
 export function uuid(): string {

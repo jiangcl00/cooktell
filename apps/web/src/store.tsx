@@ -49,6 +49,20 @@ export function useRun() {
   );
 }
 
+/** Show `text` with an Undo button that runs `restore`. */
+export function useUndo() {
+  const run = useRun();
+  const { toast } = useFeedback();
+  const { t } = useI18n();
+  return useCallback(
+    (text: string, restore: Mutation[]) => {
+      if (restore.length === 0) return toast(text);
+      toast(text, { action: { label: t('common.undo'), run: () => void run(...restore) } });
+    },
+    [run, toast, t],
+  );
+}
+
 /** userId → display name ("我" for yourself). */
 export function useWho() {
   const s = useFamily();

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { Icon } from './ui';
+import { useI18n } from './i18n';
+import { Icon, useFeedback } from './ui';
 
 /*
  * Small pieces that make the app answer a finger: list changes that animate, a buzz on
@@ -82,7 +83,7 @@ export function SwipeRow({
   end?: SwipeAction;
   className?: string;
   style?: CSSProperties;
-  /** once per device, nudge this row to show that it can be swiped */
+  /** once per device, nudge this row and say that it can be swiped */
   hint?: boolean;
   /** lets the page find the row again */
   'data-inv'?: string;
@@ -100,15 +101,23 @@ export function SwipeRow({
     el.style.transform = x ? `translateX(${x}px)` : '';
   };
 
+  const { t } = useI18n();
+  const { toast } = useFeedback();
+  // a moving row on its own looks like a glitch, so it comes with a sentence
+  const explain = () => start && end && toast(t('swipe.hint', { right: start.label, left: end.label }));
+  const explainRef = useRef(explain);
+  explainRef.current = explain;
+  const nudge = !!hint && !!end;
   useEffect(() => {
-    if (!hint || !end || reducedMotion() || !matchMedia('(pointer: coarse)').matches) return;
-    try {
-      if (localStorage.getItem(HINT_KEY)) return;
-      localStorage.setItem(HINT_KEY, '1');
-    } catch {
-      return;
-    }
+    if (!nudge || reducedMotion() || !matchMedia('(pointer: coarse)').matches) return;
     const timer = window.setTimeout(() => {
+      try {
+        if (localStorage.getItem(HINT_KEY)) return;
+        localStorage.setItem(HINT_KEY, '1');
+      } catch {
+        return;
+      }
+      explainRef.current();
       setSide('end');
       fg.current
         ?.animate(
@@ -123,7 +132,7 @@ export function SwipeRow({
         .finished.then(() => setSide(null), () => setSide(null));
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [hint, end]);
+  }, [nudge]);
 
   const onDown = (e: React.PointerEvent) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest('input, textarea, select, [data-noswipe]')) return;

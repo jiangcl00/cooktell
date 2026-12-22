@@ -325,7 +325,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const show = useCallback<Feedback['toast']>(
     (text, opts) => {
       const actions = opts?.action ? ([] as ToastAction[]).concat(opts.action) : [];
-      const msg: ToastMsg = { id: ++seq.current, text, tone: opts?.tone ?? 'info', actions, life: actions.length ? 6000 : 3200 };
+      const msg: ToastMsg = { id: ++seq.current, text, tone: opts?.tone ?? 'info', actions, life: actions.length ? 6000 : Math.min(5000, Math.max(3200, text.length * 180)) };
       setToast(msg);
       setPaused(false);
       arm(msg.id, msg.life);

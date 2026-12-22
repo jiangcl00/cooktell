@@ -23,6 +23,7 @@ import { animated, haptic, SwipeRow, useHoldStep, vt } from '../interact';
 import { Empty, Icon, Segmented, useFeedback } from '../ui';
 import { AddBar } from './AddBar';
 import { AddManySheet } from './AddManySheet';
+import { categoryColor, FoodTile } from '../tile';
 import { ItemSheet } from './ItemSheet';
 
 type LocFilter = 'all' | Location;
@@ -171,7 +172,10 @@ export function InventoryPage() {
           if (!items.length) return null;
           return (
             <section key={cat}>
-              <h4 className="section-title">{t(`cat.${cat}`)}</h4>
+              <h4 className="section-title">
+                <span className="cat-dot" style={{ backgroundColor: categoryColor(cat) }} aria-hidden="true" />
+                {t(`cat.${cat}`)} · {items.length}
+              </h4>
               {cat === 'unsorted' && <p className="muted small unsorted-hint">{t('cat.unsortedHint')}</p>}
               {rows(items)}
             </section>
@@ -274,7 +278,8 @@ function InventoryRow({ item, sub, fresh, onOpen, hint }: { item: InventoryItem;
       start={{ label: t('inv.toList'), icon: 'cart', tone: 'brand', run: () => void toList() }}
       end={{ label: t('common.delete'), icon: 'trash', tone: 'bad', leave: true, run: remove }}
     >
-      <button className="item-main" onClick={onOpen}>
+      <button className="item-main with-tile" onClick={onOpen}>
+        <FoodTile item={item} label={name(item)} />
         <span className="item-name">
           {name(item)} <ExpiryBadge item={item} />
         </span>

@@ -1,6 +1,7 @@
 export * from './types';
 export * from './units';
 export * from './catalog';
+export * from './guess';
 export * from './dates';
 export * from './parse';
 export * from './recipes';

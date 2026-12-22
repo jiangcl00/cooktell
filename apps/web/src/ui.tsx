@@ -160,6 +160,27 @@ export function useLayer(onClose: () => void) {
   }, []);
 }
 
+/**
+ * The iPhone keyboard covers the page instead of shrinking it, and pushes fixed things about. While something is being
+ * typed, sheets are kept inside the part of the screen that is still visible (see --vv-* in the styles).
+ */
+if (typeof window !== 'undefined' && window.visualViewport) {
+  const vv = window.visualViewport;
+  const fit = () => {
+    const root = document.documentElement;
+    const keyboard = vv.scale < 1.05 && window.innerHeight - vv.height > 120;
+    if (keyboard) {
+      root.style.setProperty('--vv-top', `${vv.offsetTop}px`);
+      root.style.setProperty('--vv-height', `${vv.height}px`);
+    } else {
+      root.style.removeProperty('--vv-top');
+      root.style.removeProperty('--vv-height');
+    }
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+}
+
 export function Sheet({
   title,
   onClose,

@@ -67,7 +67,7 @@ export function RecipeEditor({ recipe, onClose, onSaved }: { recipe?: Recipe; on
     >
       <label className="field">
         <span>{t('editor.title')}</span>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} autoFocus />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
       </label>
       <div className="row gap">
         <label className="field grow">

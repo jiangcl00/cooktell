@@ -76,6 +76,7 @@ const COLOR: Record<string, string> = {
   tofu: '#ede2c6',
   dried_tofu: '#c9a46e',
   tofu_skin: '#e5d3a2',
+  yuba: '#e0c98f',
   rice: '#eee8da',
   cooked_rice: '#efe9dd',
   noodles: '#e6cf92',
@@ -105,7 +106,7 @@ const COLOR: Record<string, string> = {
   beer: '#e2b04a',
 };
 
-const BY_CATEGORY: Partial<Record<Category, string>> = {
+export const BY_CATEGORY: Partial<Record<Category, string>> = {
   veg: '#7fa356',
   fruit: '#e39a3b',
   meat: '#c97d68',
@@ -114,6 +115,7 @@ const BY_CATEGORY: Partial<Record<Category, string>> = {
   soy: '#e9dec2',
   grain: '#e6d3a2',
   dry: '#8a6446',
+  seasoning: '#a8432f',
 };
 
 /** the colour an ingredient brings to a plate, if any */

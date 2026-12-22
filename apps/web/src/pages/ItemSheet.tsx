@@ -77,7 +77,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   function moveTo(next: Location) {
     const frozen = addDays(today, FREEZER_DAYS);
     const before = item.expires_on ?? '';
-    if (next === 'freezer' && item.location !== 'freezer' && expires === before && before >= today && before < frozen) setExpires(frozen);
+    if (next === 'freezer' && item.location !== 'freezer' && expires === before && (!before || (before >= today && before < frozen))) setExpires(frozen);
     if (next !== 'freezer' && location === 'freezer' && expires === frozen) setExpires(before);
     setLocation(next);
   }

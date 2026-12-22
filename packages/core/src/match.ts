@@ -1,4 +1,4 @@
-import { CATEGORY_ORDER, categoryOfItem, defaultLocation, FREEZER_DAYS, getIngredient, isFrozenName, normalizeName, resolveIngredientKey, shelfDays, type IngredientDef } from './catalog';
+import { CATEGORY_ORDER, categoryOfItem, defaultLocation, getIngredient, isFrozenName, normalizeName, resolveIngredientKey, shelfDays, type IngredientDef } from './catalog';
 import { addDays, daysBetween } from './dates';
 import { convert, roundQty, roundUpForShopping, unitDim } from './units';
 import type { InventoryItem, Location, Recipe, RecipeIngredient, ShoppingItem } from './types';
@@ -369,8 +369,7 @@ export function planIntake(entries: IntakeEntry[], inventory: InventoryItem[], t
     if (unit === 'some') unit = 'pcs';
     const place = e.location ?? (isFrozenName(e.name) ? 'freezer' : null);
     const loc: Location = place ?? defaultLocation(mk);
-    const fresh = shelfDays(mk);
-    const shelf = fresh != null && loc === 'freezer' ? Math.max(fresh, FREEZER_DAYS) : fresh;
+    const shelf = shelfDays(mk, loc);
     const expires = e.expires_on !== undefined ? e.expires_on : shelf != null ? addDays(today, shelf) : null;
 
     const candidates = work.filter((i) => matchKeyOf(i.name, i.ingredient_key) === mk && (!place || i.location === place));

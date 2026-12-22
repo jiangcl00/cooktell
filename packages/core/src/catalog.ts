@@ -1,3 +1,4 @@
+import { guessCategory } from './guess';
 import type { Category, Lang, Location } from './types';
 import type { Convertible, UnitCode } from './units';
 
@@ -141,7 +142,7 @@ export const INGREDIENTS: IngredientDef[] = [
   d('mei_cai', '梅干菜', 'Preserved mustard greens', 'dry', 'g', { alias: ['霉干菜', '梅菜', '梅菜干', '干梅菜', 'mei cai'], per: { pack: 200, bag: 200 } }),
   d('daylily', '黄花菜', 'Dried daylily', 'dry', 'g', { alias: ['干黄花菜', '金针菜'] }),
   d('white_fungus', '银耳', 'White fungus', 'dry', 'g', { alias: ['白木耳', '雪耳', 'snow fungus'], per: { pcs: 15 } }),
-  d('tofu_skin', '腐竹', 'Dried tofu sticks', 'dry', 'g', { alias: ['豆腐皮干', '枝竹', 'yuba'], per: { pack: 200, bag: 200 } }),
+  d('yuba', '腐竹', 'Dried tofu sticks', 'dry', 'g', { alias: ['豆腐皮干', '枝竹'], per: { pack: 200, bag: 200 } }),
   d('dried_scallop', '干贝', 'Dried scallops', 'dry', 'g', { alias: ['瑶柱', 'conpoy'] }),
   d('dried_radish', '萝卜干', 'Dried radish', 'dry', 'g', { alias: ['菜脯'] }),
   d('goji', '枸杞', 'Goji berries', 'dry', 'g', { alias: ['枸杞子', 'goji', 'wolfberry'] }),
@@ -197,6 +198,8 @@ const PREFIXES = ['新鲜', '有机', '冷冻', '速冻', '急冻', '进口', '�
 const FROZEN = /^(冷冻|速冻|急冻|冻|frozen)/;
 /** how long things keep in the freezer, unless they keep longer anyway */
 export const FREEZER_DAYS = 90;
+/** and in the fridge, for things we know nothing about */
+export const FRIDGE_DAYS = 7;
 
 const ALIAS = new Map<string, string>();
 for (const ing of INGREDIENTS) {
@@ -302,23 +305,28 @@ function chosenCategory(key: string | null | undefined): Category | null {
   return CATEGORY_ORDER.includes(c as Category) ? (c as Category) : null;
 }
 
+/** The category the app would give something by itself; `key` as made by categoryKey. */
+function usualByKey(key: string | null | undefined): Category {
+  return getIngredient(key)?.cat ?? (key?.startsWith('n:') ? guessCategory(key.slice(2)) : null) ?? 'unsorted';
+}
+
 /** Where a thing usually goes; `key` as made by categoryKey. */
 export function defaultLocation(key: string | null | undefined): Location {
   const ing = getIngredient(key);
-  return ing?.loc ?? CATEGORY_DEFAULTS[ing?.cat ?? chosenCategory(key) ?? 'unsorted'].loc;
+  if (ing) return ing.loc ?? CATEGORY_DEFAULTS[ing.cat].loc;
+  return CATEGORY_DEFAULTS[chosenCategory(key) ?? usualByKey(key)].loc;
 }
 
-export function shelfDays(key: string | null | undefined): number | null {
+/** How many days it keeps where it is put: months in the freezer, and a week in the fridge when nothing more is known. */
+export function shelfDays(key: string | null | undefined, loc: Location): number | null {
   const ing = getIngredient(key);
-  if (ing?.shelf !== undefined) return ing.shelf;
-  return CATEGORY_DEFAULTS[ing?.cat ?? chosenCategory(key) ?? 'unsorted'].shelf;
+  const cat = ing?.cat ?? chosenCategory(key) ?? usualByKey(key);
+  const days = ing?.shelf !== undefined ? ing.shelf : cat === 'unsorted' && loc === 'fridge' ? FRIDGE_DAYS : CATEGORY_DEFAULTS[cat].shelf;
+  return loc === 'freezer' ? Math.max(days ?? 0, FREEZER_DAYS) : days;
 }
 
-/** The category the app would give an item by itself. */
 export function usualCategory(item: { name: string; ingredient_key?: string | null }): Category {
-  const def = getIngredient(categoryKey(item));
-  if (def) return def.cat;
-  return /^(风|晒|烘)?干/.test(normalizeName(item.name)) ? 'dry' : 'unsorted';
+  return usualByKey(categoryKey(item));
 }
 
 /** Category of an item: what the family chose, else the usual one. */

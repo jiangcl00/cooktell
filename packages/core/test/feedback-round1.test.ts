@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   addDays, applyMutation, categoryKey, categoryOfItem, displayName, emptyData, getIngredient, looksLikeReceipt, parseItemLine, parseReceipt,
-  planIntake, resolveIngredientKey, setCategories, setNicknames, unitChoices, uuid, type Family, type InventoryItem,
+  INGREDIENTS, planIntake, resolveIngredientKey, setCategories, setNicknames, unitChoices, uuid, type Family, type InventoryItem,
 } from '../src';
 
 const TODAY = '2026-12-22';
@@ -13,7 +13,7 @@ const add = (name: string, location: 'freezer' | null = null, stock: InventoryIt
 describe('frozen things', () => {
   it('go to the freezer and keep for months', () => {
     expect(add('冷冻鸡翅 6个').item).toMatchObject({ ingredient_key: 'chicken_wing', location: 'freezer', expires_on: addDays(TODAY, 90) });
-    expect(add('速冻包子 1袋').item).toMatchObject({ location: 'freezer', expires_on: null });
+    expect(add('速冻包子 1袋').item).toMatchObject({ location: 'freezer', expires_on: addDays(TODAY, 90) });
     expect(add('猪肉 500g', 'freezer').item.expires_on).toBe(addDays(TODAY, 90));
     expect(add('猪肉 500g').item).toMatchObject({ location: 'fridge', expires_on: addDays(TODAY, 3) });
   });
@@ -30,7 +30,7 @@ describe('dry goods and units', () => {
     expect(resolveIngredientKey('香菇')).toBe('shiitake');
     expect(categoryOfItem({ name: '梅干菜', ingredient_key: null })).toBe('dry');
     expect(categoryOfItem({ name: '干笋', ingredient_key: null })).toBe('dry');
-    expect(categoryOfItem({ name: '饼干', ingredient_key: null })).toBe('unsorted');
+    expect(categoryOfItem({ name: '饼干', ingredient_key: null })).toBe('other');
   });
   it('puts the usual units first and lists every unit once', () => {
     const g = unitChoices('pcs', getIngredient('egg'));
@@ -84,12 +84,12 @@ describe('categories the family chooses', () => {
     return d.family!.settings.categories!;
   };
   it('sorts unknown things, and remembers for the next time', () => {
-    const tongue = { name: '牛舌', ingredient_key: null };
+    const tongue = { name: '神秘东西', ingredient_key: null };
     expect(categoryOfItem(tongue)).toBe('unsorted');
-    expect(add('牛舌 1个').item).toMatchObject({ location: 'fridge', expires_on: null });
+    expect(add('神秘东西 1个').item).toMatchObject({ location: 'fridge', expires_on: addDays(TODAY, 7) });
     const saved = set(tongue, 'meat');
-    expect(categoryOfItem({ name: ' 牛舌 ', ingredient_key: null })).toBe('meat');
-    expect(add('牛舌 1个').item.expires_on).toBe(addDays(TODAY, 3));
+    expect(categoryOfItem({ name: ' 神秘东西 ', ingredient_key: null })).toBe('meat');
+    expect(add('神秘东西 1个').item.expires_on).toBe(addDays(TODAY, 3));
     expect(set(tongue, null, saved)).toEqual({});
     expect(categoryOfItem(tongue)).toBe('unsorted');
   });
@@ -101,4 +101,35 @@ describe('categories the family chooses', () => {
     setCategories({ egg: 'nonsense' });
     expect(categoryOfItem(egg)).toBe('egg_dairy');
   });
+});
+
+describe('names the catalog does not know', () => {
+  const cat = (name: string) => categoryOfItem({ name, ingredient_key: resolveIngredientKey(name) });
+  it.each([
+    ['meat', '牛腱 鸡爪 炸鸡块 牛舌 羊蝎子肉 猪蹄 肥牛卷 牛肉丸 猪肉松 牛肉干 冷冻牛腱（大）'],
+    ['seafood', '虹鳟鱼 鳕鱼 小龙虾 大闸蟹 生蚝 虾滑 鱼丸 扇贝'],
+    ['veg', '鸡毛菜 油麦菜 螺丝椒 杏鲍菇 牛肝菌 贝贝南瓜 芦笋 秋葵 茼蒿 芋头'],
+    ['fruit', '西瓜 草莓 牛油果 猕猴桃 葡萄 哈密瓜 火龙果'],
+    ['egg_dairy', '皮蛋 咸鸭蛋 羊奶 淡奶油'],
+    ['grain', '螺蛳粉 牛肉面 小米 手抓饼 速冻包子 鲜肉馄饨 燕麦'],
+    ['soy', '油豆腐 千张 豆浆'],
+    ['seasoning', '牛肉酱 五香粉 火锅底料 鱼露 孜然'],
+    ['dry', '芒果干 干笋 开心果 蜜枣'],
+    ['other', '薯片 橙汁 奶茶 矿泉水'],
+    ['unsorted', '神秘东西'],
+  ])('%s', (want, names) => {
+    for (const n of names.split(' ')) expect([n, cat(n)]).toEqual([n, want]);
+  });
+  it('puts them away accordingly', () => {
+    expect(add('牛腱 3个').item).toMatchObject({ location: 'fridge', expires_on: addDays(TODAY, 3) });
+    expect(add('牛腱 3个', 'freezer').item.expires_on).toBe(addDays(TODAY, 90));
+    expect(add('螺蛳粉 2包').item).toMatchObject({ location: 'pantry', expires_on: null });
+  });
+});
+
+it('no two ingredients share a key', () => {
+  const keys = INGREDIENTS.map((i) => i.key);
+  expect(keys.filter((k, i) => keys.indexOf(k) !== i)).toEqual([]);
+  expect(resolveIngredientKey('千张')).toBe('tofu_skin');
+  expect(categoryOfItem({ name: '腐竹', ingredient_key: resolveIngredientKey('腐竹') })).toBe('dry');
 });

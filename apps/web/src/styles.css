@@ -1223,6 +1223,9 @@ button.chip:hover {
 .sheet-backdrop {
   position: fixed;
   inset: 0;
+  top: var(--vv-top, 0);
+  bottom: auto;
+  height: var(--vv-height, 100%);
   z-index: 50;
   /* --dim drops while a sheet is pulled down, so the page behind brightens with it */
   background: rgba(18, 12, 6, calc(0.36 * var(--dim, 1)));
@@ -1243,7 +1246,7 @@ button.chip:hover {
 .sheet {
   width: 100%;
   max-width: 600px;
-  max-height: 92dvh;
+  max-height: min(92dvh, calc(var(--vv-height, 100dvh) - 12px));
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -3260,4 +3263,41 @@ button.chip:active,
 
 .unsorted-hint {
   margin: -4px 0 8px;
+}
+
+/* pantry rows: a picture first, then the words */
+.item-main.with-tile {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+}
+
+.food-tile {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 23px;
+  line-height: 1;
+}
+
+.food-tile.word {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* a row without a second line keeps its name in the middle */
+.with-tile > .item-name:last-child {
+  grid-row: 1 / span 2;
+}
+
+.cat-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
 }

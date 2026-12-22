@@ -1,0 +1,215 @@
+import { leaveFamily, rotateInviteCode, setDisplayName, settingsOf, type FamilySettings } from '@cooktell/core';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { useEffect, useState } from 'react';
+import { APP_VERSION } from '../config';
+import { useI18n } from '../i18n';
+import { useFamily, useRepo, useRun } from '../store';
+import { Icon, Segmented, Toggle, useFeedback } from '../ui';
+
+export type Account =
+  | { mode: 'local'; reset(): void; signIn?: () => void }
+  | { mode: 'cloud'; sb: SupabaseClient; email: string; userId: string; switchFamily(): void; signOut(): void; afterLeave(): void };
+
+export function inviteLink(code: string): string {
+  return `${location.origin}${location.pathname}#join=${code}`;
+}
+
+export function FamilyPage({ account }: { account: Account }) {
+  const s = useFamily();
+  const repo = useRepo();
+  const { t, lang, setLang } = useI18n();
+  const { toast, confirm } = useFeedback();
+  const run = useRun();
+  const settings = settingsOf(s.family);
+  const me = s.members.find((m) => m.user_id === s.userId);
+  const [familyName, setFamilyName] = useState(s.family?.name ?? '');
+  const [myName, setMyName] = useState(me?.display_name ?? '');
+
+  useEffect(() => setFamilyName(s.family?.name ?? ''), [s.family?.name]);
+  useEffect(() => setMyName(me?.display_name ?? ''), [me?.display_name]);
+
+  const setSetting = (patch: FamilySettings) => void run({ t: 'family.update', settings: patch });
+
+  async function copyInvite() {
+    if (!s.family) return;
+    const link = inviteLink(s.family.invite_code);
+    try {
+      await navigator.clipboard.writeText(link);
+      toast(t('fam.copied'));
+    } catch {
+      window.prompt(t('fam.copyLink'), link);
+    }
+  }
+
+  async function share() {
+    if (!s.family) return;
+    const link = inviteLink(s.family.invite_code);
+    try {
+      await navigator.share({ title: 'Cooktell', text: `${s.family.name} · ${t('fam.invite')}`, url: link });
+    } catch {
+      /* cancelled */
+    }
+  }
+
+  async function signOut() {
+    if (account.mode !== 'cloud') return;
+    if (s.pending > 0 && !(await confirm(t('fam.signOutPending', { n: s.pending }), { ok: t('fam.signOut') }))) return;
+    account.signOut();
+  }
+
+  async function rotate() {
+    if (account.mode !== 'cloud' || !s.family) return;
+    try {
+      await rotateInviteCode(account.sb, s.family.id);
+      await repo.refresh();
+      toast(t('fam.rotated'));
+    } catch (e) {
+      toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
+    }
+  }
+
+  async function saveMyName() {
+    if (account.mode !== 'cloud' || !s.family || myName.trim() === (me?.display_name ?? '')) return;
+    try {
+      await setDisplayName(account.sb, s.family.id, account.userId, myName.trim());
+      await repo.refresh();
+    } catch (e) {
+      toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
+    }
+  }
+
+  async function leave() {
+    if (account.mode !== 'cloud' || !s.family) return;
+    if (!(await confirm(t('fam.leaveConfirm', { name: s.family.name }), { danger: true, ok: t('fam.leave') }))) return;
+    try {
+      await leaveFamily(account.sb, s.family.id, account.userId);
+      account.afterLeave();
+    } catch (e) {
+      toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
+    }
+  }
+
+  return (
+    <div className="page">
+      {account.mode === 'local' && (
+        <section className="card info">
+          <h3>{t('fam.demoTitle')}</h3>
+          <p className="muted">{t('fam.demoBody')}</p>
+          <div className="row gap wrap">
+            <button
+              className="btn ghost"
+              onClick={async () => {
+                if (await confirm(t('fam.resetConfirm'), { danger: true })) account.reset();
+              }}
+            >
+              {t('fam.resetDemo')}
+            </button>
+            {account.signIn && (
+              <button className="btn primary" onClick={account.signIn}>
+                {t('auth.verify')}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="card">
+        <label className="field">
+          <span>{t('fam.name')}</span>
+          <input
+            value={familyName}
+            maxLength={60}
+            onChange={(e) => setFamilyName(e.target.value)}
+            onBlur={() => familyName.trim() && familyName.trim() !== s.family?.name && void run({ t: 'family.update', name: familyName.trim() })}
+          />
+        </label>
+
+        {account.mode === 'cloud' && s.family && (
+          <div className="invite">
+            <div className="muted small">{t('fam.invite')}</div>
+            <div className="invite-code" aria-label="invite code">
+              {s.family.invite_code}
+            </div>
+            <p className="muted small">{t('fam.inviteHint')}</p>
+            <div className="row gap wrap">
+              <button className="btn primary" onClick={copyInvite}>
+                <Icon name="copy" size={16} /> {t('fam.copyLink')}
+              </button>
+              {'share' in navigator && (
+                <button className="btn ghost" onClick={share}>
+                  <Icon name="share" size={16} /> {t('fam.share')}
+                </button>
+              )}
+              <button className="btn ghost" onClick={rotate}>
+                {t('fam.rotate')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <h4 className="section-title">{t('fam.members')}</h4>
+        <ul className="members">
+          {s.members.map((m) => (
+            <li key={m.user_id}>
+              <span className="avatar" aria-hidden="true">
+                {(m.display_name || '?').slice(0, 1)}
+              </span>
+              <span className="grow">
+                {m.display_name || '—'}
+                {m.user_id === s.userId && <span className="muted small"> · {t('fam.me')}</span>}
+              </span>
+              {m.role === 'owner' && <span className="badge soft">{t('fam.owner')}</span>}
+            </li>
+          ))}
+        </ul>
+
+        {account.mode === 'cloud' && (
+          <label className="field">
+            <span>{t('fam.myName')}</span>
+            <input value={myName} maxLength={40} onChange={(e) => setMyName(e.target.value)} onBlur={saveMyName} />
+          </label>
+        )}
+      </section>
+
+      <section className="card">
+        <h4 className="section-title">{t('fam.prefs')}</h4>
+        <Toggle checked={settings.assumeStaples} onChange={(v) => setSetting({ assumeStaples: v })} label={t('fam.assumeStaples')} />
+        <Toggle checked={settings.assumeAromatics} onChange={(v) => setSetting({ assumeAromatics: v })} label={t('fam.assumeAromatics')} />
+        <Toggle checked={settings.hideBuiltin} onChange={(v) => setSetting({ hideBuiltin: v })} label={t('fam.hideBuiltin')} />
+        <div className="field">
+          <span>{t('fam.language')}</span>
+          <Segmented
+            value={lang}
+            onChange={setLang}
+            options={[
+              { value: 'zh', label: '中文' },
+              { value: 'en', label: 'English' },
+            ]}
+          />
+        </div>
+      </section>
+
+      {account.mode === 'cloud' && (
+        <section className="card">
+          <h4 className="section-title">{t('fam.account')}</h4>
+          <p className="muted small">{t('fam.signedInAs', { email: account.email })}</p>
+          <div className="row gap wrap">
+            <button className="btn ghost" onClick={account.switchFamily}>
+              {t('fam.switch')}
+            </button>
+            <button className="btn ghost" onClick={() => void signOut()}>
+              {t('fam.signOut')}
+            </button>
+            <button className="btn ghost danger-text" onClick={leave}>
+              {t('fam.leave')}
+            </button>
+          </div>
+        </section>
+      )}
+
+      <p className="muted small center">
+        Cooktell {APP_VERSION} · {t('fam.aboutBody')}
+      </p>
+    </div>
+  );
+}

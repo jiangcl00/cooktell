@@ -1,0 +1,212 @@
+import { createFamily, joinFamily, sendLoginCode, verifyLoginCode, type Family } from '@cooktell/core';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { useState, type ReactNode } from 'react';
+import { useI18n } from '../i18n';
+import { Icon, Segmented } from '../ui';
+
+function Centered({ children }: { children: ReactNode }) {
+  const { lang, setLang } = useI18n();
+  return (
+    <div className="auth">
+      <div className="auth-lang">
+        <Segmented
+          small
+          value={lang}
+          onChange={setLang}
+          options={[
+            { value: 'zh', label: '中文' },
+            { value: 'en', label: 'EN' },
+          ]}
+        />
+      </div>
+      <div className="brand big">
+        <img src="./favicon.svg" alt="" width={44} height={44} />
+        <span>Cooktell</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export function Login({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void }) {
+  const { t } = useI18n();
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function send() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await sendLoginCode(sb, email.trim(), `${location.origin}${location.pathname}${location.hash.startsWith('#join=') ? location.hash : ''}`);
+      setSent(true);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verify() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await verifyLoginCode(sb, email.trim(), code.trim());
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Centered>
+      <h1>{t('auth.title')}</h1>
+      <p className="muted">{t('auth.subtitle')}</p>
+      {!sent ? (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+        >
+          <label className="field">
+            <span>{t('auth.email')}</span>
+            <input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </label>
+          <button className="btn primary wide" disabled={busy || !email.includes('@')}>
+            {t('auth.sendCode')}
+          </button>
+        </form>
+      ) : (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void verify();
+          }}
+        >
+          <p className="banner ok">{t('auth.codeSent', { email })}</p>
+          <label className="field">
+            <span>{t('auth.code')}</span>
+            <input inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value)} autoFocus />
+          </label>
+          <button className="btn primary wide" disabled={busy || code.trim().length < 6}>
+            {t('auth.verify')}
+          </button>
+          <div className="row between">
+            <button type="button" className="btn tiny ghost" onClick={() => setSent(false)}>
+              {t('auth.back')}
+            </button>
+            <button type="button" className="btn tiny ghost" disabled={busy} onClick={send}>
+              {t('auth.resend')}
+            </button>
+          </div>
+        </form>
+      )}
+      {err && <p className="banner bad">{t('common.error', { msg: err })}</p>}
+      <button className="link" onClick={onTryDemo}>
+        {t('auth.tryDemo')}
+      </button>
+    </Centered>
+  );
+}
+
+export function FamilySetup({
+  sb,
+  email,
+  families,
+  initialCode,
+  onDone,
+  onSignOut,
+}: {
+  sb: SupabaseClient;
+  email: string;
+  families: Family[];
+  initialCode?: string;
+  onDone(f: Family): void;
+  onSignOut(): void;
+}) {
+  const { t } = useI18n();
+  const [mode, setMode] = useState<'join' | 'create'>(initialCode ? 'join' : 'create');
+  const [familyName, setFamilyName] = useState(t('setup.defaultFamily'));
+  const [myName, setMyName] = useState(email.split('@')[0] ?? '');
+  const [code, setCode] = useState(initialCode ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function submit() {
+    setBusy(true);
+    setErr(null);
+    try {
+      const f = mode === 'create' ? await createFamily(sb, familyName.trim(), myName.trim()) : await joinFamily(sb, code, myName.trim());
+      onDone(f);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Centered>
+      {families.length > 0 && (
+        <>
+          <h2>{t('setup.choose')}</h2>
+          <ul className="list">
+            {families.map((f) => (
+              <li key={f.id} className="item">
+                <button className="item-main" onClick={() => onDone(f)}>
+                  <span className="item-name">{f.name}</span>
+                </button>
+                <Icon name="chevron" />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h2>{t('setup.title')}</h2>
+      <Segmented<'join' | 'create'>
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'create', label: t('setup.create') },
+          { value: 'join', label: t('setup.join') },
+        ]}
+      />
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        {mode === 'create' ? (
+          <label className="field">
+            <span>{t('setup.familyName')}</span>
+            <input value={familyName} maxLength={60} onChange={(e) => setFamilyName(e.target.value)} />
+          </label>
+        ) : (
+          <label className="field">
+            <span>{t('setup.code')}</span>
+            <input className="code-input" value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase())} autoCapitalize="characters" />
+          </label>
+        )}
+        <label className="field">
+          <span>{t('setup.myName')}</span>
+          <input value={myName} maxLength={40} onChange={(e) => setMyName(e.target.value)} />
+        </label>
+        <button className="btn primary wide" disabled={busy || (mode === 'join' ? code.trim().length !== 6 : !familyName.trim())}>
+          {mode === 'create' ? t('setup.createBtn') : t('setup.joinBtn')}
+        </button>
+      </form>
+      {err && <p className="banner bad">{t('common.error', { msg: err })}</p>}
+      <button className="link" onClick={onSignOut}>
+        {t('fam.signOut')}
+      </button>
+    </Centered>
+  );
+}

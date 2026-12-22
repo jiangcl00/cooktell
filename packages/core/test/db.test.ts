@@ -1,0 +1,225 @@
+/**
+ * Runs supabase/migrations/*.sql against a real Postgres (PGlite, in-process) with a minimal stub of
+ * Supabase's auth schema, then exercises RLS and the RPCs the app relies on.
+ */
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'supabase', 'migrations');
+const U1 = '11111111-1111-4111-8111-111111111111';
+const U2 = '22222222-2222-4222-8222-222222222222';
+const U3 = '33333333-3333-4333-8333-333333333333';
+
+let db: PGlite;
+
+async function as<T = Record<string, unknown>>(user: string | null, sql: string, params: unknown[] = []): Promise<T[]> {
+  await db.exec('reset role');
+  await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [user ?? '']);
+  await db.exec(user ? 'set role authenticated' : 'set role anon');
+  try {
+    const res = await db.query<T>(sql, params);
+    return res.rows;
+  } finally {
+    await db.exec('reset role');
+  }
+}
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`
+    create role anon nologin;
+    create role authenticated nologin;
+    create schema auth;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    grant usage on schema auth to anon, authenticated;
+    grant execute on function auth.uid() to anon, authenticated;
+    insert into auth.users values ('${U1}'), ('${U2}'), ('${U3}');
+  `);
+  try {
+    await db.exec('create publication supabase_realtime');
+  } catch {
+    /* publication not supported in this build: migration skips that block */
+  }
+  for (const f of readdirSync(MIGRATIONS).filter((x) => x.endsWith('.sql')).sort()) {
+    await db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
+  }
+  // migrations must be re-runnable
+  for (const f of readdirSync(MIGRATIONS).filter((x) => x.endsWith('.sql')).sort()) {
+    await db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
+  }
+}, 60_000);
+
+describe('supabase schema', () => {
+  let familyId = '';
+  let code = '';
+
+  it('creates a family and lets a second user join with the invite code', async () => {
+    const [fam] = await as<{ id: string; invite_code: string; name: string }>(U1, `select * from public.create_family('江家', '小明')`);
+    familyId = fam.id;
+    code = fam.invite_code;
+    expect(code).toMatch(/^[A-Z2-9]{6}$/);
+    const [joined] = await as<{ id: string }>(U2, `select * from public.join_family($1, '小红')`, [code.toLowerCase()]);
+    expect(joined.id).toBe(familyId);
+    const members = await as(U1, `select user_id, display_name, role from public.family_members order by joined_at`);
+    expect(members).toEqual([
+      { user_id: U1, display_name: '小明', role: 'owner' },
+      { user_id: U2, display_name: '小红', role: 'member' },
+    ]);
+    await expect(as(U3, `select * from public.join_family('ZZZZZZ', 'x')`)).rejects.toThrow(/invalid invite code/);
+  });
+
+  it('hides other families completely (RLS)', async () => {
+    await as(U1, `insert into public.inventory_items (family_id, name, ingredient_key, quantity, unit) values ($1, '鸡蛋', 'egg', 6, 'pcs')`, [familyId]);
+    expect(await as(U2, `select name from public.inventory_items`)).toHaveLength(1);
+    expect(await as(U3, `select * from public.inventory_items`)).toHaveLength(0);
+    expect(await as(U3, `select * from public.families`)).toHaveLength(0);
+    await expect(as(U3, `insert into public.inventory_items (family_id, name) values ($1, 'x')`, [familyId])).rejects.toThrow(/row-level security/);
+    await expect(as(null, `select * from public.inventory_items`)).rejects.toThrow(/permission denied/);
+  });
+
+  it('bump_inventory adds up concurrent taps and records who changed it', async () => {
+    const [egg] = await as<{ id: string }>(U1, `select id from public.inventory_items where ingredient_key = 'egg'`);
+    await as(U1, `select * from public.bump_inventory($1, 2, null)`, [egg.id]);
+    const [row] = await as<{ quantity: string; updated_by: string }>(U2, `select * from public.bump_inventory($1, -1, null)`, [egg.id]);
+    expect(Number(row.quantity)).toBe(7);
+    expect(row.updated_by).toBe(U2);
+    const [clamped] = await as<{ quantity: string }>(U2, `select * from public.bump_inventory($1, -100, null)`, [egg.id]);
+    expect(Number(clamped.quantity)).toBe(0);
+    await as(U1, `select * from public.bump_inventory($1, 6, null)`, [egg.id]);
+    // non-members cannot touch it
+    const none = await as<{ id: string | null }>(U3, `select (public.bump_inventory($1, 5, null)).id`, [egg.id]);
+    expect(none[0].id).toBeNull();
+  });
+
+  it('shopping check marks record the buyer', async () => {
+    const [s] = await as<{ id: string }>(U1, `insert into public.shopping_items (family_id, name, ingredient_key, quantity, unit) values ($1, '番茄', 'tomato', 3, 'pcs') returning id`, [familyId]);
+    const [checked] = await as<{ checked_by: string }>(U2, `update public.shopping_items set checked = true where id = $1 returning checked_by`, [s.id]);
+    expect(checked.checked_by).toBe(U2);
+    const [unchecked] = await as<{ checked_by: string | null }>(U2, `update public.shopping_items set checked = false where id = $1 returning checked_by`, [s.id]);
+    expect(unchecked.checked_by).toBeNull();
+  });
+
+  it('intake_items moves bought items into stock exactly once', async () => {
+    const [egg] = await as<{ id: string }>(U1, `select id from public.inventory_items where ingredient_key = 'egg'`);
+    const [s1] = await as<{ id: string }>(U1, `insert into public.shopping_items (family_id, name, ingredient_key, quantity, unit, checked) values ($1, '鸡蛋', 'egg', 10, 'pcs', true) returning id`, [familyId]);
+    const [s2] = await as<{ id: string }>(U1, `insert into public.shopping_items (family_id, name, ingredient_key, quantity, unit, checked) values ($1, '牛奶', 'milk', 1, 'bottle', true) returning id`, [familyId]);
+    const newId = '44444444-4444-4444-8444-444444444444';
+    const ops = [
+      { shopping_id: s1.id, inventory_id: egg.id, add: 10, item: { id: '55555555-5555-4555-8555-555555555555', name: '鸡蛋', ingredient_key: 'egg', quantity: 10, unit: 'pcs', location: 'fridge', expires_on: null } },
+      { shopping_id: s2.id, inventory_id: null, add: 1, item: { id: newId, name: '牛奶', ingredient_key: 'milk', quantity: 1, unit: 'bottle', location: 'fridge', expires_on: '2026-11-13' } },
+    ];
+    const [res] = await as<{ r: { inventory: Array<{ id: string; quantity: number }>; deleted_shopping: string[] } }>(
+      U2, `select public.intake_items($1, $2::jsonb, null) as r`, [familyId, JSON.stringify(ops)],
+    );
+    expect(res.r.deleted_shopping.sort()).toEqual([s1.id, s2.id].sort());
+    expect(res.r.inventory.find((i) => i.id === egg.id)!.quantity).toBe(16);
+    expect(res.r.inventory.find((i) => i.id === newId)!.quantity).toBe(1);
+    // the same press arriving twice (or from the other phone) changes nothing
+    const [again] = await as<{ r: { inventory: unknown[] } }>(U1, `select public.intake_items($1, $2::jsonb, null) as r`, [familyId, JSON.stringify(ops)]);
+    expect(again.r.inventory).toHaveLength(0);
+    const [eggNow] = await as<{ quantity: string }>(U1, `select quantity from public.inventory_items where id = $1`, [egg.id]);
+    expect(Number(eggNow.quantity)).toBe(16);
+    const [milk] = await as<{ expires_on: string | Date }>(U1, `select expires_on::text as expires_on from public.inventory_items where id = $1`, [newId]);
+    expect(String(milk.expires_on)).toBe('2026-11-13');
+  });
+
+  it('intake into a used-up item refreshes its expiry; manual adds need no shopping row', async () => {
+    const [tofu] = await as<{ id: string }>(U1, `insert into public.inventory_items (family_id, name, ingredient_key, quantity, unit, expires_on) values ($1, '豆腐', 'tofu', 0, 'box', '2026-10-01') returning id`, [familyId]);
+    const ops = [{ shopping_id: null, inventory_id: tofu.id, add: 2, expires_on: '2026-11-09', item: { id: '66666666-6666-4666-8666-666666666666', name: '豆腐', ingredient_key: 'tofu', quantity: 2, unit: 'box', location: 'fridge', expires_on: '2026-11-09' } }];
+    await as(U1, `select public.intake_items($1, $2::jsonb, null)`, [familyId, JSON.stringify(ops)]);
+    const [row] = await as<{ quantity: string; expires_on: string }>(U1, `select quantity, expires_on::text as expires_on from public.inventory_items where id = $1`, [tofu.id]);
+    expect(Number(row.quantity)).toBe(2);
+    expect(row.expires_on).toBe('2026-11-09');
+  });
+
+  it('cook_recipe deducts (never below zero) and logs the meal', async () => {
+    const [egg] = await as<{ id: string }>(U1, `select id from public.inventory_items where ingredient_key = 'egg'`);
+    const [milk] = await as<{ id: string }>(U1, `select id from public.inventory_items where ingredient_key = 'milk'`);
+    const ded = [{ inventory_id: egg.id, amount: 3 }, { inventory_id: milk.id, amount: 5 }];
+    const [res] = await as<{ r: Array<{ id: string; quantity: number }> }>(
+      U2, `select public.cook_recipe($1, 'builtin:tomato-egg', '番茄炒蛋', 2, $2::jsonb, null) as r`, [familyId, JSON.stringify(ded)],
+    );
+    expect(res.r.find((i) => i.id === egg.id)!.quantity).toBe(13);
+    expect(res.r.find((i) => i.id === milk.id)!.quantity).toBe(0);
+    const log = await as<{ recipe_title: string; cooked_by: string }>(U1, `select recipe_title, cooked_by from public.cook_log`);
+    expect(log).toEqual([{ recipe_title: '番茄炒蛋', cooked_by: U2 }]);
+    await expect(as(U3, `select public.cook_recipe($1, 'x', 'x', 2, '[]'::jsonb, null)`, [familyId])).rejects.toThrow(/not a member/);
+  });
+
+  it('replayed offline ops (same op id) land exactly once', async () => {
+    const op = (n: number) => `77777777-7777-4777-8777-${String(n).padStart(12, '0')}`;
+    const qty = async (id: string) => Number((await as<{ quantity: string }>(U1, `select quantity from public.inventory_items where id = $1`, [id]))[0].quantity);
+    const [egg] = await as<{ id: string }>(U1, `select id from public.inventory_items where ingredient_key = 'egg'`);
+    const start = await qty(egg.id);
+
+    // bump: the response got lost and the phone sends it again → applied once, the replay reports the current row
+    const [a] = await as<{ quantity: string }>(U1, `select * from public.bump_inventory($1, 2, $2)`, [egg.id, op(1)]);
+    const [b] = await as<{ quantity: string }>(U1, `select * from public.bump_inventory($1, 2, $2)`, [egg.id, op(1)]);
+    expect(Number(a.quantity)).toBe(start + 2);
+    expect(Number(b.quantity)).toBe(start + 2);
+    // a second tab replaying the same queue (other member's session even) changes nothing either
+    await as(U2, `select * from public.bump_inventory($1, 2, $2)`, [egg.id, op(1)]);
+    expect(await qty(egg.id)).toBe(start + 2);
+    // a new tap is a new op
+    await as(U1, `select * from public.bump_inventory($1, -1, $2)`, [egg.id, op(2)]);
+    expect(await qty(egg.id)).toBe(start + 1);
+
+    // manual intake (no shopping row to dedupe on) replayed
+    const ops = [{ shopping_id: null, inventory_id: egg.id, add: 4, item: { id: '88888888-8888-4888-8888-888888888888', name: '鸡蛋', ingredient_key: 'egg', quantity: 4, unit: 'pcs', location: 'fridge', expires_on: null } }];
+    await as(U1, `select public.intake_items($1, $2::jsonb, $3)`, [familyId, JSON.stringify(ops), op(3)]);
+    const [dup] = await as<{ r: { inventory: Array<{ id: string; quantity: number }>; duplicate?: boolean } }>(
+      U1, `select public.intake_items($1, $2::jsonb, $3) as r`, [familyId, JSON.stringify(ops), op(3)],
+    );
+    expect(dup.r.duplicate).toBe(true);
+    expect(dup.r.inventory.map((i) => [i.id, i.quantity])).toEqual([[egg.id, start + 5]]);
+    expect(await qty(egg.id)).toBe(start + 5);
+
+    // cooking replayed: deducted once, logged once
+    const ded = JSON.stringify([{ inventory_id: egg.id, amount: 3 }]);
+    await as(U2, `select public.cook_recipe($1, 'builtin:steamed-egg', '蒸水蛋', 2, $2::jsonb, $3)`, [familyId, ded, op(4)]);
+    const [again] = await as<{ r: Array<{ id: string; quantity: number }> }>(
+      U2, `select public.cook_recipe($1, 'builtin:steamed-egg', '蒸水蛋', 2, $2::jsonb, $3) as r`, [familyId, ded, op(4)],
+    );
+    expect(again.r.map((i) => [i.id, i.quantity])).toEqual([[egg.id, start + 2]]);
+    expect(await qty(egg.id)).toBe(start + 2);
+    expect(await as(U1, `select 1 from public.cook_log where recipe_title = '蒸水蛋'`)).toHaveLength(1);
+
+    // a call that fails does not use up its op id: fixing and resending applies it
+    await expect(as(U1, `select public.intake_items($1, '[{"inventory_id": "oops", "add": 1}]'::jsonb, $2)`, [familyId, op(5)])).rejects.toThrow();
+    await as(U1, `select public.intake_items($1, $2::jsonb, $3)`, [familyId, JSON.stringify([{ inventory_id: egg.id, add: 1 }]), op(5)]);
+    expect(await qty(egg.id)).toBe(start + 3);
+
+    // outsiders can neither replay into this family nor read the op log
+    expect((await as<{ id: string | null }>(U3, `select (public.bump_inventory($1, 5, $2)).id`, [egg.id, op(6)]))[0].id).toBeNull();
+    await expect(as(U3, `select public.intake_items($1, '[]'::jsonb, $2)`, [familyId, op(7)])).rejects.toThrow(/not a member/);
+    await expect(as(U1, `select * from public.client_ops`)).rejects.toThrow(/permission denied/);
+    const [{ n }] = (await db.query<{ n: number }>(`select count(*)::int as n from public.client_ops where family_id = $1`, [familyId])).rows;
+    expect(n).toBe(5);
+    expect(await qty(egg.id)).toBe(start + 3);
+  });
+
+  it('settings, invite rotation and leaving', async () => {
+    const [f] = await as<{ settings: Record<string, unknown> }>(U2, `update public.families set settings = '{"assumeStaples": false}' where id = $1 returning settings`, [familyId]);
+    expect(f.settings).toEqual({ assumeStaples: false });
+    const [{ code: next }] = await as<{ code: string }>(U2, `select public.rotate_invite_code($1) as code`, [familyId]);
+    expect(next).not.toBe(code);
+    await expect(as(U3, `select * from public.join_family($1, 'x')`, [code])).rejects.toThrow(/invalid invite code/);
+    await as(U2, `delete from public.family_members where family_id = $1 and user_id = $2`, [familyId, U2]);
+    expect(await as(U2, `select * from public.inventory_items`)).toHaveLength(0);
+    // U2 cannot remove U1
+    await as(U2, `delete from public.family_members where user_id = $1`, [U1]);
+    expect(await as(U1, `select * from public.family_members`)).toHaveLength(1);
+  });
+
+  it('recipes are shared within the family', async () => {
+    const ings = [{ key: 'egg', name: '鸡蛋', qty: 2, unit: 'pcs' }];
+    await as(U1, `insert into public.recipes (family_id, title, ingredients, steps, tags) values ($1, '外婆的蛋饼', $2::jsonb, '["煎"]', '["home"]')`, [familyId, JSON.stringify(ings)]);
+    const rows = await as<{ title: string; ingredients: unknown }>(U1, `select title, ingredients from public.recipes`);
+    expect(rows).toEqual([{ title: '外婆的蛋饼', ingredients: ings }]);
+  });
+});

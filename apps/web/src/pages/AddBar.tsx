@@ -1,0 +1,58 @@
+import { searchIngredients } from '@cooktell/core';
+import { useState } from 'react';
+import { useI18n } from '../i18n';
+import { Icon } from '../ui';
+
+const SEP = /[,，、;；\n]/;
+
+/** One text box that accepts several items at once ("鸡蛋 6个、番茄 3个") with catalog suggestions for the last one. */
+export function AddBar({ placeholder, button, onSubmit }: { placeholder: string; button: string; onSubmit(text: string): Promise<boolean> }) {
+  const { lang } = useI18n();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const parts = text.split(SEP);
+  const last = parts[parts.length - 1].trim();
+  const lastName = last.replace(/[\d.]+.*$/, '').trim();
+  const sugg = lastName && !/\d/.test(last) ? searchIngredients(lastName, lang, 6).filter((i) => i[lang] !== lastName) : [];
+
+  function pick(word: string) {
+    const head = text.slice(0, text.length - parts[parts.length - 1].length);
+    setText(`${head}${word} `);
+  }
+
+  async function submit() {
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    const ok = await onSubmit(text);
+    setBusy(false);
+    if (ok) setText('');
+  }
+
+  return (
+    <div className="addbar">
+      <form
+        className="addbar-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} enterKeyHint="done" aria-label={placeholder} />
+        <button className="btn primary" type="submit" disabled={busy || !text.trim()}>
+          <Icon name="plus" size={18} />
+          <span>{button}</span>
+        </button>
+      </form>
+      {sugg.length > 0 && (
+        <div className="chips suggest">
+          {sugg.map((i) => (
+            <button key={i.key} type="button" className="chip" onClick={() => pick(i[lang])}>
+              {i[lang]}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

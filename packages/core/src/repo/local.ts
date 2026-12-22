@@ -1,0 +1,141 @@
+import { addDays, todayStr } from '../dates';
+import type { FamilyData, InventoryItem, ShoppingItem } from '../types';
+import { applyMutation, type Mutation } from './mutations';
+import { Emitter, uuid, type FamilyRepo, type FamilyState, type KV } from './repo';
+
+export interface LocalRepoOptions {
+  storage: KV;
+  key?: string;
+  /** BroadcastChannel name; other tabs/windows of the same browser see changes instantly */
+  channel?: string;
+  userId?: string;
+  seed?: () => FamilyData;
+}
+
+/**
+ * Device-local family data (demo mode / no server configured).
+ * Changes are mirrored to other tabs through BroadcastChannel so the "instant sync" UX can be tried without a backend.
+ */
+export class LocalFamilyRepo implements FamilyRepo {
+  readonly mode = 'local' as const;
+  private data: FamilyData;
+  private state!: FamilyState;
+  private emitter = new Emitter();
+  private bc: BroadcastChannel | null = null;
+  private readonly key: string;
+  private readonly userId: string;
+
+  constructor(private opts: LocalRepoOptions) {
+    this.key = opts.key ?? 'cooktell.local.v1';
+    this.userId = opts.userId ?? 'local-user';
+    this.data = this.load() ?? (opts.seed ? opts.seed() : demoSeed(this.userId));
+    this.save();
+    this.recompute();
+    if (typeof BroadcastChannel !== 'undefined') {
+      this.bc = new BroadcastChannel(opts.channel ?? 'cooktell-local');
+      this.bc.onmessage = () => this.reloadFromStorage();
+    }
+  }
+
+  private load(): FamilyData | null {
+    try {
+      const raw = this.opts.storage.getItem(this.key);
+      return raw ? (JSON.parse(raw) as FamilyData) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private save() {
+    try {
+      this.opts.storage.setItem(this.key, JSON.stringify(this.data));
+    } catch {
+      /* storage full or blocked: keep in memory */
+    }
+  }
+
+  private reloadFromStorage() {
+    const d = this.load();
+    if (d) {
+      this.data = d;
+      this.recompute();
+      this.emitter.emit();
+    }
+  }
+
+  private recompute() {
+    this.state = { ...this.data, ready: true, error: null, connection: 'local', userId: this.userId, pending: 0 };
+  }
+
+  getState(): FamilyState {
+    return this.state;
+  }
+
+  subscribe(fn: () => void): () => void {
+    return this.emitter.on(fn);
+  }
+
+  async mutate(m: Mutation): Promise<void> {
+    const familyId = this.data.family?.id ?? 'local';
+    this.data = applyMutation(this.data, m, { now: new Date().toISOString(), userId: this.userId, familyId });
+    this.save();
+    this.recompute();
+    this.emitter.emit();
+    this.bc?.postMessage({ t: 'changed' });
+  }
+
+  async refresh(): Promise<void> {
+    this.reloadFromStorage();
+  }
+
+  /** Wipe and re-seed demo data. */
+  reset(): void {
+    this.data = this.opts.seed ? this.opts.seed() : demoSeed(this.userId);
+    this.save();
+    this.recompute();
+    this.emitter.emit();
+    this.bc?.postMessage({ t: 'changed' });
+  }
+
+  dispose(): void {
+    this.bc?.close();
+    this.bc = null;
+  }
+}
+
+/** Sample kitchen for demo mode. */
+export function demoSeed(userId: string, today = todayStr()): FamilyData {
+  const now = new Date().toISOString();
+  const fid = 'local';
+  const inv = (name: string, key: string, quantity: number, unit: string, location: InventoryItem['location'], days: number | null): InventoryItem => ({
+    id: uuid(), family_id: fid, name, ingredient_key: key, quantity, unit, location,
+    expires_on: days == null ? null : addDays(today, days), note: null, created_at: now, updated_at: now, updated_by: userId,
+  });
+  const shop = (name: string, key: string, quantity: number | null, unit: string | null, source: string | null): ShoppingItem => ({
+    id: uuid(), family_id: fid, name, ingredient_key: key, quantity, unit, checked: false, checked_by: null, source,
+    created_at: now, updated_at: now, updated_by: userId,
+  });
+  return {
+    family: { id: fid, name: '我家', invite_code: 'DEMO00', settings: { assumeStaples: true, assumeAromatics: false }, created_at: now, updated_at: now },
+    members: [{ family_id: fid, user_id: userId, display_name: '我', role: 'owner', joined_at: now }],
+    inventory: [
+      inv('鸡蛋', 'egg', 8, 'pcs', 'fridge', 18),
+      inv('番茄', 'tomato', 3, 'pcs', 'fridge', 2),
+      inv('土豆', 'potato', 3, 'pcs', 'pantry', 20),
+      inv('青椒', 'green_pepper', 2, 'pcs', 'fridge', 4),
+      inv('猪肉', 'pork', 300, 'g', 'fridge', 1),
+      inv('豆腐', 'tofu', 1, 'box', 'fridge', 1),
+      inv('西兰花', 'broccoli', 1, 'head', 'fridge', 3),
+      inv('葱', 'scallion', 5, 'stalk', 'fridge', 6),
+      inv('蒜', 'garlic', 10, 'clove', 'pantry', 40),
+      inv('姜', 'ginger', 1, 'piece', 'fridge', 20),
+      inv('大米', 'rice', 5, 'kg', 'pantry', null),
+      inv('面条', 'noodles', 500, 'g', 'pantry', null),
+      inv('鸡翅', 'chicken_wing', 10, 'pcs', 'freezer', 60),
+      inv('豆瓣酱', 'doubanjiang', 1, 'bottle', 'pantry', null),
+      inv('蚝油', 'oyster_sauce', 1, 'bottle', 'pantry', null),
+    ],
+    shopping: [shop('牛奶', 'milk', 1, 'bottle', null), shop('可乐', 'cola', 1, 'can', '可乐鸡翅')],
+    recipes: [],
+  };
+}

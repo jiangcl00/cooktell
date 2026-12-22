@@ -1,0 +1,17 @@
+{
+  "name": "cooktell",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Cooktell — 我现在能用家里的东西做什么菜：库存 · 食谱 · 购物清单，家庭实时同步",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @cooktell/web",
+    "build": "npm run build -w @cooktell/web",
+    "preview": "npm run preview -w @cooktell/web",
+    "test": "npm run test -w @cooktell/core",
+    "typecheck": "npm run typecheck -w @cooktell/core && npm run typecheck -w @cooktell/web"
+  }
+}

@@ -1,0 +1,750 @@
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { tsMs } from '../dates';
+import type { Family, FamilyData, InventoryItem, Member, Recipe, ShoppingItem } from '../types';
+import { applyMutation, type Mutation } from './mutations';
+import { Emitter, uuid, type Connection, type FamilyRepo, type FamilyState, type KV } from './repo';
+
+type Row = { id: string; updated_at: string };
+type TableKey = 'inventory' | 'shopping' | 'recipes';
+const TABLES: Record<TableKey, string> = { inventory: 'inventory_items', shopping: 'shopping_items', recipes: 'recipes' };
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function parseJson<T>(v: unknown, fallback: T): T {
+  if (v == null) return fallback;
+  if (typeof v === 'string') {
+    try {
+      return JSON.parse(v) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  return v as T;
+}
+
+export function normInventory(r: any): InventoryItem {
+  return {
+    id: r.id,
+    family_id: r.family_id,
+    name: r.name ?? '',
+    ingredient_key: r.ingredient_key ?? null,
+    quantity: Number(r.quantity ?? 0),
+    unit: r.unit ?? 'pcs',
+    location: r.location ?? 'fridge',
+    expires_on: r.expires_on ? String(r.expires_on).slice(0, 10) : null,
+    note: r.note ?? null,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+    updated_by: r.updated_by ?? null,
+  };
+}
+
+export function normShopping(r: any): ShoppingItem {
+  return {
+    id: r.id,
+    family_id: r.family_id,
+    name: r.name ?? '',
+    ingredient_key: r.ingredient_key ?? null,
+    quantity: r.quantity == null ? null : Number(r.quantity),
+    unit: r.unit ?? null,
+    checked: !!r.checked,
+    checked_by: r.checked_by ?? null,
+    source: r.source ?? null,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+    updated_by: r.updated_by ?? null,
+  };
+}
+
+export function normRecipe(r: any): Recipe {
+  return {
+    id: r.id,
+    family_id: r.family_id,
+    title: r.title ?? '',
+    servings: Number(r.servings ?? 2),
+    minutes: r.minutes == null ? null : Number(r.minutes),
+    tags: parseJson<string[]>(r.tags, []),
+    ingredients: parseJson(r.ingredients, []),
+    steps: parseJson<string[]>(r.steps, []),
+    note: r.note ?? null,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+    updated_by: r.updated_by ?? null,
+  };
+}
+
+export function normFamily(r: any): Family {
+  return { ...r, settings: parseJson(r.settings, {}) } as Family;
+}
+
+const NORM: Record<TableKey, (r: any) => any> = { inventory: normInventory, shopping: normShopping, recipes: normRecipe };
+
+// ---------------------------------------------------------------------------
+// Offline queue
+// ---------------------------------------------------------------------------
+
+/** A change made on this device and not yet confirmed by the server. Persisted, so it survives the app being closed. */
+export interface QueuedOp {
+  /** sent along with the change; the server applies each op id at most once, so resending is always safe */
+  id: string;
+  m: Mutation;
+  /** when it was made (ISO) */
+  at: string;
+  /** server errors (5xx) so far: a change that keeps failing on the server is eventually given up */
+  fails?: number;
+}
+
+export const QUEUE_PREFIX = 'cooktell.queue.v1:';
+export const SNAPSHOT_PREFIX = 'cooktell.snapshot.v1:';
+
+/** Storage keys of one user's offline queue and last synced copy of one family. */
+export function cloudCacheKeys(userId: string, familyId: string) {
+  return { queue: `${QUEUE_PREFIX}${userId}:${familyId}`, snapshot: `${SNAPSHOT_PREFIX}${userId}:${familyId}` };
+}
+
+/** A request that failed. status 0 = no answer at all (offline, timed out). */
+export class SyncError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code = '',
+  ) {
+    super(message);
+    this.name = 'SyncError';
+  }
+}
+
+/** Worth trying again later (no network, login being renewed, server busy) as opposed to the server refusing the change. */
+export function isTransientStatus(status: number | undefined): boolean {
+  return !status || status === 401 || status === 408 || status === 425 || status === 429 || status >= 500;
+}
+
+const MAX_SERVER_FAILS = 5;
+const RETRY_MIN_MS = 2_000;
+const RETRY_MAX_MS = 30_000;
+
+function isOffline(): boolean {
+  return (globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine === false;
+}
+
+function readQueue(st: KV, key: string): QueuedOp[] {
+  try {
+    const raw = st.getItem(key);
+    const v = raw ? JSON.parse(raw) : null;
+    if (v?.v !== 1 || !Array.isArray(v.ops)) return [];
+    return v.ops.filter((o: any) => o && typeof o.id === 'string' && typeof o.m?.t === 'string');
+  } catch {
+    return [];
+  }
+}
+
+type Res<T> = { data: T | null; error: { message: string; code?: string } | null; status: number };
+
+export interface SupabaseRepoOptions {
+  /** called when the realtime connection changes (for UI badges / logging) */
+  onConnection?: (c: Connection) => void;
+  /**
+   * Where the offline queue and the last synced copy of the family are kept (localStorage on the web).
+   * Without it, queued changes only survive while the app stays open, and starting the app offline shows nothing.
+   */
+  storage?: KV;
+  /**
+   * A change made while offline was refused by the server when it was finally sent (e.g. the item had been
+   * deleted by someone else and the change no longer makes sense). It has already been undone on screen.
+   */
+  onRejected?: (m: Mutation, message: string) => void;
+  /** a request with no answer after this long counts as lost (default 15 s) */
+  timeoutMs?: number;
+}
+
+/**
+ * Cloud-backed family data with realtime sync and an offline write queue.
+ *
+ *  - Server truth lives in per-table maps; every row carries updated_at (clock_timestamp() on the server).
+ *    Older echoes never overwrite newer rows, and deleted ids are tomb-stoned so late echoes cannot resurrect them.
+ *  - Every change goes into a queue first and shows on screen at once (the queue is replayed on top of server state).
+ *    The queue is sent in order, one change at a time; rows the server returns replace the overlay.
+ *  - No network: the queue is kept in storage and sent when the connection comes back (reconnect, `online` event,
+ *    app brought back to the foreground, or a backoff timer). Each change carries an op id and the server applies
+ *    each op id once, so a change whose answer got lost can simply be sent again.
+ *  - The last synced data is kept in storage too, so the app opens with the family's data even without signal.
+ *  - Quantities change through atomic RPCs (bump / intake / cook) so concurrent edits from two phones add up
+ *    instead of overwriting each other.
+ */
+export class SupabaseFamilyRepo implements FamilyRepo {
+  readonly mode = 'cloud' as const;
+  private emitter = new Emitter();
+  private maps: Record<TableKey, Map<string, any>> = { inventory: new Map(), shopping: new Map(), recipes: new Map() };
+  private family: Family | null = null;
+  private members: Member[] = [];
+  private tomb = new Set<string>();
+  private touched = new Set<string>();
+  private queue: QueuedOp[] = [];
+  /** ops this instance has finished (confirmed or dropped): never written back to storage */
+  private done = new Set<string>();
+  private waiters = new Map<string, { resolve(): void; reject(e: Error): void }>();
+  private flushing = false;
+  /** the last request got no answer: we are effectively offline until one gets through */
+  private stalled = false;
+  private lastAttempt = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryDelay = 0;
+  private snapTimer: ReturnType<typeof setTimeout> | null = null;
+  private keepCache = true;
+  private fetchSeq = 0;
+  private ready = false;
+  private error: string | null = null;
+  private connection: Connection = 'connecting';
+  private channel: RealtimeChannel | null = null;
+  private state: FamilyState | null = null;
+  private disposed = false;
+  private readonly keys: { queue: string; snapshot: string };
+  private readonly timeoutMs: number;
+
+  constructor(
+    private sb: SupabaseClient,
+    readonly familyId: string,
+    private userId: string,
+    private opts: SupabaseRepoOptions = {},
+  ) {
+    this.keys = cloudCacheKeys(userId, familyId);
+    this.timeoutMs = opts.timeoutMs ?? 15_000;
+    this.restore();
+    this.connect();
+    void this.refresh(); // also starts sending anything left in the queue from last time
+  }
+
+  // ---- public API --------------------------------------------------------
+
+  getState(): FamilyState {
+    if (!this.state) {
+      let data: FamilyData = {
+        family: this.family,
+        members: this.members,
+        inventory: [...this.maps.inventory.values()],
+        shopping: [...this.maps.shopping.values()].sort((a, b) => tsMs(a.created_at) - tsMs(b.created_at)),
+        recipes: [...this.maps.recipes.values()],
+      };
+      const ctx = { now: new Date().toISOString(), userId: this.userId, familyId: this.familyId };
+      for (const op of this.queue) data = applyMutation(data, op.m, ctx);
+      this.state = {
+        ...data,
+        ready: this.ready,
+        error: this.error,
+        connection: this.stalled || isOffline() ? 'offline' : this.connection,
+        userId: this.userId,
+        pending: this.queue.length,
+      };
+    }
+    return this.state;
+  }
+
+  subscribe(fn: () => void): () => void {
+    return this.emitter.on(fn);
+  }
+
+  /**
+   * Queue a change. Resolves once the server confirmed it, or as soon as it is safely queued on this device when
+   * there is no network. Rejects only when the server refuses it right away (the change is then undone).
+   */
+  mutate(m: Mutation): Promise<void> {
+    if (this.disposed) return Promise.reject(new Error('repo disposed'));
+    const op: QueuedOp = { id: uuid(), m, at: new Date().toISOString() };
+    this.queue.push(op);
+    this.persistQueue();
+    this.changed();
+    if (this.stalled || isOffline()) {
+      this.goOffline();
+      if (Date.now() - this.lastAttempt > 5_000) this.kick(); // the network may be back
+      return Promise.resolve();
+    }
+    const settled = new Promise<void>((resolve, reject) => this.waiters.set(op.id, { resolve, reject }));
+    this.kick();
+    return settled;
+  }
+
+  /** Catch up with the server and send whatever is queued. Call when the app comes back to the foreground / online. */
+  async refresh(): Promise<void> {
+    if (this.disposed) return;
+    this.kick();
+    if (isOffline()) {
+      this.goOffline();
+      return;
+    }
+    const my = ++this.fetchSeq;
+    this.touched.clear();
+    const fid = this.familyId;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
+    const s = ctl.signal;
+    let res;
+    try {
+      // no library-level retries: offline should show at once, and the queue has its own backoff
+      res = await Promise.all([
+        this.sb.from('families').select('*').eq('id', fid).abortSignal(s).retry(false).maybeSingle(),
+        this.sb.from('family_members').select('*').eq('family_id', fid).order('joined_at').abortSignal(s).retry(false),
+        this.sb.from('inventory_items').select('*').eq('family_id', fid).order('created_at').abortSignal(s).retry(false),
+        this.sb.from('shopping_items').select('*').eq('family_id', fid).order('created_at').abortSignal(s).retry(false),
+        this.sb.from('recipes').select('*').eq('family_id', fid).order('created_at').abortSignal(s).retry(false),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (this.disposed || my !== this.fetchSeq) return;
+    const bad = res.find((r) => r.error);
+    if (bad?.error) {
+      if (isTransientStatus(bad.status)) {
+        // keep showing what we have (possibly the offline copy) and try again later
+        this.goOffline();
+      } else {
+        this.error = bad.error.message;
+        this.changed();
+      }
+      return;
+    }
+    const [fam, mem, inv, shop, rec] = res;
+    if (!fam.data) {
+      // removed from the family (or it was deleted): nothing queued for it can ever be applied
+      this.error = 'family-not-found';
+      this.dropLocal();
+      this.changed();
+      return;
+    }
+    this.error = null;
+    this.family = normFamily(fam.data);
+    this.members = (mem.data ?? []) as Member[];
+    this.replaceTable('inventory', inv.data ?? []);
+    this.replaceTable('shopping', shop.data ?? []);
+    this.replaceTable('recipes', rec.data ?? []);
+    this.ready = true;
+    this.backOnline(true);
+    this.changed();
+  }
+
+  /** Remove the offline copy of this family from the device (signing out). Unsent changes stay queued for the next sign-in. */
+  forgetLocalCopy(): void {
+    this.keepCache = false;
+    if (this.snapTimer) clearTimeout(this.snapTimer);
+    this.snapTimer = null;
+    try {
+      this.opts.storage?.removeItem(this.keys.snapshot);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    if (this.snapTimer) {
+      clearTimeout(this.snapTimer);
+      this.snapTimer = null;
+      this.saveSnapshot();
+    }
+    this.disposed = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    // anything unsent is in storage and goes out from the next instance
+    for (const op of this.queue) this.settle(op);
+    if (this.channel) void this.sb.removeChannel(this.channel);
+    this.channel = null;
+  }
+
+  // ---- realtime ------------------------------------------------------------
+
+  private connect() {
+    const fid = this.familyId;
+    // unique topic per repo instance: a disposed channel that is still closing must never be reused
+    let ch = this.sb.channel(`family:${fid}:${Math.random().toString(36).slice(2, 10)}`);
+    for (const key of Object.keys(TABLES) as TableKey[]) {
+      const table = TABLES[key];
+      ch = ch
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table, filter: `family_id=eq.${fid}` }, (p: any) => this.onUpsert(key, p.new))
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table, filter: `family_id=eq.${fid}` }, (p: any) => this.onUpsert(key, p.new))
+        // DELETE events cannot be filtered server-side; we only receive primary keys and ignore unknown ids
+        .on('postgres_changes', { event: 'DELETE', schema: 'public', table }, (p: any) => this.onDelete(key, p.old?.id));
+    }
+    ch = ch
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'families', filter: `id=eq.${fid}` }, (p: any) => {
+        const f = normFamily(p.new);
+        if (!this.family || tsMs(f.updated_at) >= tsMs(this.family.updated_at)) {
+          this.family = f;
+          this.changed();
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'family_members', filter: `family_id=eq.${fid}` }, () => void this.reloadMembers());
+    this.channel = ch.subscribe((status) => {
+      if (this.disposed) return;
+      if (status === 'SUBSCRIBED') {
+        this.setConnection('live');
+        void this.refresh(); // catch up on anything missed while disconnected, and send the queue
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        this.setConnection('offline');
+      }
+    });
+  }
+
+  private setConnection(c: Connection) {
+    if (this.connection === c) return;
+    this.connection = c;
+    this.opts.onConnection?.(c);
+    this.changed();
+  }
+
+  private async reloadMembers() {
+    const { data, error } = await this.sb.from('family_members').select('*').eq('family_id', this.familyId).order('joined_at');
+    if (!error && data && !this.disposed) {
+      this.members = data as Member[];
+      this.changed();
+    }
+  }
+
+  private onUpsert(key: TableKey, row: any) {
+    if (!row?.id) return;
+    if (this.upsertRows(key, [row])) this.changed();
+  }
+
+  private onDelete(key: TableKey, id: string | undefined) {
+    if (!id) return;
+    this.tomb.add(id);
+    if (this.maps[key].delete(id)) this.changed();
+  }
+
+  // ---- server-state merging -------------------------------------------------
+
+  /** returns true if anything changed */
+  private upsertRows(key: TableKey, rows: any[]): boolean {
+    const map = this.maps[key];
+    let changed = false;
+    for (const raw of rows) {
+      if (!raw?.id || this.tomb.has(raw.id)) continue;
+      const row = NORM[key](raw) as Row;
+      const cur = map.get(row.id) as Row | undefined;
+      if (cur && tsMs(cur.updated_at) > tsMs(row.updated_at)) continue;
+      map.set(row.id, row);
+      this.touched.add(row.id);
+      changed = true;
+    }
+    return changed;
+  }
+
+  private removeRows(key: TableKey, ids: string[]) {
+    for (const id of ids) {
+      this.tomb.add(id);
+      this.maps[key].delete(id);
+    }
+  }
+
+  /** Replace a table with a fresh fetch, keeping rows that realtime/acks delivered while the fetch was in flight. */
+  private replaceTable(key: TableKey, rows: any[]) {
+    const old = this.maps[key];
+    const next = new Map<string, any>();
+    for (const raw of rows) {
+      if (this.tomb.has(raw.id)) continue;
+      const row = NORM[key](raw) as Row;
+      const cur = old.get(row.id) as Row | undefined;
+      next.set(row.id, cur && this.touched.has(row.id) && tsMs(cur.updated_at) > tsMs(row.updated_at) ? cur : row);
+    }
+    for (const [id, row] of old) if (!next.has(id) && this.touched.has(id)) next.set(id, row);
+    this.maps[key] = next;
+  }
+
+  private changed() {
+    this.state = null;
+    this.emitter.emit();
+    if (this.ready && !this.error) this.scheduleSnapshot();
+  }
+
+  // ---- queue ----------------------------------------------------------------
+
+  private kick() {
+    if (!this.flushing && !this.disposed && this.queue.length) void this.flush();
+  }
+
+  /** Send queued changes one at a time, oldest first, until the queue is empty or the network gives out. */
+  private async flush() {
+    this.flushing = true;
+    let resync = false;
+    try {
+      while (this.queue.length && !this.disposed) {
+        if (isOffline()) return this.goOffline();
+        const op = this.queue[0];
+        this.lastAttempt = Date.now();
+        let err: unknown = null;
+        try {
+          await this.send(op);
+        } catch (e) {
+          err = e;
+        }
+        if (err instanceof SyncError && isTransientStatus(err.status)) {
+          // a server that answers with errors must not block the queue forever
+          if (err.status >= 500) op.fails = (op.fails ?? 0) + 1;
+          if ((op.fails ?? 0) < MAX_SERVER_FAILS) {
+            this.persistQueue();
+            return this.goOffline();
+          }
+        }
+        // confirmed, or refused by the server: either way it leaves the queue
+        this.queue = this.queue.filter((o) => o !== op);
+        this.done.add(op.id);
+        this.persistQueue();
+        this.backOnline(false);
+        if (err) {
+          resync = true; // the change was undone locally; make sure we show exactly what the server has
+          this.fail(op, err);
+        } else {
+          this.settle(op);
+        }
+        this.changed();
+      }
+    } finally {
+      this.flushing = false;
+      if (resync && !this.disposed) void this.refresh();
+    }
+  }
+
+  /** No network: everything queued is safe on this device, so callers can move on; retry with backoff. */
+  private goOffline() {
+    for (const op of this.queue) this.settle(op);
+    if (!this.stalled) {
+      this.stalled = true;
+      this.changed();
+    }
+    if (this.retryTimer || this.disposed) return;
+    this.retryDelay = Math.min(Math.max(this.retryDelay * 2, RETRY_MIN_MS), RETRY_MAX_MS);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      void this.refresh();
+    }, this.retryDelay);
+  }
+
+  /** A request got through. */
+  private backOnline(fromRefresh: boolean) {
+    this.retryDelay = 0;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    if (!this.stalled) return;
+    this.stalled = false;
+    this.changed();
+    if (fromRefresh) this.kick();
+    else void this.refresh(); // we were cut off: realtime events may have been missed
+  }
+
+  private settle(op: QueuedOp) {
+    const w = this.waiters.get(op.id);
+    if (!w) return;
+    this.waiters.delete(op.id);
+    w.resolve();
+  }
+
+  private fail(op: QueuedOp, e: unknown) {
+    const err = e instanceof Error ? e : new Error(String(e));
+    const w = this.waiters.get(op.id);
+    if (w) {
+      this.waiters.delete(op.id);
+      w.reject(err);
+    } else {
+      this.opts.onRejected?.(op.m, err.message);
+    }
+  }
+
+  // ---- device storage ---------------------------------------------------------
+
+  private restore() {
+    const st = this.opts.storage;
+    if (!st) return;
+    this.queue = readQueue(st, this.keys.queue);
+    try {
+      const raw = st.getItem(this.keys.snapshot);
+      const snap = raw ? JSON.parse(raw) : null;
+      if (snap?.v !== 1 || snap.family?.id !== this.familyId) return;
+      this.family = normFamily(snap.family);
+      this.members = Array.isArray(snap.members) ? snap.members : [];
+      for (const key of Object.keys(TABLES) as TableKey[]) {
+        const rows: any[] = Array.isArray(snap[key]) ? snap[key] : [];
+        this.maps[key] = new Map(rows.map((r) => [r.id, NORM[key](r)]));
+      }
+      this.ready = true;
+    } catch {
+      /* unreadable copy: start from the server */
+    }
+  }
+
+  /**
+   * Write the queue back. Other tabs of the same user may have queued changes under the same key, so their entries
+   * are kept; a change that two tabs both send is applied once by the server.
+   */
+  private persistQueue() {
+    const st = this.opts.storage;
+    if (!st) return;
+    try {
+      const mine = new Set(this.queue.map((o) => o.id));
+      const others = readQueue(st, this.keys.queue).filter((o) => !mine.has(o.id) && !this.done.has(o.id));
+      const all = [...others, ...this.queue];
+      if (all.length) st.setItem(this.keys.queue, JSON.stringify({ v: 1, ops: all }));
+      else st.removeItem(this.keys.queue);
+    } catch {
+      /* storage full or blocked: the queue still lives in memory */
+    }
+  }
+
+  private scheduleSnapshot() {
+    if (!this.opts.storage || !this.keepCache || this.snapTimer || this.disposed) return;
+    this.snapTimer = setTimeout(() => {
+      this.snapTimer = null;
+      this.saveSnapshot();
+    }, 500);
+  }
+
+  private saveSnapshot() {
+    const st = this.opts.storage;
+    if (!st || !this.keepCache || !this.ready || !this.family) return;
+    try {
+      st.setItem(
+        this.keys.snapshot,
+        JSON.stringify({
+          v: 1,
+          at: new Date().toISOString(),
+          family: this.family,
+          members: this.members,
+          inventory: [...this.maps.inventory.values()],
+          shopping: [...this.maps.shopping.values()],
+          recipes: [...this.maps.recipes.values()],
+        }),
+      );
+    } catch {
+      /* storage full: the offline copy is only a convenience */
+    }
+  }
+
+  /** The family is gone for us: forget its offline copy and anything still queued for it. */
+  private dropLocal() {
+    for (const op of this.queue) {
+      this.done.add(op.id);
+      this.settle(op);
+    }
+    this.queue = [];
+    this.persistQueue();
+    this.forgetLocalCopy();
+  }
+
+  // ---- writes ---------------------------------------------------------------
+
+  /** One request with a timeout; errors become SyncError (status 0 = no answer). */
+  private async request<T>(build: (signal: AbortSignal) => PromiseLike<Res<T>>): Promise<T | null> {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
+    try {
+      const res = await build(ctl.signal);
+      if (res.error) throw new SyncError(res.error.message, res.status, res.error.code ?? '');
+      return res.data;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Insert rows with client-made ids. Sending the same insert twice is harmless (ON CONFLICT DO NOTHING). */
+  private async insertRows(key: TableKey, rows: Array<{ id: string } & Record<string, unknown>>) {
+    const table = TABLES[key];
+    const got: any[] = (await this.request((s) => this.sb.from(table).upsert(rows, { onConflict: 'id', ignoreDuplicates: true }).select().abortSignal(s))) ?? [];
+    this.upsertRows(key, got);
+    const seen = new Set(got.map((r) => r.id));
+    const missing = rows.map((r) => r.id).filter((id) => !seen.has(id));
+    if (missing.length) {
+      // a resend of an insert that had already landed: pick those rows up as they are now
+      this.upsertRows(key, (await this.request((s) => this.sb.from(table).select('*').in('id', missing).abortSignal(s).retry(false))) ?? []);
+    }
+  }
+
+  private async send(op: QueuedOp): Promise<void> {
+    const { m } = op;
+    const sb = this.sb;
+    const fid = this.familyId;
+    switch (m.t) {
+      case 'inv.add':
+        return this.insertRows('inventory', m.items.map((i) => ({ ...i, note: i.note ?? null, family_id: fid })));
+      case 'inv.update': {
+        const rows = await this.request((s) => sb.from('inventory_items').update(m.patch).eq('id', m.id).select().abortSignal(s));
+        this.upsertRows('inventory', rows ?? []);
+        return;
+      }
+      case 'inv.bump': {
+        const row = await this.request((s) => sb.rpc('bump_inventory', { p_id: m.id, p_delta: m.delta, p_op: op.id }).abortSignal(s));
+        this.upsertRows('inventory', row ? [row] : []);
+        return;
+      }
+      case 'inv.delete': {
+        await this.request((s) => sb.from('inventory_items').delete().in('id', m.ids).abortSignal(s));
+        this.removeRows('inventory', m.ids);
+        return;
+      }
+      case 'shop.add':
+        return this.insertRows('shopping', m.items.map((i) => ({ ...i, family_id: fid })));
+      case 'shop.update': {
+        const rows = await this.request((s) => sb.from('shopping_items').update(m.patch).eq('id', m.id).select().abortSignal(s));
+        this.upsertRows('shopping', rows ?? []);
+        return;
+      }
+      case 'shop.bump': {
+        const row = await this.request((s) => sb.rpc('bump_shopping', { p_id: m.id, p_delta: m.delta, p_op: op.id }).abortSignal(s));
+        this.upsertRows('shopping', row ? [row] : []);
+        return;
+      }
+      case 'shop.delete': {
+        await this.request((s) => sb.from('shopping_items').delete().in('id', m.ids).abortSignal(s));
+        this.removeRows('shopping', m.ids);
+        return;
+      }
+      case 'intake': {
+        const res = (await this.request((s) => sb.rpc('intake_items', { p_family: fid, p_ops: m.ops, p_op: op.id }).abortSignal(s))) as {
+          inventory?: any[];
+          deleted_shopping?: string[];
+        } | null;
+        this.upsertRows('inventory', res?.inventory ?? []);
+        // ops whose shopping row was already gone were skipped by the server: drop them locally too
+        this.removeRows('shopping', m.ops.map((o) => o.shopping_id).filter((x): x is string => !!x));
+        return;
+      }
+      case 'cook': {
+        const rows = (await this.request((s) =>
+          sb
+            .rpc('cook_recipe', {
+              p_family: fid,
+              p_recipe_id: m.recipe_id,
+              p_title: m.title,
+              p_servings: m.servings,
+              p_deductions: m.deductions,
+              p_op: op.id,
+            })
+            .abortSignal(s),
+        )) as any[] | null;
+        this.upsertRows('inventory', rows ?? []);
+        return;
+      }
+      case 'recipe.save': {
+        const r = m.recipe;
+        const rows = await this.request((s) =>
+          sb
+            .from('recipes')
+            .upsert({ id: r.id, family_id: fid, title: r.title, servings: r.servings, minutes: r.minutes, tags: r.tags, ingredients: r.ingredients, steps: r.steps, note: r.note ?? null })
+            .select()
+            .abortSignal(s),
+        );
+        this.upsertRows('recipes', rows ?? []);
+        return;
+      }
+      case 'recipe.delete': {
+        await this.request((s) => sb.from('recipes').delete().eq('id', m.id).abortSignal(s));
+        this.removeRows('recipes', [m.id]);
+        return;
+      }
+      case 'family.update': {
+        const patch: Record<string, unknown> = {};
+        if (m.name !== undefined) patch.name = m.name;
+        // merged with the settings as they are when this is sent, so a queued change only touches its own keys
+        if (m.settings) patch.settings = { ...(this.family?.settings ?? {}), ...m.settings };
+        const row = await this.request((s) => sb.from('families').update(patch).eq('id', fid).select().abortSignal(s).maybeSingle());
+        if (row) this.family = normFamily(row);
+        return;
+      }
+    }
+  }
+}

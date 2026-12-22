@@ -1,0 +1,264 @@
+import type { Category, Lang, Location } from './types';
+import type { Convertible, UnitCode } from './units';
+
+export interface IngredientDef extends Convertible {
+  key: string;
+  zh: string;
+  en: string;
+  cat: Category;
+  /** default unit when buying / adding */
+  unit: UnitCode;
+  alias?: string[];
+  /** seasoning = 盐糖油酱醋等; aromatic = 葱姜蒜 — can be assumed present via family settings */
+  staple?: 'seasoning' | 'aromatic';
+  /** typical shelf life in days after purchase (null = long-lasting) */
+  shelf?: number | null;
+  loc?: Location;
+}
+
+type Extra = Partial<Omit<IngredientDef, 'key' | 'zh' | 'en' | 'cat' | 'unit'>>;
+const d = (key: string, zh: string, en: string, cat: Category, unit: UnitCode, extra: Extra = {}): IngredientDef => ({
+  key, zh, en, cat, unit, ...extra,
+});
+
+export const CATEGORY_DEFAULTS: Record<Category, { loc: Location; shelf: number | null }> = {
+  veg: { loc: 'fridge', shelf: 5 },
+  fruit: { loc: 'fridge', shelf: 7 },
+  meat: { loc: 'fridge', shelf: 3 },
+  seafood: { loc: 'fridge', shelf: 2 },
+  egg_dairy: { loc: 'fridge', shelf: 7 },
+  soy: { loc: 'fridge', shelf: 4 },
+  grain: { loc: 'pantry', shelf: null },
+  dry: { loc: 'pantry', shelf: null },
+  seasoning: { loc: 'pantry', shelf: null },
+  other: { loc: 'pantry', shelf: null },
+};
+
+export const CATEGORY_ORDER: Category[] = ['veg', 'meat', 'seafood', 'egg_dairy', 'soy', 'fruit', 'grain', 'dry', 'seasoning', 'other'];
+
+const S = 'seasoning' as const;
+
+export const INGREDIENTS: IngredientDef[] = [
+  // 蔬菜 veg
+  d('tomato', '番茄', 'Tomato', 'veg', 'pcs', { alias: ['西红柿', '番茄', 'tomatoes'], per: { pcs: 150 }, shelf: 7 }),
+  d('potato', '土豆', 'Potato', 'veg', 'pcs', { alias: ['马铃薯', '洋芋', 'potatoes'], per: { pcs: 200 }, shelf: 30, loc: 'pantry' }),
+  d('green_pepper', '青椒', 'Green pepper', 'veg', 'pcs', { alias: ['菜椒', '柿子椒', '甜椒', 'bell pepper', 'green bell pepper'], per: { pcs: 120 } }),
+  d('chili', '鲜辣椒', 'Fresh chili', 'veg', 'pcs', { alias: ['小米辣', '尖椒', '红辣椒', '辣椒', 'chili pepper', 'chilli'], per: { pcs: 15 } }),
+  d('cucumber', '黄瓜', 'Cucumber', 'veg', 'pcs', { alias: ['青瓜', 'cucumbers'], per: { pcs: 250, strip: 250, stalk: 250 } }),
+  d('eggplant', '茄子', 'Eggplant', 'veg', 'pcs', { alias: ['紫茄子', '长茄子', 'aubergine', 'eggplants'], per: { pcs: 300, stalk: 300, strip: 300 } }),
+  d('cabbage', '包菜', 'Cabbage', 'veg', 'head', { alias: ['卷心菜', '圆白菜', '洋白菜', '甘蓝', '高丽菜'], per: { head: 1000, pcs: 1000 }, shelf: 14 }),
+  d('napa_cabbage', '大白菜', 'Napa cabbage', 'veg', 'head', { alias: ['白菜', 'chinese cabbage'], per: { head: 2000, pcs: 2000 }, shelf: 14 }),
+  d('bok_choy', '小青菜', 'Bok choy', 'veg', 'g', { alias: ['青菜', '上海青', '小白菜', '油菜', '小油菜', 'baby bok choy', 'greens'], per: { bunch: 300, pcs: 60, head: 60 }, shelf: 4 }),
+  d('spinach', '菠菜', 'Spinach', 'veg', 'g', { per: { bunch: 300 }, shelf: 3 }),
+  d('lettuce', '生菜', 'Lettuce', 'veg', 'head', { alias: ['球生菜', '罗马生菜'], per: { head: 400, pcs: 400 }, shelf: 5 }),
+  d('broccoli', '西兰花', 'Broccoli', 'veg', 'head', { alias: ['西蓝花', '绿花菜', '青花菜'], per: { head: 400, pcs: 400 } }),
+  d('cauliflower', '花菜', 'Cauliflower', 'veg', 'head', { alias: ['菜花', '花椰菜', '有机花菜'], per: { head: 600, pcs: 600 } }),
+  d('carrot', '胡萝卜', 'Carrot', 'veg', 'pcs', { alias: ['红萝卜', 'carrots'], per: { pcs: 150, stalk: 150 }, shelf: 14 }),
+  d('white_radish', '白萝卜', 'Daikon', 'veg', 'pcs', { alias: ['萝卜', 'radish', 'daikon radish'], per: { pcs: 800, stalk: 800 }, shelf: 14 }),
+  d('onion', '洋葱', 'Onion', 'veg', 'pcs', { alias: ['onions'], per: { pcs: 200, head: 200 }, shelf: 30, loc: 'pantry' }),
+  d('scallion', '葱', 'Scallion', 'veg', 'stalk', { alias: ['小葱', '香葱', '大葱', '葱花', '青葱', 'green onion', 'spring onion', 'scallions'], per: { stalk: 15, bunch: 150 }, staple: 'aromatic', shelf: 7 }),
+  d('ginger', '姜', 'Ginger', 'veg', 'piece', { alias: ['生姜', '老姜', '姜片', '姜丝', '姜末'], per: { piece: 20, slice: 3 }, staple: 'aromatic', shelf: 30 }),
+  d('garlic', '蒜', 'Garlic', 'veg', 'clove', { alias: ['大蒜', '蒜头', '蒜瓣', '蒜末', '蒜蓉', 'garlic clove'], per: { clove: 5, head: 50, pcs: 50 }, staple: 'aromatic', shelf: 60, loc: 'pantry' }),
+  d('shiitake', '香菇', 'Shiitake', 'veg', 'pcs', { alias: ['鲜香菇', '冬菇', '蘑菇', 'mushroom', 'mushrooms', 'shiitake mushroom'], per: { pcs: 20 }, shelf: 5 }),
+  d('enoki', '金针菇', 'Enoki', 'veg', 'pack', { alias: ['enoki mushroom'], per: { pack: 150, bag: 150 }, shelf: 5 }),
+  d('celery', '芹菜', 'Celery', 'veg', 'g', { alias: ['西芹'], per: { stalk: 50, bunch: 400 }, shelf: 7 }),
+  d('chive', '韭菜', 'Garlic chives', 'veg', 'g', { alias: ['chinese chives', 'chives'], per: { bunch: 250 }, shelf: 3 }),
+  d('bean_sprout', '豆芽', 'Bean sprouts', 'veg', 'g', { alias: ['绿豆芽', '黄豆芽', 'bean sprout'], per: { bag: 300 }, shelf: 2 }),
+  d('green_bean', '四季豆', 'Green beans', 'veg', 'g', { alias: ['豆角', '扁豆', '芸豆', 'green bean', 'string beans'], shelf: 5 }),
+  d('corn', '玉米', 'Corn', 'veg', 'pcs', { alias: ['甜玉米', '玉米棒', 'sweet corn'], per: { pcs: 250, stalk: 250 } }),
+  d('pumpkin', '南瓜', 'Pumpkin', 'veg', 'g', { alias: ['老南瓜', 'squash'], shelf: 30, loc: 'pantry' }),
+  d('lotus_root', '莲藕', 'Lotus root', 'veg', 'g', { alias: ['藕'], per: { piece: 300, stalk: 300 }, shelf: 7 }),
+  d('yam', '山药', 'Chinese yam', 'veg', 'g', { alias: ['铁棍山药', 'yam'], per: { stalk: 300 }, shelf: 14 }),
+  d('wax_gourd', '冬瓜', 'Winter melon', 'veg', 'g', { alias: ['wax gourd'], per: { piece: 500 }, shelf: 7 }),
+  d('bitter_melon', '苦瓜', 'Bitter melon', 'veg', 'pcs', { per: { pcs: 300, stalk: 300, strip: 300 } }),
+  d('zucchini', '西葫芦', 'Zucchini', 'veg', 'pcs', { alias: ['角瓜', 'courgette'], per: { pcs: 300 } }),
+  d('sweet_potato', '红薯', 'Sweet potato', 'veg', 'pcs', { alias: ['地瓜', '番薯', '红苕', 'sweet potatoes'], per: { pcs: 250 }, shelf: 30, loc: 'pantry' }),
+  d('cilantro', '香菜', 'Cilantro', 'veg', 'bunch', { alias: ['芫荽', 'coriander'], per: { bunch: 50, stalk: 5 }, shelf: 5 }),
+  d('garlic_sprout', '蒜苗', 'Garlic sprouts', 'veg', 'g', { alias: ['青蒜', '蒜苔', '蒜薹'], per: { stalk: 20, bunch: 250 }, shelf: 7 }),
+
+  // 水果 fruit
+  d('apple', '苹果', 'Apple', 'fruit', 'pcs', { alias: ['apples'], per: { pcs: 200 }, shelf: 21 }),
+  d('banana', '香蕉', 'Banana', 'fruit', 'pcs', { alias: ['bananas'], per: { pcs: 120 }, shelf: 5, loc: 'pantry' }),
+  d('lemon', '柠檬', 'Lemon', 'fruit', 'pcs', { alias: ['lemons'], per: { pcs: 100 }, shelf: 21 }),
+  d('orange', '橙子', 'Orange', 'fruit', 'pcs', { alias: ['橙', 'oranges'], per: { pcs: 200 }, shelf: 14 }),
+
+  // 肉类 meat
+  d('pork', '猪肉', 'Pork', 'meat', 'g', { alias: ['猪瘦肉', '瘦肉', '里脊', '猪里脊', '里脊肉', '肉丝', 'pork loin', 'lean pork'] }),
+  d('pork_belly', '五花肉', 'Pork belly', 'meat', 'g', { alias: ['猪五花', '三层肉', '带皮五花肉'], per: { piece: 300 } }),
+  d('minced_pork', '猪肉末', 'Ground pork', 'meat', 'g', { alias: ['肉末', '肉馅', '猪肉馅', '猪绞肉', 'minced pork'] }),
+  d('pork_ribs', '排骨', 'Pork ribs', 'meat', 'g', { alias: ['猪排骨', '小排', '肋排', 'spare ribs', 'ribs'] }),
+  d('beef', '牛肉', 'Beef', 'meat', 'g', { alias: ['牛里脊', '牛柳', '牛肉片'] }),
+  d('beef_brisket', '牛腩', 'Beef brisket', 'meat', 'g', { alias: ['brisket'] }),
+  d('lamb', '羊肉', 'Lamb', 'meat', 'g', { alias: ['羊肉片', '羊排', 'mutton'] }),
+  d('chicken', '鸡肉', 'Chicken', 'meat', 'g', { alias: ['整鸡', '三黄鸡', '鸡块', 'whole chicken'], per: { whole: 1200 } }),
+  d('chicken_breast', '鸡胸肉', 'Chicken breast', 'meat', 'g', { alias: ['鸡胸', '鸡脯肉', 'chicken breasts'], per: { piece: 250, pcs: 250 } }),
+  d('chicken_thigh', '鸡腿', 'Chicken thigh', 'meat', 'pcs', { alias: ['鸡腿肉', '琵琶腿', '大鸡腿', 'chicken leg', 'drumstick'], per: { pcs: 200, whole: 200 } }),
+  d('chicken_wing', '鸡翅', 'Chicken wings', 'meat', 'pcs', { alias: ['鸡中翅', '鸡翅中', '翅中', 'chicken wing', 'wings'], per: { pcs: 40, whole: 40 } }),
+  d('sausage', '香肠', 'Chinese sausage', 'meat', 'stalk', { alias: ['腊肠', '广式香肠', 'sausage', 'sausages'], per: { stalk: 50, pcs: 50 }, shelf: 60 }),
+  d('ham', '火腿', 'Ham', 'meat', 'g', { alias: ['火腿肠', '午餐肉', 'spam'], per: { stalk: 50, pcs: 50, can: 340 }, shelf: 30 }),
+  d('bacon', '培根', 'Bacon', 'meat', 'slice', { per: { slice: 15, pack: 150 }, shelf: 10 }),
+
+  // 水产 seafood
+  d('shrimp', '虾', 'Shrimp', 'seafood', 'g', { alias: ['大虾', '鲜虾', '虾仁', '基围虾', '对虾', 'prawn', 'prawns'], per: { pcs: 20, whole: 20 } }),
+  d('fish', '鱼', 'Fish', 'seafood', 'strip', { alias: ['鲈鱼', '草鱼', '鲫鱼', '鳊鱼', '黄鱼', 'whole fish', 'sea bass'], per: { strip: 700, whole: 700 } }),
+  d('fish_fillet', '鱼片', 'Fish fillet', 'seafood', 'g', { alias: ['龙利鱼', '巴沙鱼', '鱼柳', 'fillet'] }),
+  d('salmon', '三文鱼', 'Salmon', 'seafood', 'g', { alias: ['鲑鱼'] }),
+  d('clam', '花甲', 'Clams', 'seafood', 'g', { alias: ['蛤蜊', '花蛤', 'clam'], shelf: 1 }),
+  d('squid', '鱿鱼', 'Squid', 'seafood', 'g', { alias: ['墨鱼', '鱿鱼须'] }),
+
+  // 蛋奶 egg & dairy
+  d('egg', '鸡蛋', 'Egg', 'egg_dairy', 'pcs', { alias: ['蛋', '土鸡蛋', '柴鸡蛋', 'eggs'], per: { pcs: 50, whole: 50 }, shelf: 30 }),
+  d('milk', '牛奶', 'Milk', 'egg_dairy', 'ml', { alias: ['纯牛奶', '鲜奶', '鲜牛奶'], base: 'ml', per: { bottle: 1000, box: 250, bag: 200, can: 250 }, shelf: 7 }),
+  d('butter', '黄油', 'Butter', 'egg_dairy', 'g', { per: { piece: 10, box: 200 }, shelf: 60 }),
+  d('cheese', '奶酪', 'Cheese', 'egg_dairy', 'slice', { alias: ['芝士', '芝士片', '奶酪片'], per: { slice: 20 }, shelf: 30 }),
+  d('yogurt', '酸奶', 'Yogurt', 'egg_dairy', 'box', { alias: ['yoghurt'], base: 'ml', per: { box: 200, bottle: 200, can: 200 }, shelf: 14 }),
+
+  // 豆制品 soy
+  d('tofu', '豆腐', 'Tofu', 'soy', 'box', { alias: ['嫩豆腐', '老豆腐', '北豆腐', '南豆腐', '内酯豆腐', 'bean curd'], per: { box: 400, piece: 400 }, shelf: 3 }),
+  d('dried_tofu', '豆干', 'Pressed tofu', 'soy', 'piece', { alias: ['香干', '豆腐干', 'dried tofu'], per: { piece: 50, pack: 250 }, shelf: 5 }),
+  d('tofu_skin', '千张', 'Tofu skin', 'soy', 'g', { alias: ['豆皮', '百叶', '干豆腐'], per: { slice: 30, pack: 250 }, shelf: 4 }),
+
+  // 主食 grain & staple food
+  d('rice', '大米', 'Rice', 'grain', 'kg', { alias: ['米', '东北大米', '泰国香米', 'raw rice', 'uncooked rice'], per: { bag: 5000, bowl: 100 } }),
+  d('cooked_rice', '米饭', 'Cooked rice', 'grain', 'bowl', { alias: ['剩饭', '隔夜饭', '白米饭', 'leftover rice'], per: { bowl: 200 }, shelf: 2, loc: 'fridge' }),
+  d('noodles', '面条', 'Noodles', 'grain', 'g', { alias: ['挂面', '面', '鲜面条', '拉面', 'noodle'], per: { pack: 500, bag: 500, bowl: 150 } }),
+  d('flour', '面粉', 'Flour', 'grain', 'kg', { alias: ['中筋面粉', '普通面粉', '高筋面粉', '低筋面粉', 'all-purpose flour'], per: { bag: 2500 } }),
+  d('dumplings', '速冻饺子', 'Frozen dumplings', 'grain', 'bag', { alias: ['饺子', '水饺', 'dumpling'], per: { bag: 500, pcs: 20 }, shelf: 90, loc: 'freezer' }),
+  d('bread', '面包', 'Bread', 'grain', 'slice', { alias: ['吐司', '切片面包', 'toast'], per: { slice: 30, pack: 400, bag: 400 }, shelf: 5 }),
+  d('rice_cake', '年糕', 'Rice cake', 'grain', 'g', { alias: ['水磨年糕', 'nian gao'], per: { pack: 500, bag: 500 }, shelf: 30, loc: 'fridge' }),
+  d('vermicelli', '粉丝', 'Glass noodles', 'grain', 'g', { alias: ['龙口粉丝', '绿豆粉丝', 'mung bean noodles', 'vermicelli'], per: { bunch: 50, pack: 250 } }),
+
+  // 干货 dry goods
+  d('wood_ear', '木耳', 'Wood ear', 'dry', 'g', { alias: ['黑木耳', '干木耳', 'black fungus', 'wood ear mushroom'], per: { pack: 100 } }),
+  d('nori', '紫菜', 'Nori', 'dry', 'g', { alias: ['海苔', 'seaweed', 'dried seaweed'], per: { piece: 5, slice: 3, pack: 50 } }),
+  d('kelp', '海带', 'Kelp', 'dry', 'g', { alias: ['海带丝', '昆布'] }),
+  d('dried_shrimp', '虾皮', 'Dried shrimp', 'dry', 'g', { alias: ['虾米', '海米'], shelf: 60, loc: 'fridge' }),
+  d('peanut', '花生米', 'Peanuts', 'dry', 'g', { alias: ['花生', '生花生', 'peanut'] }),
+  d('sesame', '芝麻', 'Sesame seeds', 'dry', 'g', { alias: ['白芝麻', '熟芝麻', 'sesame seed'] }),
+  d('red_dates', '红枣', 'Red dates', 'dry', 'g', { alias: ['大枣', 'jujube'] }),
+
+  // 调味料 seasoning (staple = assumed if the family says so)
+  d('salt', '盐', 'Salt', 'seasoning', 'pack', { alias: ['食盐', '精盐', '海盐'], staple: S }),
+  d('sugar', '糖', 'Sugar', 'seasoning', 'pack', { alias: ['白糖', '白砂糖', '砂糖', 'white sugar'], staple: S }),
+  d('oil', '食用油', 'Cooking oil', 'seasoning', 'bottle', { alias: ['油', '植物油', '花生油', '菜籽油', '玉米油', '调和油', 'vegetable oil', 'oil'], staple: S, base: 'ml', per: { bottle: 1800 } }),
+  d('soy_sauce', '生抽', 'Light soy sauce', 'seasoning', 'bottle', { alias: ['酱油', '味极鲜', 'soy sauce', 'light soy'], staple: S, base: 'ml', per: { bottle: 500 } }),
+  d('dark_soy', '老抽', 'Dark soy sauce', 'seasoning', 'bottle', { alias: ['dark soy'], staple: S, base: 'ml', per: { bottle: 500 } }),
+  d('vinegar', '醋', 'Vinegar', 'seasoning', 'bottle', { alias: ['香醋', '陈醋', '米醋', '白醋', '镇江香醋', 'black vinegar', 'rice vinegar'], staple: S, base: 'ml', per: { bottle: 500 } }),
+  d('cooking_wine', '料酒', 'Cooking wine', 'seasoning', 'bottle', { alias: ['黄酒', '绍兴酒', '花雕', 'shaoxing wine', 'rice wine'], staple: S, base: 'ml', per: { bottle: 500 } }),
+  d('starch', '淀粉', 'Starch', 'seasoning', 'pack', { alias: ['生粉', '玉米淀粉', '水淀粉', '土豆淀粉', 'cornstarch', 'corn starch'], staple: S }),
+  d('white_pepper', '胡椒粉', 'White pepper', 'seasoning', 'bottle', { alias: ['白胡椒粉', '白胡椒', 'pepper'], staple: S }),
+  d('chicken_essence', '鸡精', 'Chicken bouillon', 'seasoning', 'pack', { alias: ['味精', '鸡粉', 'msg'], staple: S }),
+  d('sesame_oil', '香油', 'Sesame oil', 'seasoning', 'bottle', { alias: ['芝麻油', '麻油'], staple: S, base: 'ml', per: { bottle: 250 } }),
+  d('sichuan_pepper', '花椒', 'Sichuan pepper', 'seasoning', 'pack', { alias: ['花椒粒', '花椒粉', '麻椒'], staple: S }),
+  d('dried_chili', '干辣椒', 'Dried chili', 'seasoning', 'pack', { alias: ['干辣椒段', '辣椒干', 'dried chilies', 'dried chilli'], staple: S }),
+  d('star_anise', '八角', 'Star anise', 'seasoning', 'pack', { alias: ['大料', '大茴香'], staple: S }),
+  d('oyster_sauce', '蚝油', 'Oyster sauce', 'seasoning', 'bottle', { base: 'ml', per: { bottle: 500 } }),
+  d('doubanjiang', '豆瓣酱', 'Doubanjiang', 'seasoning', 'bottle', { alias: ['郫县豆瓣', '郫县豆瓣酱', '辣豆瓣酱', 'chili bean paste', 'broad bean paste'] }),
+  d('ketchup', '番茄酱', 'Ketchup', 'seasoning', 'bottle', { alias: ['番茄沙司', 'tomato ketchup'] }),
+  d('rock_sugar', '冰糖', 'Rock sugar', 'seasoning', 'pack', { alias: ['老冰糖', '黄冰糖'], per: { pack: 400 } }),
+  d('chili_oil', '辣椒油', 'Chili oil', 'seasoning', 'bottle', { alias: ['红油', '油泼辣子', '辣椒油', 'chilli oil', 'laoganma', '老干妈'] }),
+  d('sesame_paste', '芝麻酱', 'Sesame paste', 'seasoning', 'bottle', { alias: ['麻酱', 'tahini'] }),
+  d('sweet_bean_sauce', '甜面酱', 'Sweet bean sauce', 'seasoning', 'bottle', { alias: ['黄豆酱', '大酱', 'hoisin'] }),
+  d('fermented_black_bean', '豆豉', 'Fermented black beans', 'seasoning', 'pack', { alias: ['阳江豆豉', 'black bean'] }),
+  d('bay_leaf', '香叶', 'Bay leaf', 'seasoning', 'pack', { alias: ['月桂叶', 'bay leaves'] }),
+  d('cinnamon', '桂皮', 'Cinnamon bark', 'seasoning', 'pack', { alias: ['肉桂', 'cinnamon'] }),
+
+  // 其他 other
+  d('cola', '可乐', 'Cola', 'other', 'can', { alias: ['可口可乐', '百事可乐', 'coke'], base: 'ml', per: { can: 330, bottle: 500 } }),
+  d('beer', '啤酒', 'Beer', 'other', 'can', { base: 'ml', per: { can: 330, bottle: 500 } }),
+];
+
+const BY_KEY = new Map(INGREDIENTS.map((i) => [i.key, i]));
+
+/** Lower-case, strip whitespace and punctuation used around names. */
+export function normalizeName(s: string): string {
+  return s.trim().toLowerCase().replace(/[\s·・,，。.]+/g, '');
+}
+
+const PREFIXES = ['新鲜', '有机', '冷冻', '进口', '鲜', 'fresh', 'organic', 'frozen'];
+
+const ALIAS = new Map<string, string>();
+for (const ing of INGREDIENTS) {
+  // main names win over aliases of other ingredients
+  for (const w of [ing.zh, ing.en]) ALIAS.set(normalizeName(w), ing.key);
+}
+for (const ing of INGREDIENTS) {
+  for (const w of [ing.en + 's', ...(ing.alias ?? [])]) {
+    const n = normalizeName(w);
+    if (!ALIAS.has(n)) ALIAS.set(n, ing.key);
+  }
+}
+
+export function getIngredient(key: string | null | undefined): IngredientDef | undefined {
+  return key ? BY_KEY.get(key) : undefined;
+}
+
+/** Map a user-typed name to a catalog key, or null if unknown. */
+export function resolveIngredientKey(name: string | null | undefined): string | null {
+  if (!name) return null;
+  const n = normalizeName(name);
+  if (!n) return null;
+  const hit = ALIAS.get(n);
+  if (hit) return hit;
+  for (const p of PREFIXES) {
+    if (n.startsWith(p) && n.length > p.length) {
+      const h = ALIAS.get(n.slice(p.length));
+      if (h) return h;
+    }
+  }
+  if (/^[a-z ]+$/.test(n)) {
+    if (n.endsWith('es') && ALIAS.has(n.slice(0, -2))) return ALIAS.get(n.slice(0, -2))!;
+    if (n.endsWith('s') && ALIAS.has(n.slice(0, -1))) return ALIAS.get(n.slice(0, -1))!;
+  }
+  return null;
+}
+
+export function ingredientName(key: string, lang: Lang): string {
+  const ing = BY_KEY.get(key);
+  return ing ? ing[lang] : key;
+}
+
+/** Display name for an item that may or may not be linked to the catalog. */
+export function displayName(item: { name: string; ingredient_key?: string | null; key?: string | null }, lang: Lang): string {
+  const ing = getIngredient(item.ingredient_key ?? item.key ?? null);
+  if (!ing) return item.name;
+  // Keep what the user typed when it is more specific than the catalog name (e.g. "鲈鱼" → 鱼)
+  const typed = item.name?.trim();
+  if (lang === 'zh' && typed && /[一-鿿]/.test(typed) && typed !== ing.zh) return typed;
+  return ing[lang];
+}
+
+export function defaultLocation(key: string | null | undefined): Location {
+  const ing = getIngredient(key);
+  if (!ing) return 'fridge';
+  return ing.loc ?? CATEGORY_DEFAULTS[ing.cat].loc;
+}
+
+export function shelfDays(key: string | null | undefined): number | null {
+  const ing = getIngredient(key);
+  if (!ing) return null;
+  return ing.shelf !== undefined ? ing.shelf : CATEGORY_DEFAULTS[ing.cat].shelf;
+}
+
+export function categoryOf(key: string | null | undefined): Category {
+  return getIngredient(key)?.cat ?? 'other';
+}
+
+/** Autocomplete over the catalog (both languages + aliases). */
+export function searchIngredients(q: string, lang: Lang, limit = 6): IngredientDef[] {
+  const n = normalizeName(q);
+  if (!n) return [];
+  const scored: Array<[number, IngredientDef]> = [];
+  for (const ing of INGREDIENTS) {
+    const names = [ing[lang], lang === 'zh' ? ing.en : ing.zh, ...(ing.alias ?? [])].map(normalizeName);
+    let best = Infinity;
+    names.forEach((w, i) => {
+      if (w === n) best = Math.min(best, i === 0 ? 0 : 1);
+      else if (w.startsWith(n)) best = Math.min(best, i === 0 ? 2 : 3);
+      else if (w.includes(n)) best = Math.min(best, 4);
+    });
+    if (best < Infinity) scored.push([best, ing]);
+  }
+  scored.sort((a, b) => a[0] - b[0] || a[1][lang].length - b[1][lang].length);
+  return scored.slice(0, limit).map((s) => s[1]);
+}

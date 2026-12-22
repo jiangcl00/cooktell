@@ -1,15 +1,17 @@
 import { BUILTIN_RECIPES, leaveFamily, rotateInviteCode, setDisplayName, settingsOf, type FamilySettings } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
-import { APP_VERSION } from '../config';
+import { APP_VERSION, safeStorage } from '../config';
 import { useI18n } from '../i18n';
 import { useFamily, useRepo, useRun } from '../store';
 import { Icon, Segmented, Toggle, useFeedback } from '../ui';
-import { FeedbackSheet } from './FeedbackSheet';
 
 export type Account =
   | { mode: 'local'; reset(): void; signIn?: () => void }
   | { mode: 'cloud'; sb: SupabaseClient; email: string; userId: string; switchFamily(): void; signOut(): void; afterLeave(): void };
+
+/** whether this device last left the invitation open or closed */
+const INVITE_KEY = 'cooktell.invite';
 
 export function inviteLink(code: string): string {
   return `${location.origin}${location.pathname}#join=${code}`;
@@ -26,7 +28,15 @@ export function FamilyPage({ account }: { account: Account }) {
   const me = s.members.find((m) => m.user_id === s.userId);
   const [familyName, setFamilyName] = useState(s.family?.name ?? '');
   const [myName, setMyName] = useState(me?.display_name ?? '');
-  const [writing, setWriting] = useState(false);
+  // open while there is nobody else yet; afterwards the invitation is rarely needed
+  const [inviting, setInviting] = useState(() => {
+    const saved = safeStorage.getItem(INVITE_KEY);
+    return saved ? saved === 'open' : s.members.length <= 1;
+  });
+  const toggleInvite = () => {
+    safeStorage.setItem(INVITE_KEY, inviting ? 'closed' : 'open');
+    setInviting(!inviting);
+  };
 
   useEffect(() => setFamilyName(s.family?.name ?? ''), [s.family?.name]);
   useEffect(() => setMyName(me?.display_name ?? ''), [me?.display_name]);
@@ -129,24 +139,31 @@ export function FamilyPage({ account }: { account: Account }) {
 
         {account.mode === 'cloud' && s.family && (
           <div className="invite">
-            <div className="muted small">{t('fam.invite')}</div>
-            <div className="invite-code" aria-label="invite code">
-              {s.family.invite_code}
-            </div>
-            <p className="muted small">{t('fam.inviteHint')}</p>
-            <div className="row gap wrap">
-              <button className="btn primary" onClick={copyInvite}>
-                <Icon name="copy" size={16} /> {t('fam.copyLink')}
-              </button>
-              {'share' in navigator && (
-                <button className="btn ghost" onClick={share}>
-                  <Icon name="share" size={16} /> {t('fam.share')}
-                </button>
-              )}
-              <button className="btn ghost" onClick={rotate}>
-                {t('fam.rotate')}
-              </button>
-            </div>
+            <button className="invite-head" aria-expanded={inviting} onClick={toggleInvite}>
+              <span>{t('fam.invite')}</span>
+              <Icon name="chevron" size={18} />
+            </button>
+            {inviting && (
+              <>
+                <div className="invite-code" aria-label="invite code">
+                  {s.family.invite_code}
+                </div>
+                <p className="muted small">{t('fam.inviteHint')}</p>
+                <div className="row gap wrap">
+                  <button className="btn primary" onClick={copyInvite}>
+                    <Icon name="copy" size={16} /> {t('fam.copyLink')}
+                  </button>
+                  {'share' in navigator && (
+                    <button className="btn ghost" onClick={share}>
+                      <Icon name="share" size={16} /> {t('fam.share')}
+                    </button>
+                  )}
+                  <button className="btn ghost" onClick={rotate}>
+                    {t('fam.rotate')}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -209,18 +226,6 @@ export function FamilyPage({ account }: { account: Account }) {
           />
         </div>
       </section>
-
-      {/* the local demo has nowhere to send it; in development it is shown there to work on it */}
-      {(account.mode === 'cloud' || import.meta.env.DEV) && (
-        <section className="card">
-          <h4 className="section-title">{t('fb.title')}</h4>
-          <p className="muted small">{t('fb.openHint')}</p>
-          <button className="btn ghost" onClick={() => setWriting(true)}>
-            {t('fb.open')}
-          </button>
-        </section>
-      )}
-      {writing && <FeedbackSheet sb={account.mode === 'cloud' ? account.sb : null} onClose={() => setWriting(false)} />}
 
       {account.mode === 'cloud' && (
         <section className="card">

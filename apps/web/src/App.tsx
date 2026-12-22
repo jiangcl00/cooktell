@@ -166,6 +166,12 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
         email={email}
         families={choosing || !active ? families : []}
         initialCode={joinCode ?? undefined}
+        current={active}
+        onBack={() => {
+          setChoosing(false);
+          setJoinCode(null);
+          if (location.hash.startsWith('#join=')) history.replaceState(null, '', '#/cook');
+        }}
         onDone={pick}
         onSignOut={() => {
           clearUserCache(userId);

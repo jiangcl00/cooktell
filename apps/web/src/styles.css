@@ -3088,3 +3088,55 @@ button.chip:active,
   color: inherit;
   background: none;
 }
+
+/* ---------- feedback icon, invitation, going back from the family chooser ---------- */
+
+.topbar-fb {
+  flex: none;
+  margin: 0 -8px -4px -6px;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+}
+
+.invite-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% + 28px);
+  min-height: 48px;
+  margin: -14px;
+  padding: 0 14px;
+  font-weight: 500;
+  text-align: left;
+  color: var(--text);
+}
+
+.invite-head svg {
+  color: var(--muted);
+  transition: transform 0.2s var(--ease);
+}
+
+.invite-head[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+
+.invite-head + .invite-code {
+  margin-top: 16px;
+}
+
+.setup-back {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.setup-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a long sheet scrolls; it must never squeeze its parts (the switch in the feedback sheet went flat) */
+.sheet-body > * {
+  flex-shrink: 0;
+}

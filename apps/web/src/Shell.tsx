@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n';
 import { CookPage } from './pages/CookPage';
 import { FamilyPage, type Account } from './pages/FamilyPage';
+import { FeedbackSheet } from './pages/FeedbackSheet';
 import { InventoryPage } from './pages/InventoryPage';
 import { outlookOf, PlanPage } from './pages/PlanPage';
 import { ShoppingPage } from './pages/ShoppingPage';
@@ -60,6 +61,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   const { t, lang } = useI18n();
   const today = useToday();
   const [tab, setTabState] = useState<Tab>(readTab);
+  const [writing, setWriting] = useState(false);
 
   useEffect(() => {
     const on = () => setTabState(readTab());
@@ -137,7 +139,14 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
             <h1 className="page-title">{t(TITLES[tab])}</h1>
           </div>
           <ConnectionPill s={s} />
+          {/* the local demo has nowhere to send feedback; in development it is shown there to work on it */}
+          {(account.mode === 'cloud' || import.meta.env.DEV) && (
+            <button className="icon-btn topbar-fb" onClick={() => setWriting(true)} aria-label={t('fb.title')} title={t('fb.title')}>
+              <Icon name="message" size={21} />
+            </button>
+          )}
         </header>
+        {writing && <FeedbackSheet sb={account.mode === 'cloud' ? account.sb : null} page={tab} onClose={() => setWriting(false)} />}
         <main>
           {tab === 'cook' && <CookPage goPantry={() => setTab('inventory')} />}
           {tab === 'plan' && <PlanPage goShopping={() => setTab('shopping')} />}

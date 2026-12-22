@@ -9,7 +9,7 @@ import { Segmented, Sheet, useFeedback } from '../ui';
 const KINDS: FeedbackKind[] = ['bug', 'idea', 'other'];
 
 /** Write to the people who make the app, and see what became of earlier messages. `sb` is null in the local demo. */
-export function FeedbackSheet({ sb, onClose }: { sb: SupabaseClient | null; onClose(): void }) {
+export function FeedbackSheet({ sb, page, onClose }: { sb: SupabaseClient | null; page: string; onClose(): void }) {
   const { t, lang, ago } = useI18n();
   const { toast } = useFeedback();
   const run = useRun();
@@ -45,6 +45,7 @@ export function FeedbackSheet({ sb, onClose }: { sb: SupabaseClient | null; onCl
       body: text,
       context: {
         version: APP_VERSION,
+        page,
         lang,
         screen: `${window.innerWidth}x${window.innerHeight}`,
         installed: String(matchMedia('(display-mode: standalone)').matches),

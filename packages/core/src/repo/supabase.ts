@@ -1,7 +1,7 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { addDays, todayStr, tsMs } from '../dates';
 import type { CookEntry, Family, FamilyData, FamilySettings, InventoryItem, Member, PlanItem, Recipe, ShoppingItem } from '../types';
-import { withNickname } from '../catalog';
+import { withCategory, withNickname } from '../catalog';
 import { withHidden } from '../recipes';
 import { applyMutation, type Mutation } from './mutations';
 import { Emitter, uuid, type Connection, type FamilyRepo, type FamilyState, type KV } from './repo';
@@ -877,6 +877,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         return this.writeSettings((cur) => ({ ...cur, hiddenRecipes: withHidden(cur.hiddenRecipes, m.id, m.hidden) }));
       case 'name.set':
         return this.writeSettings((cur) => ({ ...cur, nicknames: withNickname(cur.nicknames, m.key, m.name) }));
+      case 'cat.set':
+        return this.writeSettings((cur) => ({ ...cur, categories: withCategory(cur.categories, m.key, m.cat) }));
     }
   }
 }

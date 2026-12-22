@@ -1,7 +1,7 @@
 import type { IntakeOp, NewInventory, NewShopping } from '../match';
-import { withNickname } from '../catalog';
+import { withCategory, withNickname } from '../catalog';
 import { withHidden } from '../recipes';
-import type { CookEntry, Family, FamilyData, FamilySettings, InventoryItem, PlanItem, Recipe, ShoppingItem } from '../types';
+import type { Category, CookEntry, Family, FamilyData, FamilySettings, InventoryItem, PlanItem, Recipe, ShoppingItem } from '../types';
 
 export interface CookDeduction {
   inventory_id: string;
@@ -43,6 +43,8 @@ export type Mutation =
   | { t: 'recipe.hide'; id: string; hidden: boolean }
   /** what the family calls an ingredient; null goes back to the usual name */
   | { t: 'name.set'; key: string; name: string | null }
+  /** the category the family wants something under (see categoryKey); null goes back to the usual one */
+  | { t: 'cat.set'; key: string; cat: Category | null }
   | { t: 'plan.add'; items: NewPlan[] }
   | { t: 'plan.update'; id: string; patch: PlanPatch }
   | { t: 'plan.delete'; ids: string[] }
@@ -234,6 +236,11 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
     case 'name.set': {
       if (!d.family) return d;
       const settings = { ...d.family.settings, nicknames: withNickname(d.family.settings.nicknames, m.key, m.name) };
+      return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
+    }
+    case 'cat.set': {
+      if (!d.family) return d;
+      const settings = { ...d.family.settings, categories: withCategory(d.family.settings.categories, m.key, m.cat) };
       return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
     }
     case 'recipe.hide': {

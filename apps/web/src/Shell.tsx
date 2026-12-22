@@ -1,4 +1,4 @@
-import { dateLine, expiryState, setNicknames, settingsOf, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
+import { dateLine, expiryState, setCategories, setNicknames, settingsOf, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n';
 import { CookPage } from './pages/CookPage';
@@ -60,6 +60,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   const s = useFamilyState(repo);
   // before the pages render, so every name on them is already the family's own
   setNicknames(settingsOf(s.family).nicknames);
+  setCategories(settingsOf(s.family).categories);
   const { t, lang } = useI18n();
   const today = useToday();
   const [tab, setTabState] = useState<Tab>(readTab);

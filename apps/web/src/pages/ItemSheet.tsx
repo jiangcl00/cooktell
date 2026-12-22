@@ -1,5 +1,8 @@
 import {
   addDays,
+  CATEGORY_ORDER,
+  categoryKey,
+  categoryOfItem,
   displayName,
   FREEZER_DAYS,
   getIngredient,
@@ -8,7 +11,9 @@ import {
   restoreInventory,
   unitChoices,
   unitLabel,
+  usualCategory,
   uuid,
+  type Category,
   type IngredientDef,
   type InventoryItem,
   type InventoryPatch,
@@ -62,6 +67,10 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   const key = typed === item.name ? (item.ingredient_key ?? resolveIngredientKey(typed)) : resolveIngredientKey(typed);
   const def = getIngredient(key);
   const [nick, setNick] = useState<string | null>(null); // null = not touched
+  const itemNow = { name: typed, ingredient_key: key };
+  const usualCat = usualCategory(itemNow);
+  const savedCat = categoryOfItem(itemNow);
+  const [cat, setCat] = useState<Category | null>(null); // null = not touched
   const savedNick = (key && nicknames[key]) || '';
 
   /** Food put in the freezer keeps for months; the date moves along unless someone has set it here. */
@@ -95,6 +104,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
     }
     const ok = await run(
       Object.keys(patch).length > 0 && { t: 'inv.update', id: item.id, patch },
+      cat != null && cat !== savedCat && { t: 'cat.set', key: categoryKey(itemNow), cat: cat === usualCat ? null : cat },
       newNick != null && { t: 'name.set', key: def!.key, name: newNick || null },
     );
     if (ok) onClose();
@@ -135,6 +145,16 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
       <label className="field">
         <span>{t('item.name')}</span>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+      </label>
+      <label className="field">
+        <span>{t('item.category')}</span>
+        <select value={cat ?? savedCat} onChange={(e) => setCat(e.target.value as Category)}>
+          {CATEGORY_ORDER.filter((c) => c !== 'unsorted' || usualCat === 'unsorted').map((c) => (
+            <option key={c} value={c}>
+              {t(`cat.${c}`)}
+            </option>
+          ))}
+        </select>
       </label>
       <div className="row gap">
         <label className="field grow">

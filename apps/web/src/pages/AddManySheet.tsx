@@ -1,4 +1,5 @@
 import {
+  categoryKey,
   defaultLocation,
   getIngredient,
   isFrozenName,
@@ -100,7 +101,7 @@ export function AddManySheet({
           <ul className="many-rows">
             {rows.map((r) => {
               const key = resolveIngredientKey(r.name);
-              const place = where !== 'auto' ? where : isFrozenName(r.name) ? 'freezer' : defaultLocation(key);
+              const place = where !== 'auto' ? where : isFrozenName(r.name) ? 'freezer' : defaultLocation(categoryKey(r));
               return (
                 <li key={r.id}>
                   <div className="many-name">

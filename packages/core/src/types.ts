@@ -12,7 +12,9 @@ export type Category =
   | 'grain'
   | 'dry'
   | 'seasoning'
-  | 'other';
+  | 'other'
+  /** not in the catalog, and the family has not said what it is yet */
+  | 'unsorted';
 
 /** A row of public.inventory_items */
 export interface InventoryItem {
@@ -107,6 +109,8 @@ export interface FamilySettings {
   hiddenRecipes?: string[];
   /** 我家对食材的叫法：食材 key → 名称（全家共享） */
   nicknames?: Record<string, string>;
+  /** 我家给食材选的分类：见 categoryKey（全家共享） */
+  categories?: Record<string, string>;
 }
 
 export interface Family {
@@ -144,6 +148,7 @@ export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   hideBuiltin: false,
   hiddenRecipes: [],
   nicknames: {},
+  categories: {},
 };
 
 export function settingsOf(f: Family | null | undefined): Required<FamilySettings> {

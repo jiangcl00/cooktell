@@ -354,6 +354,9 @@ const zh = {
   'cat.dry': '干货',
   'cat.seasoning': '调味料',
   'cat.other': '其他',
+  'cat.unsorted': '未分类',
+  'cat.unsortedHint': '点开选个分类，以后全家都按这个分',
+  'item.category': '分类',
 };
 
 export type MessageKey = keyof typeof zh;
@@ -711,6 +714,9 @@ const en: Record<MessageKey, string> = {
   'cat.dry': 'Dry goods',
   'cat.seasoning': 'Seasonings',
   'cat.other': 'Other',
+  'cat.unsorted': 'Not sorted yet',
+  'cat.unsortedHint': 'Open one to choose its category; the family keeps it from then on',
+  'item.category': 'Category',
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = { zh, en };

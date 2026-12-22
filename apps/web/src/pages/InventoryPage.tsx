@@ -11,6 +11,7 @@ import {
   sortInventory,
   stepFor,
   uuid,
+  type Category,
   type IntakeEntry,
   type InventoryItem,
   type Location,
@@ -164,12 +165,14 @@ export function InventoryPage() {
       {visible.length === 0 && usedUp.length === 0 ? (
         <Empty icon="box">{t('inv.empty')}</Empty>
       ) : sort === 'category' ? (
-        CATEGORY_ORDER.map((cat) => {
+        // the ones waiting for a category come first, or nobody would find them
+        [...new Set<Category>(['unsorted', ...CATEGORY_ORDER])].map((cat) => {
           const items = visible.filter((i) => categoryOfItem(i) === cat);
           if (!items.length) return null;
           return (
             <section key={cat}>
-              <h4 className="section-title">{t(`cat.${cat}` as 'cat.veg')}</h4>
+              <h4 className="section-title">{t(`cat.${cat}`)}</h4>
+              {cat === 'unsorted' && <p className="muted small unsorted-hint">{t('cat.unsortedHint')}</p>}
               {rows(items)}
             </section>
           );

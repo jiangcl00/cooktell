@@ -32,9 +32,10 @@ export const CATEGORY_DEFAULTS: Record<Category, { loc: Location; shelf: number 
   dry: { loc: 'pantry', shelf: null },
   seasoning: { loc: 'pantry', shelf: null },
   other: { loc: 'pantry', shelf: null },
+  unsorted: { loc: 'fridge', shelf: null },
 };
 
-export const CATEGORY_ORDER: Category[] = ['veg', 'meat', 'seafood', 'egg_dairy', 'soy', 'fruit', 'grain', 'dry', 'seasoning', 'other'];
+export const CATEGORY_ORDER: Category[] = ['veg', 'meat', 'seafood', 'egg_dairy', 'soy', 'fruit', 'grain', 'dry', 'seasoning', 'other', 'unsorted'];
 
 const S = 'seasoning' as const;
 
@@ -275,27 +276,54 @@ export function isFrozenName(name: string): boolean {
   return FROZEN.test(normalizeName(name));
 }
 
+// The categories this family chose, by categoryKey. Set together with the nicknames, for the same reason.
+let CATEGORIES: Readonly<Record<string, string>> = {};
+
+export function setCategories(map: Readonly<Record<string, string>>): void {
+  CATEGORIES = map;
+}
+
+/** a copy of `map` with the category for `key` set, or back to the usual one when it is null */
+export function withCategory(map: Readonly<Record<string, string>> | undefined, key: string, cat: Category | null): Record<string, string> {
+  const next = { ...map };
+  delete next[key];
+  if (cat && cat !== 'unsorted') next[key] = cat;
+  return next;
+}
+
+/** What a chosen category is remembered by: the ingredient, or the name when the catalog does not know it. */
+export function categoryKey(item: { name: string; ingredient_key?: string | null }): string {
+  return item.ingredient_key || resolveIngredientKey(item.name) || 'n:' + normalizeName(item.name);
+}
+
+function chosenCategory(key: string | null | undefined): Category | null {
+  if (!key || !Object.prototype.hasOwnProperty.call(CATEGORIES, key)) return null;
+  const c = CATEGORIES[key];
+  return CATEGORY_ORDER.includes(c as Category) ? (c as Category) : null;
+}
+
+/** Where a thing usually goes; `key` as made by categoryKey. */
 export function defaultLocation(key: string | null | undefined): Location {
   const ing = getIngredient(key);
-  if (!ing) return 'fridge';
-  return ing.loc ?? CATEGORY_DEFAULTS[ing.cat].loc;
+  return ing?.loc ?? CATEGORY_DEFAULTS[ing?.cat ?? chosenCategory(key) ?? 'unsorted'].loc;
 }
 
 export function shelfDays(key: string | null | undefined): number | null {
   const ing = getIngredient(key);
-  if (!ing) return null;
-  return ing.shelf !== undefined ? ing.shelf : CATEGORY_DEFAULTS[ing.cat].shelf;
+  if (ing?.shelf !== undefined) return ing.shelf;
+  return CATEGORY_DEFAULTS[ing?.cat ?? chosenCategory(key) ?? 'unsorted'].shelf;
 }
 
-export function categoryOf(key: string | null | undefined): Category {
-  return getIngredient(key)?.cat ?? 'other';
-}
-
-/** Category of an item, also when its name was not in the catalog yet when it was added. */
-export function categoryOfItem(item: { name: string; ingredient_key: string | null }): Category {
-  const def = getIngredient(item.ingredient_key) ?? getIngredient(resolveIngredientKey(item.name));
+/** The category the app would give an item by itself. */
+export function usualCategory(item: { name: string; ingredient_key?: string | null }): Category {
+  const def = getIngredient(categoryKey(item));
   if (def) return def.cat;
-  return /^(风|晒|烘)?干/.test(normalizeName(item.name)) ? 'dry' : 'other';
+  return /^(风|晒|烘)?干/.test(normalizeName(item.name)) ? 'dry' : 'unsorted';
+}
+
+/** Category of an item: what the family chose, else the usual one. */
+export function categoryOfItem(item: { name: string; ingredient_key?: string | null }): Category {
+  return chosenCategory(categoryKey(item)) ?? usualCategory(item);
 }
 
 /** Autocomplete over the catalog (both languages + aliases). */

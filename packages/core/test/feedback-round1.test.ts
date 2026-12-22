@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  addDays, applyMutation, categoryOfItem, displayName, emptyData, getIngredient, looksLikeReceipt, parseItemLine, parseReceipt,
-  planIntake, resolveIngredientKey, setNicknames, unitChoices, uuid, type Family, type InventoryItem,
+  addDays, applyMutation, categoryKey, categoryOfItem, displayName, emptyData, getIngredient, looksLikeReceipt, parseItemLine, parseReceipt,
+  planIntake, resolveIngredientKey, setCategories, setNicknames, unitChoices, uuid, type Family, type InventoryItem,
 } from '../src';
 
 const TODAY = '2026-12-22';
@@ -30,7 +30,7 @@ describe('dry goods and units', () => {
     expect(resolveIngredientKey('香菇')).toBe('shiitake');
     expect(categoryOfItem({ name: '梅干菜', ingredient_key: null })).toBe('dry');
     expect(categoryOfItem({ name: '干笋', ingredient_key: null })).toBe('dry');
-    expect(categoryOfItem({ name: '饼干', ingredient_key: null })).toBe('other');
+    expect(categoryOfItem({ name: '饼干', ingredient_key: null })).toBe('unsorted');
   });
   it('puts the usual units first and lists every unit once', () => {
     const g = unitChoices('pcs', getIngredient('egg'));
@@ -72,4 +72,33 @@ describe('receipts', () => {
     ]);
   });
   it('leaves typed lists alone', () => expect(looksLikeReceipt('鸡蛋 6个\n猪肉 0.5kg\n牛奶 1瓶')).toBe(false));
+});
+
+describe('categories the family chooses', () => {
+  afterEach(() => setCategories({}));
+  const set = (item: { name: string; ingredient_key: string | null }, cat: 'meat' | 'other' | null, from = {}) => {
+    const fam = { id: 'f', settings: { nicknames: { egg: '蛋蛋' }, categories: from } } as unknown as Family;
+    const d = applyMutation({ ...emptyData(), family: fam }, { t: 'cat.set', key: categoryKey(item), cat }, { now: '', userId: null, familyId: 'f' });
+    expect(d.family!.settings.nicknames).toEqual({ egg: '蛋蛋' });
+    setCategories(d.family!.settings.categories!);
+    return d.family!.settings.categories!;
+  };
+  it('sorts unknown things, and remembers for the next time', () => {
+    const tongue = { name: '牛舌', ingredient_key: null };
+    expect(categoryOfItem(tongue)).toBe('unsorted');
+    expect(add('牛舌 1个').item).toMatchObject({ location: 'fridge', expires_on: null });
+    const saved = set(tongue, 'meat');
+    expect(categoryOfItem({ name: ' 牛舌 ', ingredient_key: null })).toBe('meat');
+    expect(add('牛舌 1个').item.expires_on).toBe(addDays(TODAY, 3));
+    expect(set(tongue, null, saved)).toEqual({});
+    expect(categoryOfItem(tongue)).toBe('unsorted');
+  });
+  it('can move known things too, and ignores a category it does not know', () => {
+    const egg = { name: '鸡蛋', ingredient_key: 'egg' };
+    set(egg, 'other');
+    expect(categoryOfItem(egg)).toBe('other');
+    expect(add('鸡蛋 6个').item.location).toBe('fridge');
+    setCategories({ egg: 'nonsense' });
+    expect(categoryOfItem(egg)).toBe('egg_dairy');
+  });
 });

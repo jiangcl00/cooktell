@@ -3190,21 +3190,23 @@ button.chip:active,
   min-height: 40px;
 }
 
-/* a row that was just added */
+/* a row that was just added; no color-mix here, WeChat's browser does not know it */
 .item.fresh {
   animation: fresh-row 1.1s ease 3;
 }
 
 @keyframes fresh-row {
   50% {
-    background-color: color-mix(in srgb, var(--brand) 24%, var(--card));
+    background-color: var(--brand-soft);
+    box-shadow: inset 4px 0 0 var(--brand);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .item.fresh {
     animation: none;
-    background-color: color-mix(in srgb, var(--brand) 16%, var(--card));
+    background-color: var(--brand-soft);
+    box-shadow: inset 4px 0 0 var(--brand);
   }
 }
 

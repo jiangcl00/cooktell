@@ -3,16 +3,18 @@
  *
  *   node scripts/feedback.mjs setup                          make the reader token and feedback-setup.local.sql
  *   node scripts/feedback.mjs list [--all]                   new and planned feedback, as JSON
+ *   node scripts/feedback.mjs pictures <id>                  save its pictures in feedback-pictures.local/
  *   node scripts/feedback.mjs answer <id> <status> [reply]   status: new | planned | done | declined
  *
  * The token lives only in .feedback.local (not committed) and can do nothing but this.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const CONFIG = at('.feedback.local');
+const PICTURES = at('feedback-pictures.local');
 const SITE = 'https://jiangcl00.github.io/cooktell/';
 const [cmd, ...args] = process.argv.slice(2);
 
@@ -52,12 +54,25 @@ try {
     console.log('wrote feedback-setup.local.sql: run it once in the Supabase SQL Editor');
   } else if (cmd === 'list') {
     console.log(JSON.stringify(await rpc('feedback_inbox', { p_all: args.includes('--all') }), null, 2));
+  } else if (cmd === 'pictures' && /^[0-9a-f-]{36}$/.test(args[0] ?? '')) {
+    mkdirSync(PICTURES, { recursive: true });
+    const rows = await rpc('feedback_pictures', { p_id: args[0] });
+    for (const r of rows) {
+      const file = `${PICTURES}/${args[0]}-${r.n}.jpg`;
+      writeFileSync(file, Buffer.from(r.b64, 'base64'));
+      console.log(file);
+    }
+    if (!rows.length) console.log('no pictures');
   } else if (cmd === 'answer' && args.length >= 2) {
     const found = await rpc('feedback_answer', { p_id: args[0], p_status: args[1], p_reply: args[2] ?? null });
     if (!found) throw new Error('no feedback with that id');
+    // closed: the server has deleted the pictures, so drop our copies too
+    if (['done', 'declined'].includes(args[1]) && existsSync(PICTURES)) {
+      for (const f of readdirSync(PICTURES)) if (f.startsWith(`${args[0]}-`)) rmSync(`${PICTURES}/${f}`);
+    }
     console.log('saved');
   } else {
-    console.error('usage: setup | list [--all] | answer <id> <new|planned|done|declined> [reply]');
+    console.error('usage: setup | list [--all] | pictures <id> | answer <id> <new|planned|done|declined> [reply]');
     process.exitCode = 2;
   }
 } catch (e) {

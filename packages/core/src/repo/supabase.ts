@@ -834,7 +834,11 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         return;
       }
       case 'feedback.send':
-        await this.request((s) => sb.rpc('send_feedback', { p_id: m.id, p_kind: m.kind, p_body: m.body, p_context: m.context }).abortSignal(s));
+        await this.request((s) =>
+          sb
+            .rpc('send_feedback', { p_id: m.id, p_kind: m.kind, p_body: m.body, p_context: m.context, ...(m.images?.length ? { p_images: m.images } : {}) })
+            .abortSignal(s),
+        );
         return;
       case 'cook.unlog': {
         await this.request((s) => sb.from('cook_log').delete().eq('id', m.log_id).abortSignal(s));

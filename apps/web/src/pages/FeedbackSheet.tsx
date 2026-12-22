@@ -1,12 +1,14 @@
 import { uuid, type FeedbackEntry, type FeedbackKind } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { APP_VERSION } from '../config';
 import { useI18n } from '../i18n';
+import { shrinkPicture } from '../picture';
 import { useRun } from '../store';
-import { Segmented, Sheet, useFeedback } from '../ui';
+import { Icon, Segmented, Sheet, useFeedback } from '../ui';
 
 const KINDS: FeedbackKind[] = ['bug', 'idea', 'other'];
+const MAX_PICTURES = 3;
 
 /** Write to the people who make the app, and see what became of earlier messages. `sb` is null in the local demo. */
 export function FeedbackSheet({ sb, page, onClose }: { sb: SupabaseClient | null; page: string; onClose(): void }) {
@@ -17,6 +19,8 @@ export function FeedbackSheet({ sb, page, onClose }: { sb: SupabaseClient | null
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [mine, setMine] = useState<FeedbackEntry[]>([]);
+  const [pictures, setPictures] = useState<string[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!sb) return;
@@ -34,6 +38,20 @@ export function FeedbackSheet({ sb, page, onClose }: { sb: SupabaseClient | null
     };
   }, [sb]);
 
+  async function attach(files: File[]) {
+    if (!files.length) return;
+    setBusy(true);
+    for (const f of files.slice(0, MAX_PICTURES - pictures.length)) {
+      try {
+        const b64 = await shrinkPicture(f);
+        setPictures((ps) => (ps.length < MAX_PICTURES ? [...ps, b64] : ps));
+      } catch {
+        toast(t('fb.badPicture'), { tone: 'error' });
+      }
+    }
+    setBusy(false);
+  }
+
   async function send() {
     const text = body.trim();
     if (!text || busy) return;
@@ -43,6 +61,7 @@ export function FeedbackSheet({ sb, page, onClose }: { sb: SupabaseClient | null
       id: uuid(),
       kind,
       body: text,
+      images: pictures,
       context: {
         version: APP_VERSION,
         page,
@@ -71,8 +90,47 @@ export function FeedbackSheet({ sb, page, onClose }: { sb: SupabaseClient | null
       <Segmented<FeedbackKind> value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: t(`fb.kind.${k}`) }))} />
       <label className="field">
         <span>{t('fb.body')}</span>
-        <textarea rows={5} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} placeholder={t(kind === 'bug' ? 'fb.hintBug' : 'fb.hintIdea')} />
+        <textarea
+          rows={5}
+          maxLength={2000}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder={t(kind === 'bug' ? 'fb.hintBug' : 'fb.hintIdea')}
+          onPaste={(e) => {
+            const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
+            if (!files.length) return;
+            e.preventDefault();
+            void attach(files);
+          }}
+        />
       </label>
+      <div className="fb-pictures">
+        {pictures.map((b64, i) => (
+          <div key={`${i}-${b64.length}`} className="fb-picture">
+            <img src={`data:image/jpeg;base64,${b64}`} alt="" />
+            <button onClick={() => setPictures((ps) => ps.filter((_, j) => j !== i))} aria-label={t('fb.removePicture')}>
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+        ))}
+        {pictures.length < MAX_PICTURES && (
+          <button className="btn ghost" onClick={() => picker.current?.click()} disabled={busy}>
+            <Icon name="plus" size={18} /> {t('fb.addPicture')}
+          </button>
+        )}
+        <input
+          ref={picker}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            void attach([...(e.target.files ?? [])]);
+            e.target.value = ''; // the same picture can be picked again
+          }}
+        />
+      </div>
+      <p className="muted small">{t('fb.pictureHint')}</p>
       <p className="muted small">{t('fb.attached')}</p>
       {mine.length > 0 && (
         <>

@@ -44,7 +44,7 @@ export type Mutation =
   | { t: 'plan.update'; id: string; patch: PlanPatch }
   | { t: 'plan.delete'; ids: string[] }
   /** a message to the people who make the app; not part of the family's data */
-  | { t: 'feedback.send'; id: string; kind: FeedbackKind; body: string; context: Record<string, string> };
+  | { t: 'feedback.send'; id: string; kind: FeedbackKind; body: string; context: Record<string, string>; /** JPEGs as base64 */ images?: string[] };
 
 export type FeedbackKind = 'bug' | 'idea' | 'other';
 export type FeedbackStatus = 'new' | 'planned' | 'done' | 'declined';

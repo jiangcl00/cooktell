@@ -4,7 +4,7 @@
 -- status and the reply. The review script (scripts/feedback.mjs) reads the inbox with a separate token that can do
 -- nothing else: only the token's SHA-256 is stored here, and it is added by hand (never committed).
 --
--- Run after 0004. Safe to re-run.
+-- Run after 0004. Safe to re-run, followed by 0006.
 
 create table if not exists public.feedback (
   id uuid primary key,
@@ -64,6 +64,7 @@ begin
 end $$;
 
 -- What the review script sees: the message, and a short tag instead of who sent it.
+drop function if exists public.feedback_inbox(text, boolean); -- 0006 returns one more column
 create or replace function public.feedback_inbox(p_token text, p_all boolean default false)
 returns table (id uuid, kind text, body text, context jsonb, status text, reply text, sender text, created_at timestamptz)
 language plpgsql security definer set search_path = public as $$

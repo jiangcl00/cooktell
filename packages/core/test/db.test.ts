@@ -258,6 +258,25 @@ describe('supabase schema', () => {
     await expect(send(U1, '99999999-9999-4999-8999-999999999930', 'x')).rejects.toThrow(/too much feedback/);
   });
 
+  it('feedback pictures: stored with the message, read only with the token, deleted when it is closed', async () => {
+    const id = '88888888-8888-4888-8888-888888888881';
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString('base64');
+    const send = (i: string, images: string[]) => as(U2, `select public.send_feedback(p_id => $1, p_kind => 'bug', p_body => '看图', p_images => $2)`, [i, images]);
+    await send(id, [jpg, jpg]);
+    await send(id, [jpg, jpg]); // resent
+    const other = '88888888-8888-4888-8888-888888888882';
+    await expect(send(other, [jpg, jpg, jpg, jpg])).rejects.toThrow(/at most 3/);
+    await expect(send(other, [Buffer.from('<svg/>').toString('base64')])).rejects.toThrow(/check constraint/);
+    await expect(as(U2, `select 1 from public.feedback_images`)).rejects.toThrow(/permission denied/);
+    await expect(as(null, `select * from public.feedback_pictures('nope', $1)`, [id])).rejects.toThrow(/bad reader token/);
+    expect(await as(null, `select id, images from public.feedback_inbox('tok')`)).toContainEqual({ id, images: 2 });
+    expect(await as(null, `select n, b64 from public.feedback_pictures('tok', $1)`, [id])).toEqual([{ n: 1, b64: jpg }, { n: 2, b64: jpg }]);
+    await as(null, `select public.feedback_answer('tok', $1, 'done', null)`, [id]);
+    expect(await as(null, `select * from public.feedback_pictures('tok', $1)`, [id])).toHaveLength(0);
+    expect(await as(U2, `select status from public.feedback where id = $1`, [id])).toEqual([{ status: 'done' }]);
+    expect(await as(U2, `select 1 from public.feedback where id = $1`, [other])).toHaveLength(0);
+  });
+
   it('settings, invite rotation and leaving', async () => {
     const [f] = await as<{ settings: Record<string, unknown> }>(U2, `update public.families set settings = '{"assumeStaples": false}' where id = $1 returning settings`, [familyId]);
     expect(f.settings).toEqual({ assumeStaples: false });

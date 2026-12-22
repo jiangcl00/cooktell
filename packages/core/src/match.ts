@@ -1,4 +1,4 @@
-import { categoryOf, defaultLocation, getIngredient, normalizeName, resolveIngredientKey, shelfDays, type IngredientDef } from './catalog';
+import { categoryOfItem, defaultLocation, FREEZER_DAYS, getIngredient, isFrozenName, normalizeName, resolveIngredientKey, shelfDays, type IngredientDef } from './catalog';
 import { addDays, daysBetween } from './dates';
 import { convert, roundQty, roundUpForShopping, unitDim } from './units';
 import type { InventoryItem, Location, Recipe, RecipeIngredient, ShoppingItem } from './types';
@@ -367,11 +367,13 @@ export function planIntake(entries: IntakeEntry[], inventory: InventoryItem[], t
     let unit = e.unit && e.unit !== 'some' ? e.unit : def?.unit ?? 'pcs';
     const qty = e.qty != null && e.unit !== 'some' ? e.qty : 1;
     if (unit === 'some') unit = 'pcs';
-    const shelf = shelfDays(mk);
+    const place = e.location ?? (isFrozenName(e.name) ? 'freezer' : null);
+    const loc: Location = place ?? (def ? defaultLocation(def.key) : 'fridge');
+    const fresh = shelfDays(mk);
+    const shelf = fresh != null && loc === 'freezer' ? Math.max(fresh, FREEZER_DAYS) : fresh;
     const expires = e.expires_on !== undefined ? e.expires_on : shelf != null ? addDays(today, shelf) : null;
-    const loc: Location = e.location ?? (def ? defaultLocation(def.key) : 'fridge');
 
-    const candidates = work.filter((i) => matchKeyOf(i.name, i.ingredient_key) === mk && (!e.location || i.location === e.location));
+    const candidates = work.filter((i) => matchKeyOf(i.name, i.ingredient_key) === mk && (!place || i.location === place));
     candidates.sort((a, b) => Number(b.unit === unit) - Number(a.unit === unit));
     const target = candidates.find((i) => convert(qty, unit, i.unit, def) != null);
     if (target) {
@@ -457,7 +459,7 @@ export function sortInventory(items: InventoryItem[], mode: 'expiry' | 'category
     copy.sort((a, b) => byExpiry(a, b) || a.name.localeCompare(b.name, 'zh'));
   } else {
     const order = ['veg', 'meat', 'seafood', 'egg_dairy', 'soy', 'fruit', 'grain', 'dry', 'seasoning', 'other'];
-    copy.sort((a, b) => order.indexOf(categoryOf(a.ingredient_key)) - order.indexOf(categoryOf(b.ingredient_key)) || byExpiry(a, b));
+    copy.sort((a, b) => order.indexOf(categoryOfItem(a)) - order.indexOf(categoryOfItem(b)) || byExpiry(a, b));
   }
   return copy;
 }

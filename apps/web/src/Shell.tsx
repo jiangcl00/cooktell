@@ -1,4 +1,4 @@
-import { dateLine, expiryState, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
+import { dateLine, expiryState, setNicknames, settingsOf, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n';
 import { CookPage } from './pages/CookPage';
@@ -58,6 +58,8 @@ export function Splash({ children }: { children?: ReactNode }) {
 
 export function Shell({ repo, account }: { repo: FamilyRepo; account: Account }) {
   const s = useFamilyState(repo);
+  // before the pages render, so every name on them is already the family's own
+  setNicknames(settingsOf(s.family).nicknames);
   const { t, lang } = useI18n();
   const today = useToday();
   const [tab, setTabState] = useState<Tab>(readTab);
@@ -141,8 +143,9 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
           <ConnectionPill s={s} />
           {/* the local demo has nowhere to send feedback; in development it is shown there to work on it */}
           {(account.mode === 'cloud' || import.meta.env.DEV) && (
-            <button className="icon-btn topbar-fb" onClick={() => setWriting(true)} aria-label={t('fb.title')} title={t('fb.title')}>
-              <Icon name="message" size={21} />
+            <button className="topbar-fb" onClick={() => setWriting(true)} aria-label={t('fb.title')} title={t('fb.title')}>
+              <Icon name="message" size={17} />
+              <span>{t('fb.button')}</span>
             </button>
           )}
         </header>

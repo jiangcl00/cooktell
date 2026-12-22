@@ -1,13 +1,12 @@
 import {
   applyMutation,
-  categoryOf,
+  categoryOfItem,
   CATEGORY_ORDER,
   emptyData,
   newlyCookable,
   parseItemList,
   planIntake,
   planShoppingAdd,
-  resolveIngredientKey,
   restockIdeas,
   restoreShopping,
   shoppingToIntake,
@@ -263,7 +262,7 @@ function groupByAisle(items: ShoppingItem[]): Array<{ cat: Category | null; item
   if (items.length < GROUP_FROM) return [{ cat: null, items }];
   const by = new Map<Category, ShoppingItem[]>();
   for (const i of items) {
-    const cat = categoryOf(i.ingredient_key ?? resolveIngredientKey(i.name));
+    const cat = categoryOfItem(i);
     by.set(cat, [...(by.get(cat) ?? []), i]);
   }
   // headers only help when aisles bundle items; one header per item would just double the rows

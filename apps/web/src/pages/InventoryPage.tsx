@@ -1,5 +1,5 @@
 import {
-  categoryOf,
+  categoryOfItem,
   CATEGORY_ORDER,
   expiryState,
   getIngredient,
@@ -11,15 +11,17 @@ import {
   sortInventory,
   stepFor,
   uuid,
+  type IntakeEntry,
   type InventoryItem,
   type Location,
 } from '@cooktell/core';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useFamily, useRun, useToday, useUndo, useWho } from '../store';
 import { animated, haptic, SwipeRow, useHoldStep, vt } from '../interact';
 import { Empty, Icon, Segmented, useFeedback } from '../ui';
 import { AddBar } from './AddBar';
+import { AddManySheet } from './AddManySheet';
 import { ItemSheet } from './ItemSheet';
 
 type LocFilter = 'all' | Location;
@@ -46,6 +48,25 @@ export function InventoryPage() {
   const [loc, setLoc] = useState<LocFilter>('all');
   const [sort, setSort] = useState<SortMode>('expiry');
   const [editId, setEditId] = useState<string | null>(null);
+  const [addingMany, setAddingMany] = useState(false);
+  /** rows that were just added: lit up for a moment, and scrolled to when they are out of sight */
+  const [fresh, setFresh] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!fresh.length) return;
+    const rows = fresh.map((id) => document.querySelector(`[data-inv="${id}"]`)).filter((el): el is Element => !!el);
+    const seen = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      // the phone keyboard is usually still up here, and only visualViewport knows about it
+      const bottom = Math.min(window.innerHeight - 90, window.visualViewport?.height ?? Infinity);
+      return r.top >= 80 && r.bottom <= bottom;
+    };
+    if (rows.length && !rows.some(seen)) {
+      rows[0].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+    const timer = window.setTimeout(() => setFresh([]), 3500);
+    return () => window.clearTimeout(timer);
+  }, [fresh]);
 
   const inStock = s.inventory.filter((i) => i.quantity > 0);
   const usedUp = s.inventory.filter((i) => !(i.quantity > 0));
@@ -62,15 +83,17 @@ export function InventoryPage() {
   async function add(text: string): Promise<boolean> {
     const parsed = parseItemList(text);
     if (!parsed.length) return false;
-    const ops = planIntake(
-      parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: loc === 'all' ? null : loc })),
-      s.inventory,
-      today,
-      uuid,
-    );
-    const ok = await run({ t: 'intake', ops });
-    if (ok) toast(t('inv.added', { n: parsed.length }));
-    return ok;
+    return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: loc === 'all' ? null : loc })));
+  }
+
+  async function intake(entries: IntakeEntry[]): Promise<boolean> {
+    const ops = planIntake(entries, s.inventory, today, uuid);
+    if (!(await run({ t: 'intake', ops }))) return false;
+    setFresh(ops.map((o) => o.inventory_id ?? o.item.id));
+    // 地瓜 typed, 红薯 already there: say where it went
+    const into = entries.length === 1 && ops[0].inventory_id ? name(ops[0].item) : null;
+    toast(into && into !== entries[0].name ? t('inv.addedInto', { name: entries[0].name, into }) : t('inv.added', { n: entries.length }));
+    return true;
   }
 
   async function clearUsedUp() {
@@ -101,7 +124,7 @@ export function InventoryPage() {
   const rows = (items: InventoryItem[]) => (
     <ul className="list">
       {items.map((i) => (
-        <InventoryRow key={i.id} item={i} sub={subOf(i)} onOpen={() => setEditId(i.id)} hint={i.id === visible[0]?.id} />
+        <InventoryRow key={i.id} item={i} sub={subOf(i)} fresh={fresh.includes(i.id)} onOpen={() => setEditId(i.id)} hint={i.id === visible[0]?.id} />
       ))}
     </ul>
   );
@@ -109,6 +132,9 @@ export function InventoryPage() {
   return (
     <div className="page">
       <AddBar placeholder={t('inv.addPlaceholder')} button={t('inv.add')} onSubmit={add} />
+      <button className="btn ghost add-many" onClick={() => setAddingMany(true)}>
+        <Icon name="plus" size={18} /> {t('many.open')}
+      </button>
 
       {inStock.length < STARTER_UNTIL && <StarterPicks inStock={inStock} location={loc === 'all' ? null : loc} />}
 
@@ -139,7 +165,7 @@ export function InventoryPage() {
         <Empty icon="box">{t('inv.empty')}</Empty>
       ) : sort === 'category' ? (
         CATEGORY_ORDER.map((cat) => {
-          const items = visible.filter((i) => categoryOf(i.ingredient_key) === cat);
+          const items = visible.filter((i) => categoryOfItem(i) === cat);
           if (!items.length) return null;
           return (
             <section key={cat}>
@@ -177,13 +203,24 @@ export function InventoryPage() {
         </section>
       )}
 
+      {addingMany && (
+        <AddManySheet
+          location={loc === 'all' ? null : loc}
+          onAdd={async (entries, where) => {
+            // the new rows must be on the page that is showing
+            if (loc !== 'all' && where !== loc) setLoc('all');
+            return intake(entries);
+          }}
+          onClose={() => setAddingMany(false)}
+        />
+      )}
       {editing && <ItemSheet item={editing} onClose={() => setEditId(null)} />}
     </div>
   );
 }
 
 /** One pantry row: tap to edit, hold +/- to step, swipe right to put it on the list, left to delete. */
-function InventoryRow({ item, sub, onOpen, hint }: { item: InventoryItem; sub: string; onOpen(): void; hint: boolean }) {
+function InventoryRow({ item, sub, fresh, onOpen, hint }: { item: InventoryItem; sub: string; fresh: boolean; onOpen(): void; hint: boolean }) {
   const s = useFamily();
   const { t, name, amount } = useI18n();
   const run = useRun();
@@ -227,7 +264,8 @@ function InventoryRow({ item, sub, onOpen, hint }: { item: InventoryItem; sub: s
 
   return (
     <SwipeRow
-      className="item"
+      className={`item${fresh ? ' fresh' : ''}`}
+      data-inv={item.id}
       style={vt('inv', item.id)}
       hint={hint}
       start={{ label: t('inv.toList'), icon: 'cart', tone: 'brand', run: () => void toList() }}

@@ -105,6 +105,8 @@ export interface FamilySettings {
   hideBuiltin?: boolean;
   /** 单独隐藏的内置菜谱 id（全家共享） */
   hiddenRecipes?: string[];
+  /** 我家对食材的叫法：食材 key → 名称（全家共享） */
+  nicknames?: Record<string, string>;
 }
 
 export interface Family {
@@ -141,6 +143,7 @@ export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   assumeAromatics: false,
   hideBuiltin: false,
   hiddenRecipes: [],
+  nicknames: {},
 };
 
 export function settingsOf(f: Family | null | undefined): Required<FamilySettings> {

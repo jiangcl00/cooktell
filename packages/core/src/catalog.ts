@@ -136,6 +136,23 @@ export const INGREDIENTS: IngredientDef[] = [
   d('peanut', '花生米', 'Peanuts', 'dry', 'g', { alias: ['花生', '生花生', 'peanut'] }),
   d('sesame', '芝麻', 'Sesame seeds', 'dry', 'g', { alias: ['白芝麻', '熟芝麻', 'sesame seed'] }),
   d('red_dates', '红枣', 'Red dates', 'dry', 'g', { alias: ['大枣', 'jujube'] }),
+  d('dried_shiitake', '干香菇', 'Dried shiitake', 'dry', 'g', { alias: ['香菇干', '干冬菇', '花菇', 'dried mushroom', 'dried mushrooms'], per: { pcs: 5, pack: 100, bag: 250 } }),
+  d('mei_cai', '梅干菜', 'Preserved mustard greens', 'dry', 'g', { alias: ['霉干菜', '梅菜', '梅菜干', '干梅菜', 'mei cai'], per: { pack: 200, bag: 200 } }),
+  d('daylily', '黄花菜', 'Dried daylily', 'dry', 'g', { alias: ['干黄花菜', '金针菜'] }),
+  d('white_fungus', '银耳', 'White fungus', 'dry', 'g', { alias: ['白木耳', '雪耳', 'snow fungus'], per: { pcs: 15 } }),
+  d('tofu_skin', '腐竹', 'Dried tofu sticks', 'dry', 'g', { alias: ['豆腐皮干', '枝竹', 'yuba'], per: { pack: 200, bag: 200 } }),
+  d('dried_scallop', '干贝', 'Dried scallops', 'dry', 'g', { alias: ['瑶柱', 'conpoy'] }),
+  d('dried_radish', '萝卜干', 'Dried radish', 'dry', 'g', { alias: ['菜脯'] }),
+  d('goji', '枸杞', 'Goji berries', 'dry', 'g', { alias: ['枸杞子', 'goji', 'wolfberry'] }),
+  d('lotus_seed', '莲子', 'Lotus seeds', 'dry', 'g', { alias: ['干莲子'] }),
+  d('dried_longan', '桂圆干', 'Dried longan', 'dry', 'g', { alias: ['桂圆', '龙眼干'] }),
+  d('tangerine_peel', '陈皮', 'Dried tangerine peel', 'dry', 'g', { alias: ['新会陈皮'] }),
+  d('red_bean', '红豆', 'Red beans', 'dry', 'g', { alias: ['赤小豆', '赤豆', 'adzuki beans'] }),
+  d('mung_bean', '绿豆', 'Mung beans', 'dry', 'g', { alias: ['mung bean'] }),
+  d('soybean', '黄豆', 'Soybeans', 'dry', 'g', { alias: ['大豆', 'soybean'] }),
+  d('raisin', '葡萄干', 'Raisins', 'dry', 'g', { alias: ['提子干', 'raisin'] }),
+  d('walnut', '核桃', 'Walnuts', 'dry', 'g', { alias: ['核桃仁', 'walnut'] }),
+  d('cashew', '腰果', 'Cashews', 'dry', 'g', { alias: ['cashew'] }),
 
   // 调味料 seasoning (staple = assumed if the family says so)
   d('salt', '盐', 'Salt', 'seasoning', 'pack', { alias: ['食盐', '精盐', '海盐'], staple: S }),
@@ -175,7 +192,10 @@ export function normalizeName(s: string): string {
   return s.trim().toLowerCase().replace(/[\s·・,，。.]+/g, '');
 }
 
-const PREFIXES = ['新鲜', '有机', '冷冻', '进口', '鲜', 'fresh', 'organic', 'frozen'];
+const PREFIXES = ['新鲜', '有机', '冷冻', '速冻', '急冻', '进口', '鲜', 'fresh', 'organic', 'frozen'];
+const FROZEN = /^(冷冻|速冻|急冻|冻|frozen)/;
+/** how long things keep in the freezer, unless they keep longer anyway */
+export const FREEZER_DAYS = 90;
 
 const ALIAS = new Map<string, string>();
 for (const ing of INGREDIENTS) {
@@ -189,6 +209,25 @@ for (const ing of INGREDIENTS) {
   }
 }
 
+// What this family calls things ("上海青" → "青菜"). Set from the family settings before anything renders;
+// kept here because every place that shows or reads an ingredient name goes through this file.
+let NICKNAMES: Readonly<Record<string, string>> = {};
+let NICK_TO_KEY = new Map<string, string>();
+
+export function setNicknames(map: Readonly<Record<string, string>>): void {
+  if (map === NICKNAMES) return;
+  NICKNAMES = map;
+  NICK_TO_KEY = new Map(Object.entries(map).map(([key, nick]) => [normalizeName(nick), key]));
+}
+
+/** a copy of `map` with the nickname for `key` set, or removed when it is empty */
+export function withNickname(map: Readonly<Record<string, string>> | undefined, key: string, nick: string | null): Record<string, string> {
+  const next = { ...map };
+  delete next[key];
+  if (nick?.trim()) next[key] = nick.trim();
+  return next;
+}
+
 export function getIngredient(key: string | null | undefined): IngredientDef | undefined {
   return key ? BY_KEY.get(key) : undefined;
 }
@@ -198,6 +237,8 @@ export function resolveIngredientKey(name: string | null | undefined): string | 
   if (!name) return null;
   const n = normalizeName(name);
   if (!n) return null;
+  const nick = NICK_TO_KEY.get(n);
+  if (nick) return nick;
   const hit = ALIAS.get(n);
   if (hit) return hit;
   for (const p of PREFIXES) {
@@ -222,10 +263,16 @@ export function ingredientName(key: string, lang: Lang): string {
 export function displayName(item: { name: string; ingredient_key?: string | null; key?: string | null }, lang: Lang): string {
   const ing = getIngredient(item.ingredient_key ?? item.key ?? null);
   if (!ing) return item.name;
+  if (Object.prototype.hasOwnProperty.call(NICKNAMES, ing.key)) return NICKNAMES[ing.key];
   // Keep what the user typed when it is more specific than the catalog name (e.g. "鲈鱼" → 鱼)
   const typed = item.name?.trim();
   if (lang === 'zh' && typed && /[一-鿿]/.test(typed) && typed !== ing.zh) return typed;
   return ing[lang];
+}
+
+/** "冷冻鸡翅", "速冻包子": bought frozen, so it belongs in the freezer whatever it is */
+export function isFrozenName(name: string): boolean {
+  return FROZEN.test(normalizeName(name));
 }
 
 export function defaultLocation(key: string | null | undefined): Location {
@@ -242,6 +289,13 @@ export function shelfDays(key: string | null | undefined): number | null {
 
 export function categoryOf(key: string | null | undefined): Category {
   return getIngredient(key)?.cat ?? 'other';
+}
+
+/** Category of an item, also when its name was not in the catalog yet when it was added. */
+export function categoryOfItem(item: { name: string; ingredient_key: string | null }): Category {
+  const def = getIngredient(item.ingredient_key) ?? getIngredient(resolveIngredientKey(item.name));
+  if (def) return def.cat;
+  return /^(风|晒|烘)?干/.test(normalizeName(item.name)) ? 'dry' : 'other';
 }
 
 /** Autocomplete over the catalog (both languages + aliases). */

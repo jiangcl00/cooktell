@@ -1,13 +1,15 @@
 import {
   addDays,
   displayName,
-  isUnit,
-  PICKER_UNITS,
+  FREEZER_DAYS,
+  getIngredient,
   planShoppingAdd,
   resolveIngredientKey,
   restoreInventory,
+  unitChoices,
   unitLabel,
   uuid,
+  type IngredientDef,
   type InventoryItem,
   type InventoryPatch,
   type Location,
@@ -15,7 +17,7 @@ import {
 } from '@cooktell/core';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
-import { useFamily, useRun, useToday, useUndo, useWho } from '../store';
+import { useFamily, useRun, useSettings, useToday, useUndo, useWho } from '../store';
 import { Icon, Segmented, Sheet, useFeedback } from '../ui';
 
 const QUICK_DATES: Array<[MessageKey, number | null]> = [
@@ -25,6 +27,20 @@ const QUICK_DATES: Array<[MessageKey, number | null]> = [
   ['item.quick.1m', 30],
   ['item.quick.none', null],
 ];
+
+/** Units for one ingredient, its usual ones first and the rest grouped by kind. */
+export function UnitOptions({ unit, def }: { unit: string; def?: IngredientDef }) {
+  const { t, lang } = useI18n();
+  return unitChoices(unit, def).map((g) => (
+    <optgroup key={g.group} label={t(`unit.${g.group}`)}>
+      {g.units.map((u) => (
+        <option key={u} value={u}>
+          {unitLabel(u, lang)}
+        </option>
+      ))}
+    </optgroup>
+  ));
+}
 
 export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): void }) {
   const s = useFamily();
@@ -41,7 +57,21 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   const [expires, setExpires] = useState(item.expires_on ?? '');
   const [note, setNote] = useState(item.note ?? '');
 
-  const units = isUnit(unit) && PICKER_UNITS.includes(unit) ? PICKER_UNITS : [unit, ...PICKER_UNITS];
+  const { nicknames } = useSettings();
+  const typed = name.trim() || item.name;
+  const key = typed === item.name ? (item.ingredient_key ?? resolveIngredientKey(typed)) : resolveIngredientKey(typed);
+  const def = getIngredient(key);
+  const [nick, setNick] = useState<string | null>(null); // null = not touched
+  const savedNick = (key && nicknames[key]) || '';
+
+  /** Food put in the freezer keeps for months; the date moves along unless someone has set it here. */
+  function moveTo(next: Location) {
+    const frozen = addDays(today, FREEZER_DAYS);
+    const before = item.expires_on ?? '';
+    if (next === 'freezer' && item.location !== 'freezer' && expires === before && before >= today && before < frozen) setExpires(frozen);
+    if (next !== 'freezer' && location === 'freezer' && expires === frozen) setExpires(before);
+    setLocation(next);
+  }
 
   async function save() {
     // Only send fields the user actually changed, so a family member's concurrent +/- on the
@@ -58,8 +88,16 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
     if (location !== item.location) patch.location = location;
     if ((expires || null) !== item.expires_on) patch.expires_on = expires || null;
     if ((note.trim() || null) !== item.note) patch.note = note.trim() || null;
-    if (Object.keys(patch).length === 0) return onClose();
-    if (await run({ t: 'inv.update', id: item.id, patch })) onClose();
+    const newNick = def && nick != null && nick.trim() !== savedNick ? nick.trim() : null;
+    if (newNick) {
+      const other = resolveIngredientKey(newNick);
+      if (other && other !== key) return toast(t('item.nickTaken', { name: newNick, other: getIngredient(other)![lang] }), { tone: 'error' });
+    }
+    const ok = await run(
+      Object.keys(patch).length > 0 && { t: 'inv.update', id: item.id, patch },
+      newNick != null && { t: 'name.set', key: def!.key, name: newNick || null },
+    );
+    if (ok) onClose();
   }
 
   async function remove() {
@@ -106,11 +144,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
         <label className="field grow">
           <span>{t('item.unit')}</span>
           <select value={unit} onChange={(e) => setUnit(e.target.value)}>
-            {units.map((u) => (
-              <option key={u} value={u}>
-                {unitLabel(u, lang)}
-              </option>
-            ))}
+            <UnitOptions unit={unit} def={def} />
           </select>
         </label>
       </div>
@@ -118,7 +152,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
         <span>{t('item.location')}</span>
         <Segmented<Location>
           value={location}
-          onChange={setLocation}
+          onChange={moveTo}
           options={(['fridge', 'freezer', 'pantry'] as Location[]).map((v) => ({ value: v, label: t(`inv.loc.${v}` as 'inv.loc.fridge') }))}
         />
       </div>
@@ -140,6 +174,13 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
         <span>{t('item.note')}</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} />
       </label>
+      {def && (
+        <label className="field">
+          <span>{t('item.nick')}</span>
+          <input value={nick ?? savedNick} onChange={(e) => setNick(e.target.value)} maxLength={20} placeholder={def[lang]} />
+          <small className="muted">{t('item.nickHint', { name: def[lang] })}</small>
+        </label>
+      )}
       {item.updated_by && (
         <p className="muted small">{t('item.updated', { who: who(item.updated_by), when: ago(item.updated_at) })}</p>
       )}

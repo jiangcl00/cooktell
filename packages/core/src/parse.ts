@@ -119,3 +119,35 @@ export function parseItemList(text: string): ParsedLine[] {
   }
   return out;
 }
+
+const PRICE = /[¥￥$]?\s*-?\d+[.,]\d{2}(?!\d|\s*(?:kg|g|l|ml|公斤|千克|克|斤|两|升|毫升)(?![a-z]))\s*(?:元|[A-Z]{1,2}(?![A-Za-z]))?/g;
+const NOT_FOOD =
+  /\b(?:sub ?total|total|tax|cash|change|visa|master ?card|amex|debit|credit|balance|card|approved|auth|receipt|store|cashier|thank|tel|phone|www|https?|member|savings?|saved|coupon|discount|date|time|tender|items? sold|qty|price|amount)\b|合计|小计|总计|总额|总价|实收|实付|应收|应付|找零|优惠|折扣|会员|积分|收银|小票|单号|订单|流水|电话|地址|门店|时间|日期|欢迎|谢谢|微信|支付|现金|银行卡|数量|单价|金额|品名|税|超市|购物袋|塑料袋/i;
+
+/** A shop receipt rather than a list someone typed: it has several prices in it. */
+export function looksLikeReceipt(text: string): boolean {
+  return (text.match(PRICE) ?? []).length >= 2;
+}
+
+/**
+ * The things bought, from the text of a receipt (copied out of a photo). Prices, codes, totals and shop details go;
+ * what is left still needs a look, so callers show it before adding anything.
+ */
+export function parseReceipt(text: string): ParsedLine[] {
+  const out: ParsedLine[] = [];
+  for (const raw of text.split(/\n+/)) {
+    if (NOT_FOOD.test(raw) || /@|\/\s*(?:lb|kg|斤|ea)\b/i.test(raw) || /\d{1,4}[-/:]\d{1,2}[-/:]\d{1,4}/.test(raw)) continue;
+    const s = raw
+      .replace(PRICE, ' ')
+      .replace(/\b\d{5,}\b/g, ' ')
+      .replace(/[*#|]+/g, ' ')
+      .replace(/^\s*\d{1,3}[.、)]\s*/, '')
+      .replace(/\s+[A-Z]$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!/[a-z]{2}|[一-鿿]/i.test(s)) continue;
+    const p = parseItemLine(s);
+    if (p && /[a-z]{2}|[一-鿿]/i.test(p.name)) out.push(p);
+  }
+  return out;
+}

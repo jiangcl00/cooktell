@@ -4,7 +4,7 @@ export type UnitCode =
   | 'g' | 'kg' | 'jin' | 'liang'
   | 'ml' | 'l' | 'tbsp' | 'tsp'
   | 'pcs' | 'stalk' | 'head' | 'whole' | 'strip' | 'bunch' | 'piece' | 'slice' | 'clove'
-  | 'box' | 'bag' | 'pack' | 'bottle' | 'can' | 'bowl'
+  | 'box' | 'bag' | 'pack' | 'bottle' | 'can' | 'bowl' | 'meal'
   | 'some';
 
 export type Dim = 'mass' | 'volume' | 'count' | 'none';
@@ -43,17 +43,31 @@ export const UNITS: Record<UnitCode, UnitDef> = {
   bottle: { zh: '瓶', en: 'bottle', dim: 'count', alias: ['瓶', 'bottle', 'bottles'] },
   can: { zh: '罐', en: 'can', dim: 'count', alias: ['罐', '听', 'can', 'cans'] },
   bowl: { zh: '碗', en: 'bowl', dim: 'count', alias: ['碗', 'bowl', 'bowls'] },
+  // "enough for so many meals": for leftovers and cooked dishes; it converts to nothing else
+  meal: { zh: '顿', en: 'meals', dim: 'count', alias: ['顿', 'meal', 'meals'] },
   some: { zh: '适量', en: 'to taste', dim: 'none', alias: ['适量', '少许', '若干', 'some'] },
 };
 
 export const UNIT_CODES = Object.keys(UNITS) as UnitCode[];
 
-/** Units offered in pickers, most common first. */
-export const PICKER_UNITS: UnitCode[] = [
-  'pcs', 'g', 'kg', 'jin', 'ml', 'l', 'box', 'bag', 'pack', 'bottle', 'can',
-  'head', 'stalk', 'bunch', 'piece', 'slice', 'clove', 'whole', 'strip', 'bowl',
-  'liang', 'tbsp', 'tsp',
+export type UnitGroup = 'usual' | 'count' | 'pack' | 'mass' | 'volume';
+
+/** Units offered in pickers, like with like. */
+const PICKER_GROUPS: Array<[UnitGroup, UnitCode[]]> = [
+  ['count', ['pcs', 'whole', 'strip', 'stalk', 'head', 'bunch', 'piece', 'slice', 'clove']],
+  ['pack', ['box', 'bag', 'pack', 'bottle', 'can', 'bowl', 'meal']],
+  ['mass', ['g', 'liang', 'jin', 'kg']],
+  ['volume', ['ml', 'l', 'tsp', 'tbsp']],
 ];
+
+/** The units for one ingredient: the ones it usually comes in first, then the rest by kind. */
+export function unitChoices(current: string, ing?: Convertible & { unit?: UnitCode }): Array<{ group: UnitGroup; units: string[] }> {
+  const usual = [...new Set([current, ...(ing?.unit ? [ing.unit] : []), ...Object.keys(ing?.per ?? {})])].filter((u) => u && u !== 'some');
+  return [
+    { group: 'usual' as const, units: usual },
+    ...PICKER_GROUPS.map(([group, units]) => ({ group, units: units.filter((u) => !usual.includes(u)) as string[] })),
+  ].filter((g) => g.units.length > 0);
+}
 
 export function isUnit(u: string | null | undefined): u is UnitCode {
   return !!u && Object.prototype.hasOwnProperty.call(UNITS, u);

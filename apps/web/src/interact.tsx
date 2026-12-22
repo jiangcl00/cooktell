@@ -75,6 +75,7 @@ export function SwipeRow({
   className = '',
   style,
   hint,
+  'data-inv': dataInv,
   children,
 }: {
   start?: SwipeAction;
@@ -83,6 +84,8 @@ export function SwipeRow({
   style?: CSSProperties;
   /** once per device, nudge this row to show that it can be swiped */
   hint?: boolean;
+  /** lets the page find the row again */
+  'data-inv'?: string;
   children: ReactNode;
 }) {
   const fg = useRef<HTMLDivElement>(null);
@@ -192,7 +195,7 @@ export function SwipeRow({
     );
 
   return (
-    <li className="swipe" style={style}>
+    <li className="swipe" data-inv={dataInv} style={style}>
       {act(start, 'start')}
       {act(end, 'end')}
       <div

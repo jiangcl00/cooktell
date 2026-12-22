@@ -229,6 +229,35 @@ describe('supabase schema', () => {
     expect(await as(U1, `select * from public.meal_plans`)).toHaveLength(0);
   });
 
+  it('feedback: members send once, see only their own; the reader token opens only the inbox', async () => {
+    const id = '99999999-9999-4999-8999-999999999991';
+    const send = (u: string | null, i: string, body: string) => as(u, `select public.send_feedback($1, 'bug', $2, '{"version":"t"}'::jsonb)`, [i, body]);
+    await send(U1, id, '  按钮点不动  ');
+    await send(U1, id, '重发');
+    expect(await as(U1, `select body, status from public.feedback`)).toEqual([{ body: '按钮点不动', status: 'new' }]);
+    expect(await as(U2, `select 1 from public.feedback`)).toHaveLength(0);
+    await expect(send(U3, '99999999-9999-4999-8999-999999999992', 'x')).rejects.toThrow(/join a family/);
+    await expect(send(null, '99999999-9999-4999-8999-999999999992', 'x')).rejects.toThrow(/permission denied/);
+    await expect(send(U1, '99999999-9999-4999-8999-999999999992', '   ')).rejects.toThrow(/check constraint/);
+    await expect(as(U1, `update public.feedback set status = 'done'`)).rejects.toThrow(/permission denied/);
+    await expect(as(U1, `select * from public.feedback_readers`)).rejects.toThrow(/permission denied/);
+
+    await db.exec(`insert into public.feedback_readers (token_sha256) values (encode(sha256('tok'::bytea), 'hex'))`);
+    await expect(as(null, `select * from public.feedback_inbox('nope')`)).rejects.toThrow(/bad reader token/);
+    await expect(as(null, `select * from public.feedback_inbox(null)`)).rejects.toThrow(/bad reader token/);
+    await expect(as(null, `select * from public.feedback`)).rejects.toThrow(/permission denied/);
+    const inbox = await as<Record<string, unknown>>(null, `select * from public.feedback_inbox('tok')`);
+    expect(inbox).toHaveLength(1);
+    expect(JSON.stringify(inbox)).not.toContain(U1);
+    await expect(as(null, `select public.feedback_answer('nope', $1, 'done', '')`, [id])).rejects.toThrow(/bad reader token/);
+    await as(null, `select public.feedback_answer('tok', $1, 'done', '修好了')`, [id]);
+    expect(await as(U1, `select status, reply from public.feedback`)).toEqual([{ status: 'done', reply: '修好了' }]);
+    expect(await as(null, `select * from public.feedback_inbox('tok')`)).toHaveLength(0);
+
+    for (let i = 10; i < 29; i++) await send(U1, `99999999-9999-4999-8999-9999999999${i}`, 'x');
+    await expect(send(U1, '99999999-9999-4999-8999-999999999930', 'x')).rejects.toThrow(/too much feedback/);
+  });
+
   it('settings, invite rotation and leaving', async () => {
     const [f] = await as<{ settings: Record<string, unknown> }>(U2, `update public.families set settings = '{"assumeStaples": false}' where id = $1 returning settings`, [familyId]);
     expect(f.settings).toEqual({ assumeStaples: false });

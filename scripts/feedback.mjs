@@ -1,0 +1,66 @@
+/**
+ * Read and answer the feedback people send from the app.
+ *
+ *   node scripts/feedback.mjs setup                          make the reader token and feedback-setup.local.sql
+ *   node scripts/feedback.mjs list [--all]                   new and planned feedback, as JSON
+ *   node scripts/feedback.mjs answer <id> <status> [reply]   status: new | planned | done | declined
+ *
+ * The token lives only in .feedback.local (not committed) and can do nothing but this.
+ */
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
+const CONFIG = at('.feedback.local');
+const SITE = 'https://jiangcl00.github.io/cooktell/';
+const [cmd, ...args] = process.argv.slice(2);
+
+/** the project URL and public key, as the published site uses them */
+async function fromSite() {
+  const html = await (await fetch(SITE)).text();
+  const js = await (await fetch(SITE + html.match(/assets\/index-[^"]+\.js/)[0])).text();
+  const url = js.match(/https:\/\/[a-z0-9]+\.supabase\.co/)?.[0];
+  const key = js.match(/sb_publishable_[\w-]+/)?.[0];
+  if (!url || !key) throw new Error('the published site is not connected to Supabase');
+  return { url, key };
+}
+
+async function rpc(fn, body) {
+  if (!existsSync(CONFIG)) throw new Error('run "node scripts/feedback.mjs setup" first');
+  const { url, key, token } = JSON.parse(readFileSync(CONFIG, 'utf8'));
+  const res = await fetch(`${url}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: { apikey: key, 'content-type': 'application/json' },
+    body: JSON.stringify({ p_token: token, ...body }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${fn}: ${res.status} ${text.slice(0, 300)}`);
+  return JSON.parse(text);
+}
+
+try {
+  if (cmd === 'setup') {
+    const token = existsSync(CONFIG) ? JSON.parse(readFileSync(CONFIG, 'utf8')).token : randomBytes(32).toString('base64url');
+    writeFileSync(CONFIG, JSON.stringify({ ...(await fromSite()), token }, null, 2));
+    const hash = createHash('sha256').update(token).digest('hex');
+    writeFileSync(
+      at('feedback-setup.local.sql'),
+      `${readFileSync(at('supabase/migrations/0005_feedback.sql'), 'utf8')}\n-- the review script on this computer may read the inbox (delete this row to stop it)\ninsert into public.feedback_readers (token_sha256) values ('${hash}') on conflict do nothing;\n`,
+    );
+    console.log('wrote feedback-setup.local.sql: run it once in the Supabase SQL Editor');
+  } else if (cmd === 'list') {
+    console.log(JSON.stringify(await rpc('feedback_inbox', { p_all: args.includes('--all') }), null, 2));
+  } else if (cmd === 'answer' && args.length >= 2) {
+    const found = await rpc('feedback_answer', { p_id: args[0], p_status: args[1], p_reply: args[2] ?? null });
+    if (!found) throw new Error('no feedback with that id');
+    console.log('saved');
+  } else {
+    console.error('usage: setup | list [--all] | answer <id> <new|planned|done|declined> [reply]');
+    process.exitCode = 2;
+  }
+} catch (e) {
+  console.error(e.message);
+  process.exitCode = 1;
+}

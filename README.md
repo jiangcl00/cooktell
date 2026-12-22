@@ -17,6 +17,7 @@
 - **库存**：一个输入框一次加好几样（`鸡蛋 6个、猪肉半斤、可乐330ml`），自动识别食材、单位、存放位置和大致保质期；同一种食材会自动合并（斤/克/个之间会换算）。用完的东西进「已用完」，一键加入购物清单。
 - **不知道吃什么**：做菜页和菜单的「加菜」里都有「帮我挑一道」，菜名转几下停在一道上。能做的、能用掉临期食材的更容易被挑中；最近两天做过的、这周菜单上已经有的排在后面。不满意就「换一道」，满意就直接打开菜谱或排进那天的菜单。
 - **做错了能撤销**：点了「做完了，扣库存」以后，提示条上有「撤销」，库存、做菜记录和菜单上的「已做」都会恢复原样。
+- **意见反馈**：「家庭」页可以直接写反馈，也能看到自己发过的处理到哪一步了。读取和处理反馈用 `scripts/feedback.mjs`，规则在 [`docs/feedback-review.md`](docs/feedback-review.md)。
 - **电脑上的快捷键**：数字键 1–5 切换页面，`/` 跳到当前页的搜索框或添加框，Esc 关掉最上面的弹窗。
 - **一环扣一环**：菜谱里缺的某一样，点它旁边的购物车就只加这一样；已经在清单上的会显示勾，不会重复加（「把缺的加进清单」按两次也不会翻倍）。在超市边买边勾，顶部有进度条，买齐了会提示；回家点「入库」后会告诉你「现在能做麻婆豆腐了」。库存的数量直接点一下就能输入准确数字。库存还很空的时候，顶部会列出鸡蛋、番茄、大米等常备的东西，点一下按常见的量加进去。
 - **可能要买**：购物清单顶部列出本周菜单还缺的、家里已经用完的东西，点一下就加进清单（已经在清单上的显示「+1罐」这样的补量）。
@@ -98,7 +99,7 @@ npm test
 
 ### 1. 建 Supabase 项目
 1. 在 [supabase.com](https://supabase.com) 新建项目（Region 选离家人近的，例如 Singapore / Tokyo）。
-2. **SQL Editor** → 依次粘贴并运行 [`0001_init.sql`](supabase/migrations/0001_init.sql)、[`0002_offline_ops.sql`](supabase/migrations/0002_offline_ops.sql)、[`0003_meal_plans.sql`](supabase/migrations/0003_meal_plans.sql)、[`0004_undo_cook.sql`](supabase/migrations/0004_undo_cook.sql)（都可重复运行；以后有新的迁移文件也按编号顺序运行）。
+2. **SQL Editor** → 依次粘贴并运行 [`0001_init.sql`](supabase/migrations/0001_init.sql)、[`0002_offline_ops.sql`](supabase/migrations/0002_offline_ops.sql)、[`0003_meal_plans.sql`](supabase/migrations/0003_meal_plans.sql)、[`0004_undo_cook.sql`](supabase/migrations/0004_undo_cook.sql)、[`0005_feedback.sql`](supabase/migrations/0005_feedback.sql)（都可重复运行；以后有新的迁移文件也按编号顺序运行）。
 3. **Authentication → Emails**：把 *Magic Link* 和 *Confirm signup* 两个模板里加上验证码 `{{ .Token }}`，例如：`你的 Cooktell 验证码：{{ .Token }}`（App 用 6 位验证码登录，网页和手机 App 一样好用；邮件里的链接也能直接登录）。
 4. **Authentication → URL Configuration**：Site URL 填 `https://<你的GitHub用户名>.github.io/cooktell/`，Redirect URLs 加上它和 `http://localhost:5173`。
 5. **Project Settings → API**：记下 Project URL 和 anon（或 publishable）key。

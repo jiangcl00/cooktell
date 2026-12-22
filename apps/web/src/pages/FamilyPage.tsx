@@ -5,6 +5,7 @@ import { APP_VERSION } from '../config';
 import { useI18n } from '../i18n';
 import { useFamily, useRepo, useRun } from '../store';
 import { Icon, Segmented, Toggle, useFeedback } from '../ui';
+import { FeedbackSheet } from './FeedbackSheet';
 
 export type Account =
   | { mode: 'local'; reset(): void; signIn?: () => void }
@@ -25,6 +26,7 @@ export function FamilyPage({ account }: { account: Account }) {
   const me = s.members.find((m) => m.user_id === s.userId);
   const [familyName, setFamilyName] = useState(s.family?.name ?? '');
   const [myName, setMyName] = useState(me?.display_name ?? '');
+  const [writing, setWriting] = useState(false);
 
   useEffect(() => setFamilyName(s.family?.name ?? ''), [s.family?.name]);
   useEffect(() => setMyName(me?.display_name ?? ''), [me?.display_name]);
@@ -207,6 +209,18 @@ export function FamilyPage({ account }: { account: Account }) {
           />
         </div>
       </section>
+
+      {/* the local demo has nowhere to send it; in development it is shown there to work on it */}
+      {(account.mode === 'cloud' || import.meta.env.DEV) && (
+        <section className="card">
+          <h4 className="section-title">{t('fb.title')}</h4>
+          <p className="muted small">{t('fb.openHint')}</p>
+          <button className="btn ghost" onClick={() => setWriting(true)}>
+            {t('fb.open')}
+          </button>
+        </section>
+      )}
+      {writing && <FeedbackSheet sb={account.mode === 'cloud' ? account.sb : null} onClose={() => setWriting(false)} />}
 
       {account.mode === 'cloud' && (
         <section className="card">

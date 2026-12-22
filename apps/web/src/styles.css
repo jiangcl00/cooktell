@@ -3010,3 +3010,46 @@ button.chip:active,
     transform: translateY(4px);
   }
 }
+
+/* ---------- feedback ---------- */
+
+.fb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fb-list li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.fb-list p {
+  margin: 0;
+}
+
+.fb-body,
+.fb-reply {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fb-status {
+  font-weight: 600;
+}
+
+.fb-status.done {
+  color: var(--ok);
+}
+
+.fb-status.planned {
+  color: var(--brand);
+}
+
+.fb-list .fb-reply {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  font-size: 14px;
+}

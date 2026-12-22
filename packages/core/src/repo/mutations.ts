@@ -42,7 +42,21 @@ export type Mutation =
   | { t: 'recipe.hide'; id: string; hidden: boolean }
   | { t: 'plan.add'; items: NewPlan[] }
   | { t: 'plan.update'; id: string; patch: PlanPatch }
-  | { t: 'plan.delete'; ids: string[] };
+  | { t: 'plan.delete'; ids: string[] }
+  /** a message to the people who make the app; not part of the family's data */
+  | { t: 'feedback.send'; id: string; kind: FeedbackKind; body: string; context: Record<string, string> };
+
+export type FeedbackKind = 'bug' | 'idea' | 'other';
+export type FeedbackStatus = 'new' | 'planned' | 'done' | 'declined';
+
+export interface FeedbackEntry {
+  id: string;
+  kind: FeedbackKind;
+  body: string;
+  status: FeedbackStatus;
+  reply: string | null;
+  created_at: string;
+}
 
 export interface MutationCtx {
   now: string;
@@ -202,6 +216,8 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
       const ids = new Set(m.ids);
       return { ...d, plans: d.plans.filter((p) => !ids.has(p.id)) };
     }
+    case 'feedback.send':
+      return d;
     case 'family.update': {
       if (!d.family) return d;
       const family: Family = {

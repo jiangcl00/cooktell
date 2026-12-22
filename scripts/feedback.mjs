@@ -6,6 +6,9 @@
  *   node scripts/feedback.mjs pictures <id>                  save its pictures in feedback-pictures.local/
  *   node scripts/feedback.mjs answer <id> <status> [reply]   status: new | planned | done | declined
  *
+ * Every entry says whether it comes from an admin: a sender listed in .feedback-admins.local, a JSON array of the
+ * "sender" values this script prints. Only the owner decides who is on it. No file means no admins.
+ *
  * The token lives only in .feedback.local (not committed) and can do nothing but this.
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -14,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const CONFIG = at('.feedback.local');
+const ADMINS = at('.feedback-admins.local');
 const PICTURES = at('feedback-pictures.local');
 const SITE = 'https://jiangcl00.github.io/cooktell/';
 const [cmd, ...args] = process.argv.slice(2);
@@ -53,7 +57,9 @@ try {
     );
     console.log('wrote feedback-setup.local.sql: run it once in the Supabase SQL Editor');
   } else if (cmd === 'list') {
-    console.log(JSON.stringify(await rpc('feedback_inbox', { p_all: args.includes('--all') }), null, 2));
+    const admins = existsSync(ADMINS) ? JSON.parse(readFileSync(ADMINS, 'utf8')) : [];
+    const rows = await rpc('feedback_inbox', { p_all: args.includes('--all') });
+    console.log(JSON.stringify(rows.map((r) => ({ admin: admins.includes(r.sender), ...r })), null, 2));
   } else if (cmd === 'pictures' && /^[0-9a-f-]{36}$/.test(args[0] ?? '')) {
     mkdirSync(PICTURES, { recursive: true });
     const rows = await rpc('feedback_pictures', { p_id: args[0] });

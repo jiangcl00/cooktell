@@ -238,12 +238,16 @@ function CloudFamily({
     // phones suspend background tabs: catch up (and send the queue) whenever the app or the network comes back
     const wake = () => {
       if (document.visibilityState === 'visible') void r.refresh();
+      else r.saveLocalCopy();
     };
+    const leave = () => r.saveLocalCopy();
+    window.addEventListener('pagehide', leave);
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', wake);
     window.addEventListener('offline', wake);
     return () => {
       r.dispose();
+      window.removeEventListener('pagehide', leave);
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
       window.removeEventListener('offline', wake);

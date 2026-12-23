@@ -147,8 +147,6 @@ test('changes made without a connection arrive later', async ({ phone }) => {
   await mum.reload(); // so the app itself can open offline
   await expect(amountOf(mum, '苹果')).toHaveText('3个');
   await expect.poll(() => mum.evaluate(async () => (await (await caches.open('cooktell-shell-v1')).keys()).filter((r) => /index-.*\.(js|css)$/.test(r.url)).length)).toBeGreaterThanOrEqual(2);
-  // the copy on the device is written half a second after a change
-  await expect.poll(() => mum.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('cooktell.snapshot') && v.includes('苹果')))).toBe(true);
 
   await mum.context().setOffline(true);
   await stock(mum, '苹果').getByRole('button', { name: '+' }).click();
@@ -170,6 +168,19 @@ test('changes made without a connection arrive later', async ({ phone }) => {
     await expect(amountOf(p, '香蕉')).toHaveText('6个');
   }
   await expect(mum.locator('.conn')).toHaveText('实时同步');
+});
+
+test('the copy on the phone is saved when the app is left', async ({ phone }) => {
+  const { mum } = await together(phone);
+  const saved = () => mum.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('cooktell.snapshot') && v.includes('苹果')));
+  await tab(mum, '库存');
+  await mum.clock.install();
+  await mum.clock.pauseAt(Date.now() + 60_000); // the timer that saves a little later never gets there
+  await add(mum, '苹果 3个');
+  await expect(amountOf(mum, '苹果')).toHaveText('3个');
+  expect(await saved()).toBe(false);
+  await mum.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  expect(await saved()).toBe(true);
 });
 
 test('nobody else gets in', async ({ phone }) => {

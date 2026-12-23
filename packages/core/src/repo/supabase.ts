@@ -405,13 +405,17 @@ export class SupabaseFamilyRepo implements FamilyRepo {
     }
   }
 
+  /** Write the offline copy now if one is due. Call when the app is left: it may be closed before the timer fires. */
+  saveLocalCopy(): void {
+    if (!this.snapTimer) return;
+    clearTimeout(this.snapTimer);
+    this.snapTimer = null;
+    this.saveSnapshot();
+  }
+
   dispose(): void {
     if (this.disposed) return;
-    if (this.snapTimer) {
-      clearTimeout(this.snapTimer);
-      this.snapTimer = null;
-      this.saveSnapshot();
-    }
+    this.saveLocalCopy();
     this.disposed = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;

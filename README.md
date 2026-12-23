@@ -109,7 +109,7 @@ npm test
 ### 1. 建 Supabase 项目
 1. 在 [supabase.com](https://supabase.com) 新建项目（Region 选离家人近的，例如 Singapore / Tokyo）。
 2. **SQL Editor** → 依次粘贴并运行 [`0001_init.sql`](supabase/migrations/0001_init.sql)、[`0002_offline_ops.sql`](supabase/migrations/0002_offline_ops.sql)、[`0003_meal_plans.sql`](supabase/migrations/0003_meal_plans.sql)、[`0004_undo_cook.sql`](supabase/migrations/0004_undo_cook.sql)、[`0005_feedback.sql`](supabase/migrations/0005_feedback.sql)、[`0006_feedback_images.sql`](supabase/migrations/0006_feedback_images.sql)（都可重复运行；以后有新的迁移文件也按编号顺序运行）。
-3. **Authentication → Emails**：把 *Magic Link* 和 *Confirm signup* 两个模板里加上验证码 `{{ .Token }}`，例如：`你的 Cooktell 验证码：{{ .Token }}`（App 用 6 位验证码登录，网页和手机 App 一样好用；邮件里的链接也能直接登录）。
+3. **Authentication → Emails**：把 *Magic Link* 和 *Confirm signup* 两个模板里加上验证码 `{{ .Token }}`，例如：`你的 Cooktell 验证码：{{ .Token }}`（App 用邮件里的验证码登录，位数以 Supabase 的设置为准，网页和手机 App 一样好用；邮件里的链接也能直接登录）。
 4. **Authentication → URL Configuration**：Site URL 填 `https://<你的GitHub用户名>.github.io/cooktell/`，Redirect URLs 加上它和 `http://localhost:5173`。
 5. **Project Settings → API**：记下 Project URL 和 anon（或 publishable）key。
 6. **Authentication → SMTP**：配自己的发信邮箱。Supabase 自带的发信服务只发给项目团队成员，而且每小时只有很少几封，不配的话家人收不到验证码。

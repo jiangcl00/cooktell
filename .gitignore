@@ -8,3 +8,6 @@ dist/
 .DS_Store
 .claude/
 *.local.sql
+
+# how feedback is handled; stays on this computer
+docs/feedback-review.md

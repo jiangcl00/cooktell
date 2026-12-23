@@ -36,6 +36,8 @@ self.addEventListener('fetch', (event) => {
   // hashed assets: cache first, refresh in background
   event.respondWith(
     caches.match(req).then((hit) => {
+      // the parts that read receipts are large and never change under the same name
+      if (hit && /\/ocr\/|\.wasm$|ocr\.worker/.test(url.pathname)) return hit;
       const net = fetch(req)
         .then((res) => {
           if (res.ok) {

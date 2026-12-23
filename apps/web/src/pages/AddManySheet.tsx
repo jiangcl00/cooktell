@@ -10,9 +10,10 @@ import {
   type IntakeEntry,
   type Location,
 } from '@cooktell/core';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { Icon, Segmented, Sheet, useFeedback } from '../ui';
+import { readReceipt, type OcrStage } from '../ocr';
 import { UnitOptions } from './ItemSheet';
 
 interface Row {
@@ -22,6 +23,8 @@ interface Row {
   unit: string;
   /** chosen for this one alone; otherwise wherever it usually goes */
   loc?: Location;
+  /** what the receipt says, to compare with the paper */
+  printed?: string;
 }
 type Where = 'auto' | Location;
 
@@ -35,25 +38,49 @@ export function AddManySheet({
   onAdd(entries: IntakeEntry[], where: Where): Promise<boolean>;
   onClose(): void;
 }) {
-  const { t } = useI18n();
+  const { t, name } = useI18n();
   const { toast } = useFeedback();
   const [text, setText] = useState('');
   const [rows, setRows] = useState<Row[] | null>(null);
   const [where, setWhere] = useState<Where>(location ?? 'auto');
   const [busy, setBusy] = useState(false);
 
-  function read() {
-    const found = looksLikeReceipt(text) ? parseReceipt(text) : parseItemList(text);
-    if (!found.length) return toast(t('many.nothing'), { tone: 'error' });
+  const [stage, setStage] = useState<OcrStage | null>(null);
+  const photo = useRef<HTMLInputElement>(null);
+  const closed = useRef(false);
+
+  async function readPhoto(file: File | undefined) {
+    if (!file || stage) return;
+    setStage('load');
+    try {
+      const found = await readReceipt(file, setStage);
+      if (closed.current) return;
+      setText(found);
+      if (!looksLikeReceipt(found) || !read(found)) toast(t('many.photoNothing'), { tone: 'error' });
+    } catch (e) {
+      console.error('receipt photo', e);
+      if (!closed.current) toast(t('many.photoFailed'), { tone: 'error' });
+    } finally {
+      setStage(null);
+    }
+  }
+
+  function read(text: string): boolean {
+    const receipt = looksLikeReceipt(text);
+    const found = receipt ? parseReceipt(text) : parseItemList(text);
+    if (!found.length) return false;
     setRows(
       found.map((p, id) => ({
         id,
         loc: p.location,
-        name: p.name.slice(0, 80),
+        // what the till calls BNLS CK BRST goes in as what the family calls it
+        name: (receipt && p.key ? name({ name: p.name, key: p.key }) : p.name).slice(0, 80),
+        printed: receipt && p.key ? p.name : undefined,
         qty: String(p.qty ?? 1),
         unit: p.unit && p.unit !== 'some' ? p.unit : p.qty == null ? (getIngredient(p.key)?.unit ?? 'pcs') : 'pcs',
       })),
     );
+    return true;
   }
 
   const set = (id: number, patch: Partial<Row>) => setRows((rs) => rs && rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -80,7 +107,10 @@ export function AddManySheet({
   return (
     <Sheet
       title={t('many.title')}
-      onClose={onClose}
+      onClose={() => {
+        closed.current = true;
+        onClose();
+      }}
       footer={
         rows ? (
           <div className="row gap">
@@ -92,7 +122,7 @@ export function AddManySheet({
             </button>
           </div>
         ) : (
-          <button className="btn primary wide" onClick={read} disabled={!text.trim()}>
+          <button className="btn primary wide" onClick={() => read(text) || toast(t('many.nothing'), { tone: 'error' })} disabled={!text.trim() || !!stage}>
             {t('many.read')}
           </button>
         )
@@ -109,6 +139,7 @@ export function AddManySheet({
                 <li key={r.id}>
                   <div className="many-name">
                     <input value={r.name} onChange={(e) => set(r.id, { name: e.target.value })} maxLength={80} aria-label={t('item.name')} />
+                    {r.printed && <small className="muted many-printed">{r.printed}</small>}
                     <select className="many-place" value={place} onChange={(e) => set(r.id, { loc: e.target.value as Location })} aria-label={t('item.location')}>
                       {(['fridge', 'freezer', 'pantry'] as Location[]).map((v) => (
                         <option key={v} value={v}>
@@ -152,11 +183,24 @@ export function AddManySheet({
         </>
       ) : (
         <>
+          <input
+            ref={photo}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              void readPhoto(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+          <button className="btn soft wide" onClick={() => photo.current?.click()} disabled={!!stage} aria-busy={!!stage}>
+            <Icon name="camera" size={18} /> {stage ? t(`many.photo.${stage}`) : t('many.photo')}
+          </button>
+          <p className="muted small">{t('many.photoHint')}</p>
           <label className="field">
             <span>{t('many.label')}</span>
             <textarea rows={8} maxLength={6000} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('many.placeholder')} />
           </label>
-          <p className="muted small">{t('many.receipt')}</p>
         </>
       )}
     </Sheet>

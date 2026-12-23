@@ -3414,3 +3414,10 @@ button.chip:active,
   color: var(--warn);
   font-weight: 600;
 }
+
+.many-printed {
+  display: block;
+  padding: 2px 4px 0;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}

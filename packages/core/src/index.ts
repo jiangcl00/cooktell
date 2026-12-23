@@ -4,6 +4,7 @@ export * from './catalog';
 export * from './guess';
 export * from './dates';
 export * from './parse';
+export * from './receipt';
 export * from './recipes';
 export * from './match';
 export * from './plan';

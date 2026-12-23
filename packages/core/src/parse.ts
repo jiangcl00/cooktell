@@ -1,4 +1,5 @@
 import { resolveIngredientKey } from './catalog';
+import { parseUsReceipt } from './receipt';
 import type { Location } from './types';
 import { parseUnit, unitWords, type UnitCode } from './units';
 
@@ -144,6 +145,8 @@ export function looksLikeReceipt(text: string): boolean {
  * what is left still needs a look, so callers show it before adding anything.
  */
 export function parseReceipt(text: string): ParsedLine[] {
+  // a photo of an English receipt may still have the odd Chinese character misread into it
+  if ((text.match(/[一-鿿]/g) ?? []).length * 20 < (text.match(/[a-z]/gi) ?? []).length) return parseUsReceipt(text);
   const out: ParsedLine[] = [];
   for (const raw of text.split(/\n+/)) {
     if (NOT_FOOD.test(raw) || /@|\/\s*(?:lb|kg|斤|ea)\b/i.test(raw) || /\d{1,4}[-/:]\d{1,2}[-/:]\d{1,4}/.test(raw)) continue;

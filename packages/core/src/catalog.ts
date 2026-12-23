@@ -85,6 +85,13 @@ export const INGREDIENTS: IngredientDef[] = [
   d('apple', '苹果', 'Apple', 'fruit', 'pcs', { alias: ['apples'], per: { pcs: 200 }, shelf: 21 }),
   d('banana', '香蕉', 'Banana', 'fruit', 'pcs', { alias: ['bananas'], per: { pcs: 120 }, shelf: 5, loc: 'pantry' }),
   d('lemon', '柠檬', 'Lemon', 'fruit', 'pcs', { alias: ['lemons'], per: { pcs: 100 }, shelf: 21 }),
+  d('strawberry', '草莓', 'Strawberries', 'fruit', 'box', { alias: ['strawberry'], per: { box: 450, pcs: 15, pack: 450 }, shelf: 4 }),
+  d('blueberry', '蓝莓', 'Blueberries', 'fruit', 'box', { alias: ['blueberry'], per: { box: 300, pack: 300 }, shelf: 7 }),
+  d('grape', '葡萄', 'Grapes', 'fruit', 'g', { alias: ['提子', '青提', '红提', 'grape'], per: { bunch: 500, bag: 900, box: 900 }, shelf: 7 }),
+  d('peach', '桃子', 'Peaches', 'fruit', 'pcs', { alias: ['桃', '水蜜桃', '黄桃', 'peach'], per: { pcs: 170 }, shelf: 5 }),
+  d('mango', '芒果', 'Mango', 'fruit', 'pcs', { alias: ['mangos', 'mangoes'], per: { pcs: 300 }, shelf: 5 }),
+  d('avocado', '牛油果', 'Avocado', 'fruit', 'pcs', { alias: ['鳄梨', 'avocados'], per: { pcs: 200 }, shelf: 5 }),
+  d('pineapple', '菠萝', 'Pineapple', 'fruit', 'pcs', { alias: ['凤梨'], per: { pcs: 1000 }, shelf: 5 }),
   d('orange', '橙子', 'Orange', 'fruit', 'pcs', { alias: ['橙', 'oranges'], per: { pcs: 200 }, shelf: 14 }),
 
   // 肉类 meat

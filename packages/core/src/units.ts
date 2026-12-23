@@ -1,7 +1,7 @@
 import type { Lang } from './types';
 
 export type UnitCode =
-  | 'g' | 'kg' | 'jin' | 'liang'
+  | 'g' | 'kg' | 'jin' | 'liang' | 'lb' | 'oz'
   | 'ml' | 'l' | 'tbsp' | 'tsp'
   | 'pcs' | 'stalk' | 'head' | 'whole' | 'strip' | 'bunch' | 'piece' | 'slice' | 'clove'
   | 'box' | 'bag' | 'pack' | 'bottle' | 'can' | 'bowl' | 'meal'
@@ -24,6 +24,8 @@ export const UNITS: Record<UnitCode, UnitDef> = {
   kg: { zh: '公斤', en: 'kg', dim: 'mass', f: 1000, alias: ['kg', '千克', '公斤'] },
   jin: { zh: '斤', en: 'jin', dim: 'mass', f: 500, alias: ['斤', 'jin'] },
   liang: { zh: '两', en: 'liang', dim: 'mass', f: 50, alias: ['两', 'liang'] },
+  lb: { zh: '磅', en: 'lb', dim: 'mass', f: 453.6, alias: ['lb', 'lbs', '磅', 'pound', 'pounds'] },
+  oz: { zh: '盎司', en: 'oz', dim: 'mass', f: 28.35, alias: ['oz', '盎司', 'ounce', 'ounces'] },
   ml: { zh: '毫升', en: 'ml', dim: 'volume', f: 1, alias: ['ml', '毫升'] },
   l: { zh: '升', en: 'L', dim: 'volume', f: 1000, alias: ['l', '升', '公升', 'liter', 'litre'] },
   tbsp: { zh: '勺', en: 'tbsp', dim: 'volume', f: 15, alias: ['勺', '大勺', '汤匙', 'tbsp'] },
@@ -56,7 +58,7 @@ export type UnitGroup = 'usual' | 'count' | 'pack' | 'mass' | 'volume';
 const PICKER_GROUPS: Array<[UnitGroup, UnitCode[]]> = [
   ['count', ['pcs', 'whole', 'strip', 'stalk', 'head', 'bunch', 'piece', 'slice', 'clove']],
   ['pack', ['box', 'bag', 'pack', 'bottle', 'can', 'bowl', 'meal']],
-  ['mass', ['g', 'liang', 'jin', 'kg']],
+  ['mass', ['g', 'liang', 'jin', 'kg', 'lb', 'oz']],
   ['volume', ['ml', 'l', 'tsp', 'tbsp']],
 ];
 
@@ -166,6 +168,6 @@ export function roundUpForShopping(q: number, unit: string): number {
 /** Sensible +/- step for a stepper in this unit. */
 export function stepFor(unit: string): number {
   if (unit === 'g' || unit === 'ml') return 50;
-  if (unit === 'kg' || unit === 'l' || unit === 'jin') return 0.5;
+  if (unit === 'kg' || unit === 'l' || unit === 'jin' || unit === 'lb') return 0.5;
   return 1;
 }

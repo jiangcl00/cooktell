@@ -1,0 +1,3 @@
+PP-OCRv6_tiny_det.tar and PP-OCRv6_tiny_rec.tar are unmodified models of PaddleOCR
+(https://github.com/PaddlePaddle/PaddleOCR), Copyright PaddlePaddle Authors,
+licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0

@@ -78,6 +78,12 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 10v3.5l2 1.5M10 3h4M12 3v3.5" />
     </>
   ),
+  camera: (
+    <>
+      <path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 4 8z" />
+      <circle cx="12" cy="13" r="3.4" />
+    </>
+  ),
   users: (
     <>
       <circle cx="9" cy="8" r="3.2" />

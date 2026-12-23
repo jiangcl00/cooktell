@@ -1,0 +1,215 @@
+import { randomUUID } from 'node:crypto';
+import type { Browser } from '@playwright/test';
+import { add, amountOf, expect, sheet, stock, tab, test as base, toBuy, type Page } from './helpers';
+
+/** Signing in, families and sync, against the stand-in server (e2e/cloud-server.mjs). Every test makes new people. */
+const SERVER = 'http://localhost:4198';
+const newEmail = () => `${randomUUID().slice(0, 8)}@example.test`;
+
+/** opens the app on another phone: its own storage, its own sign-in */
+const test = base.extend<{ phone: (hash?: string) => Promise<Page> }>({
+  phone: async ({ browser }, use, info) => {
+    const { baseURL, viewport, hasTouch, locale } = info.project.use;
+    const errors: string[] = [];
+    const open: Awaited<ReturnType<Browser['newContext']>>[] = [];
+    await use(async (hash = '') => {
+      const context = await browser.newContext({ baseURL, viewport, hasTouch, locale });
+      open.push(context);
+      const page = await context.newPage();
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(`./${hash}`);
+      return page;
+    });
+    for (const c of open) await c.close();
+    expect(errors).toEqual([]);
+  },
+});
+
+const mailedCode = async (email: string) => (await (await fetch(`${SERVER}/test/code?email=${email}`)).json()) as string;
+
+async function signIn(p: Page, email = newEmail()) {
+  await p.getByLabel('邮箱').fill(email);
+  await p.getByRole('button', { name: '发送验证码' }).click();
+  await p.getByLabel('邮件里的验证码').fill(await mailedCodeOnceSent(p, email));
+  await p.getByRole('button', { name: '登录', exact: true }).click();
+  return email;
+}
+async function mailedCodeOnceSent(p: Page, email: string) {
+  await expect(p.getByText(`验证码已发到 ${email}`)).toBeVisible();
+  return mailedCode(email);
+}
+
+async function createFamily(p: Page, family: string, me: string) {
+  await p.getByLabel(/^家庭名称/).fill(family);
+  await p.getByLabel(/^你的称呼/).fill(me);
+  await p.getByRole('button', { name: '创建', exact: true }).click();
+  await expect(p.locator('.family-name')).toContainText(family);
+  await expect(p.locator('.conn')).toHaveText('实时同步');
+}
+
+/** two phones in one family */
+async function together(phone: (hash?: string) => Promise<Page>) {
+  const mum = await phone();
+  await signIn(mum);
+  await createFamily(mum, '测试之家', '妈妈');
+  await tab(mum, '家庭');
+  const code = (await mum.locator('.invite-code').innerText()).trim();
+  const dad = await phone(`#join=${code}`);
+  await signIn(dad);
+  await expect(dad.getByLabel('邀请码')).toHaveValue(code); // the link filled it in
+  await dad.getByLabel(/^你的称呼/).fill('爸爸');
+  await dad.getByRole('button', { name: '加入', exact: true }).click();
+  await expect(dad.locator('.family-name')).toContainText('测试之家');
+  await expect(dad.locator('.conn')).toHaveText('实时同步');
+  return { mum, dad, code };
+}
+
+test('signs in with the e-mailed code and stays signed in', async ({ phone }) => {
+  const p = await phone();
+  const email = newEmail();
+  await p.getByLabel('邮箱').fill(email);
+  await p.getByRole('button', { name: '发送验证码' }).click();
+  const code = await mailedCodeOnceSent(p, email);
+  await p.getByLabel('邮件里的验证码').fill(code === '12345678' ? '87654321' : '12345678');
+  await p.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(p.locator('.banner.bad')).toContainText('出错了');
+  await p.getByLabel('邮件里的验证码').fill(code);
+  await p.getByRole('button', { name: '登录', exact: true }).click();
+  await createFamily(p, '新家', '我');
+  await tab(p, '库存');
+  await add(p, '苹果 3个');
+  await p.reload();
+  await expect(amountOf(p, '苹果')).toHaveText('3个');
+
+  await tab(p, '家庭');
+  await p.getByRole('button', { name: '退出登录' }).click();
+  await expect(p.getByRole('heading', { name: '登录 Cooktell' })).toBeVisible();
+  expect(await p.evaluate(() => Object.keys(localStorage).filter((k) => /snapshot|families|auth/.test(k)))).toEqual([]);
+  await signIn(p, email);
+  await tab(p, '库存');
+  await expect(amountOf(p, '苹果')).toHaveText('3个');
+});
+
+test('an invitation brings two phones together', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  await expect(mum.locator('.members li')).toHaveText([/妈妈/, /爸爸/]); // without reloading
+
+  // stock and shopping list appear on the other phone at once
+  await tab(mum, '库存');
+  await tab(dad, '库存');
+  await add(mum, '苹果 3个');
+  await expect(amountOf(dad, '苹果')).toHaveText('3个');
+  await expect(stock(dad, '苹果')).toContainText('妈妈');
+  // both tap at the same moment: both count
+  await Promise.all([mum, dad].map((p) => stock(p, '苹果').getByRole('button', { name: '+' }).click()));
+  for (const p of [mum, dad]) await expect(amountOf(p, '苹果')).toHaveText('5个');
+
+  await tab(mum, '购物');
+  await tab(dad, '购物');
+  await add(mum, '牛奶 2瓶');
+  await toBuy(dad, '牛奶').getByRole('checkbox').click();
+  await expect(toBuy(mum, '牛奶')).toContainText('爸爸 买到');
+  await mum.getByRole('button', { name: /^入库/ }).click();
+  await expect(toBuy(dad, '牛奶')).toHaveCount(0);
+  await tab(dad, '库存');
+  await expect(amountOf(dad, '牛奶')).toHaveText('2瓶');
+});
+
+test('plans, recipes and preferences are shared too', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  await tab(mum, '做菜');
+  await tab(dad, '做菜');
+  await mum.getByRole('button', { name: '添加我的菜谱' }).click();
+  await sheet(mum).getByLabel('菜名').fill('奶奶的炖蛋');
+  await sheet(mum).getByLabel(/^食材/).fill('鸡蛋 2个');
+  await sheet(mum).getByRole('button', { name: '保存菜谱' }).click();
+  await expect(sheet(mum)).toContainText('奶奶的炖蛋');
+  await sheet(mum).getByRole('button', { name: '今天' }).click();
+
+  await tab(dad, '菜单');
+  const meal = dad.locator('.agenda-day').first().locator('.meal', { hasText: '奶奶的炖蛋' });
+  await expect(meal).toContainText('缺：鸡蛋');
+  await tab(dad, '家庭');
+  await dad.getByRole('textbox', { name: '我家不吃的' }).fill('香菜');
+  await dad.getByRole('button', { name: '添加' }).click();
+  await sheet(mum).getByRole('button', { name: '关闭' }).click();
+  await tab(mum, '家庭');
+  await expect(mum.getByRole('button', { name: '删除 香菜' })).toBeVisible();
+});
+
+test('changes made without a connection arrive later', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  await tab(mum, '库存');
+  await tab(dad, '库存');
+  await add(mum, '苹果 3个');
+  await expect(amountOf(dad, '苹果')).toHaveText('3个');
+  await mum.evaluate(() => navigator.serviceWorker.ready);
+  await mum.reload(); // so the app itself can open offline
+  await expect(amountOf(mum, '苹果')).toHaveText('3个');
+  await expect.poll(() => mum.evaluate(async () => (await (await caches.open('cooktell-shell-v1')).keys()).filter((r) => /index-.*\.(js|css)$/.test(r.url)).length)).toBeGreaterThanOrEqual(2);
+  // the copy on the device is written half a second after a change
+  await expect.poll(() => mum.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('cooktell.snapshot') && v.includes('苹果')))).toBe(true);
+
+  await mum.context().setOffline(true);
+  await stock(mum, '苹果').getByRole('button', { name: '+' }).click();
+  await add(mum, '香蕉 6个');
+  await expect(mum.locator('.conn')).toHaveText('离线 · 2 项待同步');
+  // meanwhile, at home
+  await stock(dad, '苹果').getByRole('button', { name: '+' }).click();
+  await expect(amountOf(dad, '苹果')).toHaveText('4个');
+  await expect(stock(dad, '香蕉')).toHaveCount(0);
+  // the app is closed and opened again, still without a connection
+  await mum.reload();
+  await expect(amountOf(mum, '苹果')).toHaveText('4个');
+  await expect(amountOf(mum, '香蕉')).toHaveText('6个');
+  await expect(mum.locator('.conn')).toHaveText('离线 · 2 项待同步');
+
+  await mum.context().setOffline(false);
+  for (const p of [mum, dad]) {
+    await expect(amountOf(p, '苹果')).toHaveText('5个', { timeout: 15_000 }); // 3, and one more from each
+    await expect(amountOf(p, '香蕉')).toHaveText('6个');
+  }
+  await expect(mum.locator('.conn')).toHaveText('实时同步');
+});
+
+test('nobody else gets in', async ({ phone }) => {
+  const { mum, dad, code } = await together(phone);
+  await tab(mum, '库存');
+  await add(mum, '苹果 3个');
+  await tab(mum, '家庭');
+  await mum.getByRole('button', { name: '邀请家人' }).click(); // folded once there are two of you
+  await mum.getByRole('button', { name: '换一个邀请码' }).click();
+  await expect(mum.locator('.invite-code')).not.toHaveText(code);
+
+  const stranger = await phone(`#join=${code}`);
+  await signIn(stranger);
+  await stranger.getByRole('button', { name: '加入', exact: true }).click();
+  await expect(stranger.locator('.banner.bad')).toContainText('invalid invite code');
+  await stranger.getByRole('tab', { name: '创建新家庭' }).click();
+  await createFamily(stranger, '别人家', '路人');
+  await tab(stranger, '库存');
+  await expect(stranger.getByText('库存是空的')).toBeVisible();
+
+  // someone who leaves no longer sees anything, and the others notice
+  await tab(dad, '家庭');
+  await dad.getByRole('button', { name: '退出这个家庭' }).click();
+  await dad.getByRole('alertdialog').getByRole('button', { name: '退出这个家庭' }).click();
+  await expect(dad.getByRole('heading', { name: '加入或创建家庭' })).toBeVisible();
+  await expect(dad.getByText('测试之家')).toHaveCount(0);
+  await expect(mum.locator('.members li')).toHaveCount(1);
+});
+
+test('sends feedback with a picture', async ({ phone }) => {
+  const p = await phone();
+  await signIn(p);
+  await createFamily(p, '新家', '我');
+  await p.getByRole('button', { name: '意见反馈' }).click();
+  await sheet(p).getByRole('tab', { name: '想要功能' }).click();
+  await sheet(p).getByLabel('说说看').fill('自动测试的反馈');
+  await sheet(p).locator('input[type=file]').setInputFiles('e2e/costco.jpg');
+  await expect(sheet(p).locator('.fb-picture')).toHaveCount(1);
+  await sheet(p).getByRole('button', { name: '发送' }).click();
+  await expect(p.getByText('收到，谢谢！')).toBeVisible();
+  await p.getByRole('button', { name: '意见反馈' }).click();
+  await expect(sheet(p).locator('.fb-list li')).toHaveText([/自动测试的反馈.*已收到/s]);
+});

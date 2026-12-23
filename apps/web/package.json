@@ -10,8 +10,8 @@
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p .",
-    "build:e2e": "node scripts/title-font.mjs && vite build --outDir dist-e2e --logLevel warn",
-    "preview:e2e": "vite preview --outDir dist-e2e --base /cooktell/ --port 4199 --strictPort"
+    "build:e2e": "node scripts/title-font.mjs && vite build --logLevel warn",
+    "preview:e2e": "vite preview --base /cooktell/ --strictPort"
   },
   "dependencies": {
     "@cooktell/core": "*",

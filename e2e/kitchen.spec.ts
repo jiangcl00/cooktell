@@ -1,0 +1,241 @@
+import { add, amountOf, expect, sheet, stock, tab, test, toBuy, type Page } from './helpers';
+
+/** open a dish from the full list on the cook page */
+async function openDish(p: Page, title: string) {
+  await tab(p, '做菜');
+  await p.getByRole('tab', { name: /^全部/ }).click();
+  await p.getByPlaceholder('搜菜名或食材').fill(title);
+  await p.locator('.card.recipe').filter({ hasText: title }).click();
+  await expect(sheet(p)).toContainText('食材');
+}
+const close = (p: Page) => sheet(p).getByRole('button', { name: '关闭' }).click();
+const undo = (p: Page) => p.getByRole('button', { name: '撤销' }).click();
+const day = (p: Page, i: number) => p.locator('.agenda-day').nth(i);
+
+test('what a dish lacks goes on the shopping list, once', async ({ app }) => {
+  await openDish(app, '地三鲜'); // 茄子 is the one thing not at home
+  await sheet(app).getByRole('button', { name: '缺的 1 样加入购物清单' }).click();
+  await expect(sheet(app).getByRole('button', { name: /加入购物清单/ })).toHaveCount(0);
+  await close(app);
+  await tab(app, '购物');
+  await expect(toBuy(app, '茄子')).toHaveCount(1);
+  await expect(toBuy(app, '茄子')).toContainText('地三鲜');
+});
+
+test('plans a dish, buys what it lacks, cooks it from the plan', async ({ app }) => {
+  await tab(app, '菜单');
+  await day(app, 0).getByRole('button', { name: /加菜/ }).click();
+  await sheet(app).getByPlaceholder('搜菜名或食材').fill('地三鲜');
+  await sheet(app).locator('.item', { hasText: '地三鲜' }).getByRole('button').click();
+  const meal = day(app, 0).locator('.meal', { hasText: '地三鲜' });
+  await expect(meal).toContainText('缺：茄子');
+
+  await app.getByRole('button', { name: /把缺的 \d+ 样加进购物清单/ }).click();
+  await expect(meal).toContainText('等买回来');
+  await tab(app, '购物');
+  await toBuy(app, '茄子').getByRole('checkbox').click();
+  await app.getByRole('button', { name: /^入库/ }).click();
+  await tab(app, '菜单');
+  await expect(meal).toContainText('能做');
+
+  await meal.locator('.meal-main').click();
+  await sheet(app).getByRole('button', { name: '做完了，扣库存' }).click();
+  await sheet(app).getByRole('button', { name: '确认扣减' }).click();
+  await expect(meal).toContainText('做过了');
+  await undo(app);
+  await expect(meal).not.toContainText('做过了');
+});
+
+test('takes a dish off the plan, and back', async ({ app }) => {
+  await tab(app, '菜单');
+  const meal = day(app, 0).locator('.meal', { hasText: '番茄炒蛋' });
+  await meal.getByRole('button', { name: '从菜单移除' }).click();
+  await expect(meal).toHaveCount(0);
+  await undo(app);
+  await expect(meal).toHaveCount(1);
+});
+
+test('guests change the portion of that day', async ({ app }) => {
+  await tab(app, '菜单');
+  await day(app, 0).getByRole('button', { name: /几个人吃/ }).click();
+  const each = sheet(app).locator('.need').last();
+  const before = parseInt((await each.innerText()).replace(/\D/g, ''));
+  await sheet(app).getByRole('button', { name: '+' }).click();
+  await expect(sheet(app)).toContainText('3 人');
+  expect(parseInt((await each.innerText()).replace(/\D/g, ''))).toBeLessThan(before);
+  await close(app);
+  await expect(day(app, 0)).toContainText('3 人吃');
+  await expect(day(app, 1)).toContainText('2 人吃');
+});
+
+test('cooks along: prep, steps, a timer that rings', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('./');
+  await openDish(page, '青椒肉丝');
+  await sheet(page).getByRole('button', { name: '跟着做' }).last().click();
+  const guide = page.locator('.cookmode');
+  await guide.locator('.cm-prep button').first().click();
+  await expect(guide).toContainText('已备好 1 /');
+  await guide.getByRole('button', { name: '开始做' }).click();
+  await expect(guide).toContainText('第 1 步，共 4 步');
+  await guide.getByRole('button', { name: '计时 10分钟' }).click();
+  await page.clock.runFor(60_000);
+  await expect(guide.locator('.cm-timer strong')).toHaveText(/^(9:00|8:5\d)$/);
+  await guide.getByRole('button', { name: '下一步' }).click();
+
+  // closed by mistake: the timer keeps going and the dish reopens at the same step
+  await guide.getByRole('button', { name: '关闭' }).click();
+  await sheet(page).getByRole('button', { name: '继续第 2 步' }).last().click();
+  await page.clock.runFor(9 * 60_000 + 1000);
+  await expect(guide.locator('.cm-timer')).toContainText('时间到');
+  await guide.getByRole('button', { name: '关掉计时' }).click({ force: true }); // it keeps pulsing
+  await guide.getByRole('button', { name: '下一步' }).click();
+  await guide.getByRole('button', { name: '下一步' }).click();
+  await guide.getByRole('button', { name: '做完了，扣库存' }).click();
+  await expect(sheet(page)).toContainText('扣减库存');
+});
+
+test('changes amounts, and deletes with undo', async ({ app }) => {
+  await tab(app, '库存');
+  await stock(app, '番茄').getByRole('button', { name: '+' }).click();
+  await expect(amountOf(app, '番茄')).toHaveText('4个');
+  await amountOf(app, '番茄').click();
+  await stock(app, '番茄').getByRole('textbox').fill('7');
+  await stock(app, '番茄').getByRole('textbox').press('Enter');
+  await expect(amountOf(app, '番茄')).toHaveText('7个');
+
+  await stock(app, '番茄').locator('.item-main').click();
+  await sheet(app).getByRole('button', { name: '删除' }).click();
+  await expect(stock(app, '番茄')).toHaveCount(0);
+  await undo(app);
+  await expect(amountOf(app, '番茄')).toHaveText('7个');
+});
+
+test('edits an item: amount, unit, date, note, nickname', async ({ app }) => {
+  await tab(app, '库存');
+  await stock(app, '土豆').locator('.item-main').click();
+  const s = sheet(app);
+  await s.getByLabel('数量').fill('2');
+  await s.getByLabel('单位').selectOption({ label: '斤' });
+  await s.getByRole('button', { name: '3天' }).click();
+  await s.getByLabel('备注').fill('阳台');
+  await s.getByLabel('我家叫它').fill('洋芋');
+  await s.getByRole('button', { name: '保存' }).click();
+  await expect(amountOf(app, '洋芋')).toHaveText('2斤');
+  await expect(stock(app, '洋芋')).toContainText('阳台');
+  await expect(stock(app, '洋芋')).toContainText('3天后到期');
+  await expect(stock(app, '土豆')).toHaveCount(0);
+});
+
+test('puts part of the meat in the freezer', async ({ app }) => {
+  await tab(app, '库存');
+  await stock(app, '猪肉').locator('.item-main').click();
+  await sheet(app).getByRole('textbox', { name: '分一部分放到别处' }).fill('100');
+  await sheet(app).getByRole('button', { name: '放冷冻' }).click();
+  await app.getByRole('tab', { name: /^冷冻/ }).click();
+  await expect(amountOf(app, '猪肉')).toHaveText('100克');
+  await app.getByRole('tab', { name: /^冷藏/ }).click();
+  await expect(amountOf(app, '猪肉')).toHaveText('200克');
+});
+
+test('gives something unknown a category that stays', async ({ app }) => {
+  await tab(app, '库存');
+  await add(app, '神秘小吃 2包');
+  await app.getByRole('tab', { name: '按分类' }).click();
+  const section = (name: string) => app.locator('section').filter({ has: app.getByRole('heading', { name: new RegExp(`^${name}`) }) });
+  await section('未分类').locator('.item-main', { hasText: '神秘小吃' }).click();
+  await sheet(app).getByLabel('分类').selectOption({ label: '干货' });
+  await sheet(app).getByRole('button', { name: '保存' }).click();
+  await expect(section('干货')).toContainText('神秘小吃');
+  await expect(section('未分类')).toHaveCount(0);
+});
+
+test('a family recipe: add, edit, delete', async ({ app }) => {
+  await app.getByRole('button', { name: '添加我的菜谱' }).click();
+  await sheet(app).getByLabel('菜名').fill('奶奶的炖蛋');
+  await sheet(app).getByLabel(/^食材/).fill('鸡蛋 2个\n盐 适量');
+  await sheet(app).getByLabel(/^做法/).fill('打散\n蒸10分钟');
+  await sheet(app).getByRole('button', { name: '保存菜谱' }).click();
+  // it opens right away, and the stock is already checked against it
+  await expect(sheet(app)).toContainText('奶奶的炖蛋');
+  await expect(sheet(app).locator('.pill.ok')).toHaveText('能做');
+  await expect(sheet(app).locator('.steps li')).toHaveText(['打散', '蒸10分钟']);
+
+  await sheet(app).getByRole('button', { name: '编辑' }).click();
+  await sheet(app).getByLabel('菜名').fill('外婆的炖蛋');
+  await sheet(app).getByRole('button', { name: '保存菜谱' }).click();
+  await expect(sheet(app)).toContainText('外婆的炖蛋');
+  await expect(sheet(app).locator('.steps li')).toHaveCount(2);
+
+  await sheet(app).getByRole('button', { name: '删除菜谱' }).click();
+  await app.getByRole('alertdialog').getByRole('button', { name: '删除' }).click();
+  await app.getByRole('tab', { name: /^全部/ }).click();
+  await expect(app.locator('.card.recipe').first()).toBeVisible();
+  await expect(app.locator('.card.recipe', { hasText: '外婆的炖蛋' })).toHaveCount(0);
+});
+
+test('hot pot takes what was ticked, and can be undone', async ({ app }) => {
+  await app.getByRole('button', { name: /火锅/ }).click();
+  await sheet(app).getByRole('checkbox', { name: /豆腐/ }).click();
+  await sheet(app).getByRole('checkbox', { name: /鸡翅/ }).click();
+  await sheet(app).getByRole('textbox', { name: '鸡翅' }).fill('4');
+  await sheet(app).getByRole('button', { name: '吃完了，扣库存（2 样）' }).click();
+  await tab(app, '库存');
+  await expect(amountOf(app, '鸡翅')).toHaveText('6个');
+  await expect(stock(app, '豆腐')).toHaveCount(0); // used up
+  await undo(app);
+  await expect(amountOf(app, '鸡翅')).toHaveText('10个');
+  await expect(amountOf(app, '豆腐')).toHaveText('1盒');
+});
+
+test('dishes with food the family does not eat stay away', async ({ app }) => {
+  const dish = app.locator('.card.recipe', { hasText: '番茄炒蛋' });
+  await expect(dish).toHaveCount(1);
+  await tab(app, '家庭');
+  await app.getByRole('textbox', { name: '我家不吃的' }).fill('番茄');
+  await app.getByRole('button', { name: '添加' }).click();
+  await expect(app.getByRole('button', { name: '删除 番茄' })).toBeVisible();
+  await tab(app, '做菜');
+  await expect(app.locator('.card.recipe').first()).toBeVisible();
+  await expect(dish).toHaveCount(0);
+  await tab(app, '家庭');
+  await app.getByRole('button', { name: '删除 番茄' }).click();
+  await tab(app, '做菜');
+  await expect(dish).toHaveCount(1);
+});
+
+test('hides a dish and brings it back', async ({ app }) => {
+  await openDish(app, '地三鲜');
+  await sheet(app).getByRole('button', { name: '不想看到这道菜' }).click(); // closes the sheet too
+  await expect(app.locator('.card.recipe', { hasText: '地三鲜' })).toHaveCount(0);
+  await tab(app, '家庭');
+  await app.getByRole('button', { name: '恢复 地三鲜' }).click();
+  await openDish(app, '地三鲜');
+});
+
+test('picks a dish for the undecided', async ({ app }) => {
+  await app.getByRole('button', { name: /帮我挑一道/ }).click();
+  const take = sheet(app).getByRole('button', { name: '就它了' });
+  await expect(take).toBeEnabled({ timeout: 10_000 });
+  const title = await sheet(app).locator('.dish-pick-title').innerText();
+  await take.click();
+  await expect(sheet(app).locator('.sheet-dish')).toContainText(title);
+});
+
+test.describe('a new version', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('is offered once it is published', async ({ page }) => {
+    await page.route('**/cooktell/', async (route) => {
+      if (route.request().resourceType() === 'document') return route.continue();
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: (await res.text()).replace(/(assets\/index-)[^.]+/g, '$1NEWER') });
+    });
+    await page.goto('./');
+    const bar = page.getByRole('button', { name: '有新版本，点一下更新' });
+    await expect(bar).toBeVisible();
+    await page.unroute('**/cooktell/');
+    await Promise.all([page.waitForEvent('load'), bar.click()]);
+    await expect(page.getByRole('heading', { name: '现在能做什么' })).toBeVisible();
+    await expect(bar).toHaveCount(0);
+  });
+});

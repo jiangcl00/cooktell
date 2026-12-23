@@ -37,7 +37,7 @@ jobs:
         with:
           path: apps/web/dist
 
-  # clicks through the app in Chrome, on demo data; nothing is published when this fails
+  # clicks through the app in Chrome, on demo data and a stand-in server; nothing is published when this fails
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -1,21 +1,4 @@
-import { expect, test as base, type Page } from '@playwright/test';
-
-/** Every test starts with the demo family and fails when the page reports an error, even if nothing looks wrong. */
-const test = base.extend<{ app: Page }>({
-  app: async ({ page }, use) => {
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    await page.goto('./');
-    await expect(page.getByRole('heading', { name: '现在能做什么' })).toBeVisible();
-    await use(page);
-    expect(errors).toEqual([]);
-  },
-});
-
-const tab = (p: Page, name: string) => p.getByRole('navigation').getByRole('button', { name }).click();
-const stock = (p: Page, name: string) => p.locator('.item').filter({ has: p.locator('.item-name', { hasText: name }) });
-const amountOf = (p: Page, name: string) => stock(p, name).locator('.qty');
+import { amountOf, expect, tab, test, type Page } from './helpers';
 
 test('opens every page', async ({ app }) => {
   for (const [name, heading] of [['菜单', '菜单'], ['库存', '库存'], ['购物', '购物清单'], ['家庭', '家庭'], ['做菜', '现在能做什么']]) {

@@ -1239,6 +1239,7 @@ button.chip:hover {
 }
 
 .sheet-backdrop.center {
+  z-index: 58; /* a question comes above the sheet that asks it */
   align-items: center;
   padding: 16px;
 }

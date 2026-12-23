@@ -26,6 +26,8 @@ export interface InventoryItem {
   ingredient_key: string | null;
   quantity: number;
   unit: string;
+  /** size of one portion, in `unit`, for food stored in portions (see packs.ts); absent when the database does not have the column yet */
+  pack?: number | null;
   location: Location;
   expires_on: string | null; // YYYY-MM-DD
   note: string | null;

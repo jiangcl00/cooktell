@@ -9,7 +9,7 @@ export interface CookDeduction {
   amount: number;
 }
 
-export type InventoryPatch = Partial<Pick<InventoryItem, 'name' | 'ingredient_key' | 'quantity' | 'unit' | 'location' | 'expires_on' | 'note'>>;
+export type InventoryPatch = Partial<Pick<InventoryItem, 'name' | 'ingredient_key' | 'quantity' | 'unit' | 'pack' | 'location' | 'expires_on' | 'note'>>;
 export type ShoppingPatch = Partial<Pick<ShoppingItem, 'name' | 'ingredient_key' | 'quantity' | 'unit' | 'checked' | 'source'>>;
 export type RecipeInput = Pick<Recipe, 'id' | 'title' | 'servings' | 'minutes' | 'tags' | 'ingredients' | 'steps'> & { note?: string | null };
 export type NewPlan = Pick<PlanItem, 'id' | 'day' | 'recipe_id' | 'servings'> & { note?: string | null };
@@ -86,6 +86,7 @@ function invRow(i: NewInventory, ctx: MutationCtx): InventoryItem {
     ingredient_key: i.ingredient_key,
     quantity: i.quantity,
     unit: i.unit,
+    ...(i.pack ? { pack: i.pack } : {}),
     location: i.location,
     expires_on: i.expires_on,
     note: i.note ?? null,

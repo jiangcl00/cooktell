@@ -7,7 +7,9 @@ import {
   cutsOf,
   FREEZER_DAYS,
   getIngredient,
+  packsOf,
   planIntake,
+  planPacks,
   planShoppingAdd,
   resolveIngredientKey,
   restoreInventory,
@@ -85,6 +87,15 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
     setLocation(next);
   }
 
+  /** portions, one line per size; null = not touched */
+  const [packs, setPacks] = useState<Array<{ size: string; count: string }> | null>(null);
+  const canPack = s.connection === 'local' || item.pack !== undefined; // the database may not know portions yet
+  const packLines = packs ?? (item.pack ? [{ size: String(item.pack), count: String(packsOf(item).count) }] : []);
+  const num = (v: string) => Number(v.replace(',', '.')) || 0;
+  const packPlan = planPacks(item, num(qty), packLines.map((l) => ({ size: num(l.size), count: Math.floor(num(l.count)) })));
+  const packTotal = packLines.reduce((sum, l) => sum + num(l.size) * Math.floor(num(l.count)), 0);
+  const setPack = (i: number, patch: Partial<{ size: string; count: string }>) => setPacks(packLines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+
   const [part, setPart] = useState('');
   const partQty = Number(part.replace(',', '.'));
 
@@ -99,7 +110,14 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
       today,
       uuid,
     );
-    if (!(await run({ t: 'intake', ops }, { t: 'inv.bump', id: item.id, delta: -partQty }))) return;
+    const { name: itemName, ingredient_key, unit: itemUnit, pack } = item;
+    const there = item.pack && s.inventory.find((i) => i.name === itemName && i.unit === itemUnit && i.pack === pack && i.location === to && i.quantity > 0);
+    const moved = !item.pack
+      ? { t: 'intake' as const, ops }
+      : there
+        ? { t: 'inv.bump' as const, id: there.id, delta: partQty }
+        : { t: 'inv.add' as const, items: [{ id: uuid(), name: itemName, ingredient_key, quantity: partQty, unit: itemUnit, pack, location: to, expires_on: ops[0].item.expires_on }] };
+    if (!(await run(moved, { t: 'inv.bump', id: item.id, delta: -partQty }))) return;
     onClose();
     toast(t('item.partMoved', { amt: amount(partQty, item.unit), to: t(`inv.loc.${to}`) }));
   }
@@ -113,12 +131,18 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
       patch.name = n;
       patch.ingredient_key = resolveIngredientKey(n);
     }
-    const q = Math.max(0, Number(qty) || 0);
+    const q = Math.max(0, num(qty));
     if (q !== item.quantity) patch.quantity = q;
+    if (packs) Object.assign(patch, packPlan.patch);
+    const more = packs ? packPlan.more : [];
     if (unit !== item.unit) patch.unit = unit;
     if (location !== item.location) patch.location = location;
     if ((expires || null) !== item.expires_on) patch.expires_on = expires || null;
     if ((note.trim() || null) !== item.note) patch.note = note.trim() || null;
+    const rows = more.map((l) => ({
+      ...{ id: uuid(), name: n, ingredient_key: patch.name ? (patch.ingredient_key ?? null) : item.ingredient_key },
+      ...{ ...l, unit, location, expires_on: expires || null, note: note.trim() || null },
+    }));
     const newNick = def && nick != null && nick.trim() !== savedNick ? nick.trim() : null;
     if (newNick) {
       const other = resolveIngredientKey(newNick);
@@ -126,6 +150,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
     }
     const ok = await run(
       Object.keys(patch).length > 0 && { t: 'inv.update', id: item.id, patch },
+      rows.length > 0 && { t: 'inv.add', items: rows },
       cat != null && cat !== savedCat && { t: 'cat.set', key: categoryKey(itemNow), cat: cat === usualCat ? null : cat },
       newNick != null && { t: 'name.set', key: def!.key, name: newNick || null },
     );
@@ -191,7 +216,11 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
       <div className="row gap">
         <label className="field grow">
           <span>{t('item.qty')}</span>
-          <input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+          {item.pack && packTotal > 0 ? (
+            <input value={amount(packs ? packTotal : item.quantity, unit)} readOnly />
+          ) : (
+            <input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+          )}
         </label>
         <label className="field grow">
           <span>{t('item.unit')}</span>
@@ -200,6 +229,33 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
           </select>
         </label>
       </div>
+      {canPack && (item.quantity > 0 || packLines.length > 0) && (
+        <div className="field pack-field" role="group" aria-label={t('pack.title')}>
+          <span>{t('pack.title')}</span>
+          {packLines.map((l, i) => (
+            <div key={i} className="pack-row">
+              <input inputMode="decimal" value={l.size} onChange={(e) => setPack(i, { size: e.target.value })} aria-label={t('pack.size')} placeholder={t('pack.size')} />
+              <span className="muted">{unitLabel(unit, lang)} ×</span>
+              <input inputMode="numeric" value={l.count} onChange={(e) => setPack(i, { count: e.target.value })} aria-label={t('pack.count')} placeholder={t('pack.count')} />
+              <span className="muted">{lang === 'zh' ? '份' : ''}</span>
+              <button type="button" className="icon-btn" onClick={() => setPacks(packLines.filter((_, j) => j !== i))} aria-label={t('pack.remove')}>
+                <Icon name="x" size={16} />
+              </button>
+            </div>
+          ))}
+          {packLines.length < 8 && (
+            <button type="button" className="btn ghost" onClick={() => setPacks([...packLines, { size: '', count: '' }])}>
+              <Icon name="plus" size={16} /> {packLines.length ? t('pack.more') : t('pack.start')}
+            </button>
+          )}
+          {packLines.length > 0 && (
+            <small className="muted">
+              {packTotal > 0 && `${t('pack.total', { amt: amount(packTotal, unit) })}${packPlan.loose > 0 ? ` · ${t('pack.loose', { amt: amount(packPlan.loose, unit) })}` : ''} · `}
+              {t('pack.hint')}
+            </small>
+          )}
+        </div>
+      )}
       <div className="field">
         <span>{t('item.location')}</span>
         <Segmented<Location>

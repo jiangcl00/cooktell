@@ -21,7 +21,7 @@ type Kind = (typeof KINDS)[number];
 /** a first guess at how much goes in; everything can be changed */
 function portion(i: InventoryItem): number {
   const most: Record<string, number> = { g: 200, ml: 250, kg: 0.3, l: 0.3, jin: 0.5, liang: 4, pcs: 2, piece: 2, stalk: 2, whole: 2, slice: 4, strip: 1 };
-  return Math.min(i.quantity, most[i.unit] ?? 1);
+  return Math.min(i.quantity, i.pack ?? most[i.unit] ?? 1);
 }
 
 /**
@@ -99,7 +99,8 @@ export function PotSheet({ onClose }: { onClose(): void }) {
                       <span className="grow">
                         {name(i)} <ExpiryBadge item={i} />
                         <small className="muted">
-                          {t(`inv.loc.${i.location}`)} · {t('cookSheet.left', { amt: amount(i.quantity, i.unit) })}
+                          {t(`inv.loc.${i.location}`)}
+                          {i.pack ? ` · ${t('pack.each', { amt: amount(i.pack, i.unit) })}` : ''} · {t('cookSheet.left', { amt: amount(i.quantity, i.unit) })}
                         </small>
                       </span>
                     </button>

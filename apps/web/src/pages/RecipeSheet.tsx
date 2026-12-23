@@ -104,6 +104,13 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
     return { want, listed: !want };
   }
 
+  /** 牛肉糜 200 g, stored in several sizes: which ones to take out */
+  const cookLines = planCook(m).filter((c) => c.portions > 0);
+  const portionsFor = (l: LineMatch) => {
+    const what = cookLines.filter((c) => c.line === l).map((c) => t('pack.of', { n: c.portions, amt: amount(c.item.pack, c.item.unit) }));
+    return what.length ? t('pack.take', { what: list(what) }) : null;
+  };
+
   function addOne(l: LineMatch) {
     const { want } = wantOf(l);
     if (!want) return;
@@ -253,6 +260,7 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
             </span>
             <span className="grow">
               {lineName(l)}
+              {l.state === 'ok' && portionsFor(l) && <small className="take-portions">{portionsFor(l)}</small>}
               {l.ing.optional && (
                 <span className="muted small"> · {isAvoided(l.ing, settings.avoid) ? t('avoid.leaveOut') : t('recipe.optional')}</span>
               )}
@@ -407,7 +415,7 @@ function CookSheet({
                   {name(l.item)}
                   <span className="muted small">
                     {' '}
-                    · {l.manual ? t('cookSheet.manual') : t('cookSheet.left', { amt: amount(l.item.quantity, l.item.unit) })}
+                    {l.portions > 0 && `· ${t('pack.take', { what: t('pack.of', { n: l.portions, amt: amount(l.item.pack, l.item.unit) }) })} `}· {l.manual ? t('cookSheet.manual') : t('cookSheet.left', { amt: amount(l.item.quantity, l.item.unit) })}
                   </span>
                 </span>
                 <span className="qty-input">

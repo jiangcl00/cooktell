@@ -5,6 +5,7 @@ import {
   expiryState,
   getIngredient,
   matchKeyOf,
+  packsOf,
   parseItemList,
   planIntake,
   planShoppingAdd,
@@ -127,10 +128,16 @@ export function InventoryPage() {
     if (state !== 'ok' || days == null) return null;
     return days <= 60 ? t('inv.keepsDays', { n: days }) : t('inv.keepsMonths', { n: Math.round(days / 30) });
   };
+  const portions = (i: InventoryItem) => {
+    const { count, rest } = packsOf(i);
+    if (!i.pack || !count) return null;
+    return [t('pack.each', { amt: amount(i.pack, i.unit) }), rest > 0 ? t('pack.opened', { amt: amount(rest, i.unit) }) : null].filter(Boolean).join(' · ');
+  };
 
-  // the sub line says only what the row does not: where it is (when every place is listed), how long it keeps, a note
+  // the sub line says only what the row does not: portions, where it is (when every place is listed), how long it keeps, a note
   const subOf = (i: InventoryItem) =>
     [
+      portions(i),
       loc === 'all' ? t(`inv.loc.${i.location}` as 'inv.loc.fridge') : null,
       keeps(i),
       elsewhere(i),
@@ -249,7 +256,9 @@ function InventoryRow({ item, sub, fresh, onOpen, hint }: { item: InventoryItem;
   const run = useRun();
   const undo = useUndo();
   const { toast } = useFeedback();
-  const step = stepFor(item.unit);
+  // food in portions is counted in portions, until only an opened one is left
+  const pack = item.pack && packsOf(item).count > 0 ? item.pack : null;
+  const step = pack ?? stepFor(item.unit);
   const { pending, button } = useHoldStep((delta) => {
     const d = Math.max(delta, -item.quantity);
     if (!d) return;
@@ -259,6 +268,7 @@ function InventoryRow({ item, sub, fresh, onOpen, hint }: { item: InventoryItem;
     else commit();
   });
   const shown = Math.max(0, Math.round((item.quantity + pending) * 1000) / 1000);
+  const shownText = pack ? t('pack.n', { n: packsOf({ quantity: shown, pack }).count }) : amount(shown, item.unit);
   const [typing, setTyping] = useState(false);
   const cancelTyping = useRef(false);
 
@@ -266,7 +276,9 @@ function InventoryRow({ item, sub, fresh, onOpen, hint }: { item: InventoryItem;
   function setAmount(text: string) {
     setTyping(false);
     if (cancelTyping.current) return void (cancelTyping.current = false);
-    const v = Math.round(parseFloat(text.replace(',', '.')) * 1000) / 1000;
+    const n = parseFloat(text.replace(',', '.'));
+    if (pack && n === packsOf(item).count) return;
+    const v = Math.round(n * (pack ?? 1) * 1000) / 1000;
     if (!Number.isFinite(v) || v < 0 || v === item.quantity) return;
     const commit = () => void run({ t: 'inv.update', id: item.id, patch: { quantity: v } });
     if (v === 0) animated(commit);
@@ -317,7 +329,7 @@ function InventoryRow({ item, sub, fresh, onOpen, hint }: { item: InventoryItem;
               }}
               inputMode="decimal"
               enterKeyHint="done"
-              defaultValue={String(item.quantity)}
+              defaultValue={String(pack ? packsOf(item).count : item.quantity)}
               aria-label={t('inv.typeAmount', { name: name(item) })}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') cancelTyping.current = true;
@@ -325,7 +337,7 @@ function InventoryRow({ item, sub, fresh, onOpen, hint }: { item: InventoryItem;
               }}
               onBlur={(e) => setAmount(e.currentTarget.value)}
             />
-            <span className="qty-unit">{amount(null, item.unit)}</span>
+            <span className="qty-unit">{pack ? t('pack.n', { n: '' }) : amount(null, item.unit)}</span>
           </span>
         ) : (
           <button
@@ -335,7 +347,7 @@ function InventoryRow({ item, sub, fresh, onOpen, hint }: { item: InventoryItem;
             aria-label={t('inv.typeAmount', { name: name(item) })}
             title={t('inv.typeAmount', { name: name(item) })}
           >
-            {amount(shown, item.unit)}
+            {shownText}
           </button>
         )}
         <button aria-label="+" {...button(step)}>

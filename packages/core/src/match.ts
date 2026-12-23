@@ -1,5 +1,6 @@
 import { canStandIn, CATEGORY_ORDER, categoryOfItem, defaultLocation, getIngredient, isFrozenName, normalizeName, resolveIngredientKey, shelfDays, type IngredientDef } from './catalog';
 import { addDays, daysBetween } from './dates';
+import { takePortions } from './packs';
 import { convert, roundQty, roundUpForShopping, unitDim } from './units';
 import type { InventoryItem, Location, Recipe, RecipeIngredient, ShoppingItem } from './types';
 
@@ -340,6 +341,8 @@ export interface NewInventory {
   ingredient_key: string | null;
   quantity: number;
   unit: string;
+  /** size of one portion, when it is stored in portions */
+  pack?: number | null;
   location: Location;
   expires_on: string | null;
   note?: string | null;
@@ -385,8 +388,10 @@ export function planIntake(entries: IntakeEntry[], inventory: InventoryItem[], t
     const expires = e.expires_on !== undefined ? e.expires_on : shelf != null ? addDays(today, shelf) : null;
 
     // frozen and fresh are kept apart: today's shopping must not disappear into the bag in the freezer
+    // and what was bought is not in portions of 200 g yet
     const candidates = work.filter(
       (i) =>
+        !i.pack &&
         (matchKeyOf(i.name, i.ingredient_key) === mk || normalizeName(i.name) === normalizeName(e.name)) &&
         (place ? i.location === place : (i.location === 'freezer') === (loc === 'freezer')),
     );
@@ -429,27 +434,29 @@ export interface CookLine {
   amount: number;
   /** true when the recipe amount could not be converted; user should enter it */
   manual: boolean;
+  /** how many portions of item.pack that takes; 0 when it is not stored in portions */
+  portions: number;
 }
 
-/** Suggest deductions for a cooked recipe, using soonest-expiring stock first. Staples measured "适量" are not deducted. */
+/** Suggest deductions for a cooked recipe, using soonest-expiring stock first, or the fewest portions of what is stored in portions. Staples measured "适量" are not deducted. */
 export function planCook(match: RecipeMatch): CookLine[] {
   const out: CookLine[] = [];
   for (const line of match.lines) {
     if (line.need == null || line.items.length === 0) continue;
-    let remaining = line.need;
-    let any = false;
-    for (const it of line.items) {
-      if (remaining <= 1e-9) break;
-      const avail = convert(it.quantity, it.unit, line.ing.unit, defOfItem(it, line.def));
-      if (avail == null) continue;
-      const take = Math.min(avail, remaining);
-      if (take <= 0) continue;
-      const amount = roundQty(convert(take, line.ing.unit, it.unit, defOfItem(it, line.def))!);
-      out.push({ inventory_id: it.id, item: it, line, amount: Math.min(amount, it.quantity), manual: false });
-      remaining -= take;
-      any = true;
-    }
-    if (!any) out.push({ inventory_id: line.items[0].id, item: line.items[0], line, amount: 0, manual: true });
+    const stock = line.items.flatMap((it) => {
+      const amount = convert(it.quantity, it.unit, line.ing.unit, defOfItem(it, line.def));
+      return amount == null ? [] : [{ it, amount, size: it.pack ? (amount * it.pack) / it.quantity : null }];
+    });
+    takePortions(line.need, stock).forEach(({ amount: take, portions }, i) => {
+      if (take <= 0) return;
+      const { it, amount: all } = stock[i];
+      const amount = (take * it.quantity) / all;
+      // whole portions stay whole: 113.5 g is not rounded to 114
+      const whole = it.pack ? Math.round(amount / it.pack) * it.pack : 0;
+      const exact = whole > 0 && Math.abs(amount - whole) <= whole * 0.002 ? Math.round(whole * 1000) / 1000 : roundQty(amount);
+      out.push({ inventory_id: it.id, item: it, line, amount: Math.min(exact, it.quantity), manual: false, portions });
+    });
+    if (!stock.length) out.push({ inventory_id: line.items[0].id, item: line.items[0], line, amount: 0, manual: true, portions: 0 });
   }
   return out;
 }
@@ -472,7 +479,7 @@ export function expiryState(item: Pick<InventoryItem, 'expires_on'>, today: stri
 export function sortInventory(items: InventoryItem[], mode: 'expiry' | 'category'): InventoryItem[] {
   const copy = [...items];
   if (mode === 'expiry') {
-    copy.sort((a, b) => byExpiry(a, b) || a.name.localeCompare(b.name, 'zh'));
+    copy.sort((a, b) => byExpiry(a, b) || a.name.localeCompare(b.name, 'zh') || (a.pack ?? 0) - (b.pack ?? 0));
   } else {
     const order = CATEGORY_ORDER;
     copy.sort((a, b) => order.indexOf(categoryOfItem(a)) - order.indexOf(categoryOfItem(b)) || byExpiry(a, b));

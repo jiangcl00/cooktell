@@ -297,3 +297,17 @@ describe('supabase schema', () => {
     expect(rows).toEqual([{ title: '外婆的蛋饼', ingredients: ings }]);
   });
 });
+
+describe('portions (0007)', () => {
+  it('keeps the size of a portion, and refuses one of nothing', async () => {
+    const [fam] = await as<{ id: string }>(U3, `select * from public.create_family('三', '丙')`);
+    const add = (pack: number | null) =>
+      as<{ id: string; pack: string | null }>(U3, `insert into public.inventory_items (family_id, name, quantity, unit, pack) values ($1, '牛肉糜', 500, 'g', $2) returning id, pack`, [fam.id, pack]);
+    const [item] = await add(50);
+    expect(Number(item.pack)).toBe(50);
+    expect((await add(null))[0].pack).toBeNull();
+    await expect(add(0)).rejects.toThrow(/check constraint/);
+    const [left] = await as<{ quantity: string; pack: string }>(U3, `select * from public.bump_inventory($1, -100, null)`, [item.id]);
+    expect([Number(left.quantity), Number(left.pack)]).toEqual([400, 50]);
+  });
+});

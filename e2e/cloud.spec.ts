@@ -117,6 +117,26 @@ test('an invitation brings two phones together', async ({ phone }) => {
   await expect(amountOf(dad, '牛奶')).toHaveText('2瓶');
 });
 
+test('portions arrive on the other phone', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  await tab(mum, '库存');
+  await tab(dad, '库存');
+  await add(mum, '猪肉末 700克');
+  await stock(mum, '猪肉末').locator('.item-main').click();
+  await sheet(mum).getByRole('button', { name: '分成小份存' }).click();
+  await sheet(mum).getByRole('button', { name: '加一种大小' }).click();
+  for (const [i, [size, count]] of [['50', '10'], ['200', '1']].entries()) {
+    await sheet(mum).getByLabel('每份多少').nth(i).fill(size);
+    await sheet(mum).getByLabel('几份').nth(i).fill(count);
+  }
+  await sheet(mum).getByRole('button', { name: '保存' }).click();
+  const small = (p: Page) => stock(p, '猪肉末').filter({ hasText: '每份50克' }).locator('.qty');
+  await expect(small(dad)).toHaveText('10份');
+  await expect(stock(dad, '猪肉末').filter({ hasText: '每份200克' }).locator('.qty')).toHaveText('1份');
+  await stock(dad, '猪肉末').filter({ hasText: '每份50克' }).getByRole('button', { name: '-', exact: true }).click();
+  await expect(small(mum)).toHaveText('9份');
+});
+
 test('plans, recipes and preferences are shared too', async ({ phone }) => {
   const { mum, dad } = await together(phone);
   await tab(mum, '做菜');

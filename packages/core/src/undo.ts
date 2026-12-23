@@ -16,6 +16,7 @@ export function restoreInventory(items: InventoryItem[], newId: () => string): M
         ingredient_key: i.ingredient_key,
         quantity: i.quantity,
         unit: i.unit,
+        ...(i.pack ? { pack: i.pack } : {}),
         location: i.location,
         expires_on: i.expires_on,
         note: i.note,

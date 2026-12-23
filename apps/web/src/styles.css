@@ -3374,3 +3374,43 @@ button.chip:active,
     font-size: 0;
   }
 }
+
+.kind-filter .chip {
+  padding: 5px 14px;
+}
+
+.agenda-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agenda-people {
+  flex: none;
+  padding: 8px 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.day-much {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 13px;
+  text-align: left;
+}
+
+.day-much svg {
+  flex: none;
+}
+
+.line .need.much {
+  color: var(--warn);
+  font-weight: 600;
+}

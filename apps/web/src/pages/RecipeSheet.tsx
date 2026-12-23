@@ -1,6 +1,8 @@
 import {
   addDays,
   dayLabel,
+  DISH_KINDS,
+  dishKinds,
   indexInventory,
   isAvoided,
   matchRecipe,
@@ -51,6 +53,7 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
   );
   const lineName = (l: LineMatch) => name(l.ing);
   const dishTitle = title(recipe);
+  const kinds = dishKinds(recipe, settings);
   const history = s.cooked.filter((c) => c.recipe_id === recipe.id);
   const hidden = !recipe.family_id && settings.hiddenRecipes.includes(recipe.id);
 
@@ -203,6 +206,26 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
           <Icon name="clock" size={14} /> {t('cook.lastCooked', { when: ago(history[0].cooked_at) })} · {t('cook.timesCooked', { n: history.length })}
         </p>
       )}
+
+      <div className="plan-chips">
+        <span className="small muted">{t('kind.title')}</span>
+        <div className="chips">
+          {DISH_KINDS.map((k) => {
+            const on = kinds.includes(k);
+            return (
+              <button
+                key={k}
+                className={`chip day ${on ? 'on' : ''}`}
+                aria-pressed={on}
+                onClick={() => void run({ t: 'kind.set', id: recipe.id, kinds: on ? kinds.filter((x) => x !== k) : [...kinds, k] })}
+              >
+                {on && <Icon name="check" size={12} />}
+                {t(`kind.${k}`)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="plan-chips">
         <span className="small muted">

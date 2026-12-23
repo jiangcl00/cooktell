@@ -1,7 +1,8 @@
 import type { IntakeOp, NewInventory, NewShopping } from '../match';
 import { withCategory, withNickname } from '../catalog';
+import { withDayPeople, withDishKind } from '../portion';
 import { withAvoid, withHidden } from '../recipes';
-import type { Category, CookEntry, Family, FamilyData, FamilySettings, InventoryItem, PlanItem, Recipe, ShoppingItem } from '../types';
+import type { Category, CookEntry, DishKind, Family, FamilyData, FamilySettings, InventoryItem, PlanItem, Recipe, ShoppingItem } from '../types';
 
 export interface CookDeduction {
   inventory_id: string;
@@ -47,6 +48,10 @@ export type Mutation =
   | { t: 'cat.set'; key: string; cat: Category | null }
   /** put something on, or take it off, the list of things the family does not eat */
   | { t: 'avoid.set'; name: string; on: boolean }
+  /** main dish, everyday, for guests: what the family says a dish is */
+  | { t: 'kind.set'; id: string; kinds: DishKind[] }
+  /** how many people eat on a day; null = as usual */
+  | { t: 'people.set'; day: string; n: number | null }
   | { t: 'plan.add'; items: NewPlan[] }
   | { t: 'plan.update'; id: string; patch: PlanPatch }
   | { t: 'plan.delete'; ids: string[] }
@@ -248,6 +253,16 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
     case 'avoid.set': {
       if (!d.family) return d;
       const settings = { ...d.family.settings, avoid: withAvoid(d.family.settings.avoid, m.name, m.on) };
+      return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
+    }
+    case 'kind.set': {
+      if (!d.family) return d;
+      const settings = { ...d.family.settings, dishKinds: withDishKind(d.family.settings.dishKinds, m.id, m.kinds) };
+      return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
+    }
+    case 'people.set': {
+      if (!d.family) return d;
+      const settings = { ...d.family.settings, dayPeople: withDayPeople(d.family.settings.dayPeople, m.day, m.n) };
       return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
     }
     case 'recipe.hide': {

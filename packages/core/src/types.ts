@@ -100,6 +100,9 @@ export interface CookEntry {
   cooked_at: string;
 }
 
+/** 大菜 / 家常 / 请客; a dish can be several */
+export type DishKind = 'main' | 'home' | 'guest';
+
 export interface FamilySettings {
   /** 盐糖油酱醋等基础调味料默认视为家里有 */
   assumeStaples?: boolean;
@@ -115,6 +118,12 @@ export interface FamilySettings {
   categories?: Record<string, string>;
   /** 我家不吃的东西：名字（全家共享），见 isAvoided */
   avoid?: string[];
+  /** 我家给菜定的分类：菜谱 id → 大菜/家常/请客（全家共享），见 dishKinds */
+  dishKinds?: Record<string, DishKind[]>;
+  /** 平时几个人吃；0 = 没说过，按家庭成员数 */
+  people?: number;
+  /** 某一天人数不一样（请客）：日期 → 人数 */
+  dayPeople?: Record<string, number>;
 }
 
 export interface Family {
@@ -154,6 +163,9 @@ export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   nicknames: {},
   categories: {},
   avoid: [],
+  dishKinds: {},
+  people: 0,
+  dayPeople: {},
 };
 
 export function settingsOf(f: Family | null | undefined): Required<FamilySettings> {

@@ -1,10 +1,12 @@
 import {
   dayLabel,
+  dishKinds,
   expiryState,
   lastCooked,
   normalizeName,
   rankRecipes,
   visibleRecipes,
+  type DishKind,
   type LineMatch,
   type RecipeMatch,
 } from '@cooktell/core';
@@ -16,6 +18,7 @@ import { Plate } from '../plate';
 import { Icon, Segmented } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
 import { DishPicker } from './DishPicker';
+import { KindFilter } from './KindFilter';
 import { PotSheet } from './PotSheet';
 import { RecipeSheet } from './RecipeSheet';
 
@@ -45,10 +48,12 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
 
   const { hideBuiltin, hiddenRecipes, avoid } = settings;
   const recipes = useMemo(() => visibleRecipes(s.recipes, { hideBuiltin, hiddenRecipes, avoid }), [s.recipes, hideBuiltin, hiddenRecipes, avoid]);
-  const ranked = useMemo(
+  const [kind, setKind] = useState<DishKind | null>(null);
+  const everything = useMemo(
     () => rankRecipes(recipes, s.inventory, { today, assumeStaples: settings.assumeStaples, assumeAromatics: settings.assumeAromatics }),
     [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics],
   );
+  const ranked = useMemo(() => (kind ? everything.filter((m) => dishKinds(m.recipe, settings).includes(kind)) : everything), [everything, kind, settings]);
   const can = ranked.filter((m) => m.canMake).length;
   const almost = ranked.filter((m) => !m.canMake && m.missing.length <= 2).length;
   const [filter, setFilter] = useState<Filter | null>(null);
@@ -70,7 +75,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
     return !needle || matches(m, needle);
   });
 
-  const open = openId ? ranked.find((m) => m.recipe.id === openId) : undefined;
+  const open = openId ? everything.find((m) => m.recipe.id === openId) : undefined;
 
   // "pick one for me": what you can make (or nearly), anything cooked in the last two days last
   const pickPool = useMemo(() => {
@@ -85,7 +90,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
 
   return (
     <div className="page">
-      {expiring.length > 0 && ranked.length > 0 && (
+      {expiring.length > 0 && everything.length > 0 && (
         <div className="banner warn use-soon">
           <Icon name="clock" size={18} />
           <div>
@@ -112,7 +117,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
         </div>
       )}
 
-      {ranked.length > 0 && (
+      {everything.length > 0 && (
         <>
           <div className="search">
             <Icon name="search" size={18} />
@@ -134,6 +139,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
               { value: 'all', label: t('cook.filter.all'), count: ranked.length },
             ]}
           />
+          <KindFilter value={kind} onChange={setKind} />
         </>
       )}
 
@@ -145,7 +151,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
         </button>
       )}
 
-      {!needle && ranked.length > 0 && s.inventory.some((i) => i.quantity > 0) && (
+      {!needle && !kind && everything.length > 0 && s.inventory.some((i) => i.quantity > 0) && (
         <button className="pick-me" onClick={() => setPot(true)}>
           <Icon name="pot" size={18} />
           <span>{t('pot.button')}</span>
@@ -155,7 +161,9 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
 
       {shown.length === 0 ? (
         <CookEmpty
-          ownOnly={!!hideBuiltin && ranked.length === 0}
+          ownOnly={!!hideBuiltin && everything.length === 0}
+          noKind={!!kind && ranked.length === 0 ? t(`kind.${kind}`) : null}
+          onAnyKind={() => animated(() => setKind(null))}
           needle={q.trim()}
           active={active}
           almost={almost}
@@ -184,7 +192,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
         </ul>
       )}
 
-      {ranked.length > 0 && (
+      {everything.length > 0 && (
         <button className="btn ghost wide" onClick={() => setEditing(true)}>
           <Icon name="plus" size={18} /> {t('cook.addRecipe')}
         </button>
@@ -236,6 +244,7 @@ function RecipeCard({
   featured?: boolean;
 }) {
   const { t, name, ago, list } = useI18n();
+  const kinds = dishKinds(m.recipe, useSettings());
   const soon = new Set(m.expiring.map((i) => i.id));
   const usesSoon = (l: LineMatch) => l.state === 'ok' && l.items.some((it) => soon.has(it.id));
   // show the "real" ingredients; staples stay in the detail view
@@ -265,11 +274,16 @@ function RecipeCard({
             </span>
           )}
           {lastCooked && <span>{t('cook.lastCooked', { when: ago(lastCooked) })}</span>}
-          {m.recipe.tags.slice(0, 2).map((tag) => (
-            <span key={tag} className="tag">
-              {t(`tag.${tag}` as 'tag.quick')}
-            </span>
-          ))}
+          {[
+            ...(kinds.includes('main') ? [t('kind.main')] : []),
+            ...m.recipe.tags.filter((tag) => tag !== 'home' || kinds.includes('home')).map((tag) => t(`tag.${tag}` as 'tag.quick')),
+          ]
+            .slice(0, 2)
+            .map((label) => (
+              <span key={label} className="tag">
+                {label}
+              </span>
+            ))}
         </div>
         <p className="ings">
           {main.map((l, i) => (
@@ -299,6 +313,8 @@ function uniqueNames(names: string[]): string[] {
 /** An empty list says why it is empty and offers the one step that fills it. */
 function CookEmpty({
   ownOnly,
+  noKind,
+  onAnyKind,
   needle,
   active,
   almost,
@@ -310,6 +326,9 @@ function CookEmpty({
   goPantry,
 }: {
   ownOnly: boolean;
+  /** the chosen kind of dish, when there is none of it at all */
+  noKind: string | null;
+  onAnyKind(): void;
   needle: string;
   active: Filter;
   almost: number;
@@ -330,6 +349,9 @@ function CookEmpty({
       { label: t('cook.addRecipe'), run: onAdd, primary: true },
       { label: t('cook.empty.showBuiltin'), run: onShowBuiltin },
     ];
+  } else if (noKind) {
+    text = t('kind.empty', { kind: noKind });
+    actions = [{ label: t('cook.empty.seeAll'), run: onAnyKind, primary: true }];
   } else if (needle) {
     text = t('cook.empty.search', { q: needle });
     actions = [

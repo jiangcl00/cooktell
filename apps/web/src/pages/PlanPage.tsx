@@ -1,8 +1,12 @@
 import {
   addDays,
   BUILTIN_RECIPES,
+  ANIMAL_ADVICE,
   dayLabel,
+  dayPortion,
   dayShort,
+  dishKinds,
+  eatersOn,
   normalizeName,
   overduePlans,
   planOutlook,
@@ -12,6 +16,8 @@ import {
   uuid,
   settingsOf,
   visibleRecipes,
+  type DayPortion,
+  type DishKind,
   type FamilyState,
   type RecipeIngredient,
   type PlannedMeal,
@@ -26,6 +32,7 @@ import { Empty, Icon, Sheet, useFeedback } from '../ui';
 import { animated, SwipeRow, vt } from '../interact';
 import { Plate } from '../plate';
 import { DishPicker } from './DishPicker';
+import { KindFilter } from './KindFilter';
 import { RecipeSheet } from './RecipeSheet';
 
 export const PLAN_DAYS = 7;
@@ -69,6 +76,10 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
   const outlook = usePlanOutlook();
   const [openId, setOpenId] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
+  const [counting, setCounting] = useState<string | null>(null);
+  const settings = useSettings();
+  const portionOf = (day: string) =>
+    dayPortion(s.plans.filter((p) => p.day === day), recipes, eatersOn(day, settings, s.members.length));
   const [busy, setBusy] = useState(false);
 
   const days = useMemo(() => Array.from({ length: PLAN_DAYS }, (_, i) => addDays(today, i)), [today]);
@@ -147,6 +158,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
           const meals = outlook.meals.filter((m) => m.plan.day === day);
           const done = s.plans.filter((p) => p.day === day && p.done);
           const free = meals.length + done.length === 0;
+          const portion = free ? null : portionOf(day);
           const label = cap(dayLabel(lang, day, today));
           return (
             <li key={day} className={`agenda-day${day === today ? ' today' : ''}${free ? ' free' : ''}`}>
@@ -182,9 +194,22 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
                     })}
                   </ul>
                 )}
-                <button className="agenda-add" onClick={() => setPicking(day)} aria-label={`${label} · ${t('plan.addDish')}`}>
-                  <Icon name="plus" size={15} /> {t('plan.addDish')}
-                </button>
+                {portion?.much && (
+                  <button className="day-much" onClick={() => setCounting(day)}>
+                    <Icon name="users" size={15} />
+                    <span>{t(`portion.much.${portion.much}`, { n: portion.people, g: portion[portion.much] })}</span>
+                  </button>
+                )}
+                <div className="agenda-foot">
+                  <button className="agenda-add" onClick={() => setPicking(day)} aria-label={`${label} · ${t('plan.addDish')}`}>
+                    <Icon name="plus" size={15} /> {t('plan.addDish')}
+                  </button>
+                  {portion && (
+                    <button className="agenda-people" onClick={() => setCounting(day)} aria-label={`${label} · ${t('portion.title')}`}>
+                      {t('portion.people', { n: portion.people })}
+                    </button>
+                  )}
+                </div>
               </div>
             </li>
           );
@@ -192,8 +217,57 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
       </ol>
 
       {open && openRecipe && <RecipeSheet recipe={openRecipe} plan={open} onClose={() => setOpenId(null)} />}
+      {counting && <PortionSheet day={counting} portion={portionOf(counting)} onClose={() => setCounting(null)} />}
       {picking && <RecipePicker day={picking} onClose={() => setPicking(null)} />}
     </div>
+  );
+}
+
+/** How many eat that day, and what the menu comes to for each of them. */
+function PortionSheet({ day, portion, onClose }: { day: string; portion: DayPortion; onClose(): void }) {
+  const s = useFamily();
+  const settings = useSettings();
+  const { t, lang } = useI18n();
+  const run = useRun();
+  const today = useToday();
+  const { people: n } = portion;
+  const usual = eatersOn('', settings, s.members.length);
+  const set = (next: number) => void run({ t: 'people.set', day, n: next === usual ? null : next });
+  return (
+    <Sheet title={cap(t('portion.sheetTitle', { day: dayLabel(lang, day, today) }))} onClose={onClose}>
+      <div className="row between">
+        <span>{t('portion.title')}</span>
+        <div className="stepper">
+          <button onClick={() => set(n - 1)} disabled={n <= 1} aria-label="-">
+            <Icon name="minus" size={16} />
+          </button>
+          <span>{t('portion.count', { n })}</span>
+          <button onClick={() => set(n + 1)} disabled={n >= 30} aria-label="+">
+            <Icon name="plus" size={16} />
+          </button>
+        </div>
+      </div>
+      {n !== usual && (
+        <button className="btn ghost wide" onClick={() => void run({ t: 'family.update', settings: { people: n } }, { t: 'people.set', day, n: null })}>
+          {t('portion.always', { n })}
+        </button>
+      )}
+      <ul className="lines">
+        <li className="line">
+          <span className="grow">{t('portion.animal')}</span>
+          <span className={`need${portion.much === 'animal' ? ' much' : ''}`}>{t('portion.each', { g: portion.animal })}</span>
+        </li>
+        <li className="line">
+          <span className="grow">{t('portion.total')}</span>
+          <span className={`need${portion.much === 'total' ? ' much' : ''}`}>{t('portion.each', { g: portion.total })}</span>
+        </li>
+      </ul>
+      {portion.much && <p className="banner warn">{t('portion.advice')}</p>}
+      <p className="muted small">
+        {t('portion.basis', { from: ANIMAL_ADVICE[0], to: ANIMAL_ADVICE[1] })}
+        {portion.unknown > 0 && ' ' + t('portion.unknown', { n: portion.unknown })}
+      </p>
+    </Sheet>
   );
 }
 
@@ -243,14 +317,16 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
     [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics],
   );
   const needle = normalizeName(q);
+  const [kind, setKind] = useState<DishKind | null>(null);
+  const pool = useMemo(() => (kind ? ranked.filter((m) => dishKinds(m.recipe, settings).includes(kind)) : ranked), [ranked, kind, settings]);
   const shown = needle
-    ? ranked.filter(
+    ? pool.filter(
         (m) =>
           normalizeName(m.recipe.title).includes(needle) ||
           normalizeName(m.recipe.title_en ?? '').includes(needle) ||
           m.lines.some((l) => normalizeName(l.ing.name).includes(needle) || normalizeName(name(l.ing)).includes(needle)),
       )
-    : ranked;
+    : pool;
   const label = dayLabel(lang, day, today);
   const [lucky, setLucky] = useState(false);
 
@@ -258,10 +334,10 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
   const pickPool = useMemo(() => {
     const week = addDays(today, PLAN_DAYS);
     const planned = new Set(s.plans.filter((p) => !p.done && p.day >= today && p.day < week).map((p) => p.recipe_id));
-    const near = ranked.filter((m) => m.canMake || m.missing.length <= 2);
+    const near = pool.filter((m) => m.canMake || m.missing.length <= 2);
     const fresh = near.filter((m) => !planned.has(m.recipe.id));
     return fresh.length >= 2 ? fresh : near;
-  }, [ranked, s.plans, today]);
+  }, [pool, s.plans, today]);
 
   async function pick(r: Recipe) {
     if (!(await run({ t: 'plan.add', items: [{ id: uuid(), day, recipe_id: r.id, servings: r.servings }] }))) return;
@@ -291,6 +367,8 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
         <Icon name="search" size={18} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('cook.search')} type="search" enterKeyHint="search" />
       </div>
+      <KindFilter value={kind} onChange={setKind} />
+      {shown.length === 0 && <p className="muted">{t('kind.none')}</p>}
       <ul className="list picker">
         {shown.map((m) => (
           <li key={m.recipe.id} className="item">

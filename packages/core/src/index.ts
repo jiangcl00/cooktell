@@ -7,6 +7,7 @@ export * from './parse';
 export * from './recipes';
 export * from './match';
 export * from './plan';
+export * from './portion';
 export * from './undo';
 export * from './timers';
 export * from './i18n';

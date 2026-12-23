@@ -70,6 +70,12 @@ export function isSeasoningLine(l: Pick<LineMatch, 'ing'>): boolean {
   return categoryOfItem({ name: l.ing.name, ingredient_key: l.ing.key }) === 'seasoning';
 }
 
+/** What keeps a dish from being cooked: only seasonings, or food as well. null when nothing does. */
+export function lacks(m: Pick<RecipeMatch, 'missing'>): 'seasoning' | 'food' | null {
+  if (!m.missing.length) return null;
+  return m.missing.every(isSeasoningLine) ? 'seasoning' : 'food';
+}
+
 export interface RecipeMatch {
   recipe: Recipe;
   scale: number;

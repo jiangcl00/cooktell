@@ -32,6 +32,21 @@ test('a recipe lists its seasonings in a box of their own', async ({ app }) => {
   await expect(seasonings).not.toContainText('茄子');
 });
 
+test('dishes short of seasonings and dishes short of food have a tab each', async ({ app }) => {
+  const cards = app.locator('.card.recipe');
+  await app.getByRole('tab', { name: /^缺食材/ }).click();
+  await expect(cards.filter({ hasText: '地三鲜' })).toHaveCount(1);
+  await app.getByRole('tab', { name: /^缺调味/ }).click();
+  await expect(cards.filter({ hasText: '地三鲜' })).toHaveCount(0);
+
+  // the meat is bought, the rock sugar is still missing: the dish moves over, and its card says what it needs
+  await tab(app, '库存');
+  await add(app, '五花肉 1000克');
+  await tab(app, '做菜');
+  await app.getByRole('tab', { name: /^缺调味/ }).click();
+  await expect(cards.filter({ hasText: '红烧肉' }).locator('.ing.missing')).toHaveText('冰糖');
+});
+
 test('plans a dish, buys what it lacks, cooks it from the plan', async ({ app }) => {
   await tab(app, '菜单');
   await day(app, 0).getByRole('button', { name: /加菜/ }).click();

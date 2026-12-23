@@ -2,6 +2,7 @@ import {
   dayLabel,
   dishKinds,
   expiryState,
+  lacks,
   lastCooked,
   normalizeName,
   rankRecipes,
@@ -22,7 +23,10 @@ import { KindFilter } from './KindFilter';
 import { PotSheet } from './PotSheet';
 import { RecipeSheet } from './RecipeSheet';
 
-type Filter = 'can' | 'almost' | 'all';
+/** 'seasoning': all the food is there; 'food': one or two things short, food among them */
+type Filter = 'can' | 'seasoning' | 'food' | 'all';
+const inFilter = (m: RecipeMatch, f: Filter) =>
+  f === 'all' || (f === 'can' ? m.canMake : lacks(m) === f && (f === 'seasoning' || m.missing.length <= 2));
 
 export function CookPage({ goPantry }: { goPantry(): void }) {
   const s = useFamily();
@@ -55,9 +59,12 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
   );
   const ranked = useMemo(() => (kind ? everything.filter((m) => dishKinds(m.recipe, settings).includes(kind)) : everything), [everything, kind, settings]);
   const can = ranked.filter((m) => m.canMake).length;
-  const almost = ranked.filter((m) => !m.canMake && m.missing.length <= 2).length;
+  const noSeasoning = ranked.filter((m) => inFilter(m, 'seasoning')).length;
+  const noFood = ranked.filter((m) => inFilter(m, 'food')).length;
+  /** the nearest thing to a dish that is ready */
+  const next: Filter = noSeasoning > 0 ? 'seasoning' : noFood > 0 ? 'food' : 'all';
   const [filter, setFilter] = useState<Filter | null>(null);
-  const active: Filter = filter ?? (can > 0 ? 'can' : almost > 0 ? 'almost' : 'all');
+  const active: Filter = filter ?? (can > 0 ? 'can' : next);
 
   const expiring = useMemo(
     () => s.inventory.filter((i) => i.quantity > 0 && ['expired', 'today', 'soon'].includes(expiryState(i, today, 2).state)),
@@ -70,8 +77,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
     normalizeName(m.recipe.title_en ?? '').includes(n) ||
     m.lines.some((l) => normalizeName(l.ing.name).includes(n) || normalizeName(name(l.ing)).includes(n));
   const shown = ranked.filter((m) => {
-    if (active === 'can' && !m.canMake) return false;
-    if (active === 'almost' && (m.canMake || m.missing.length > 2)) return false;
+    if (!inFilter(m, active)) return false;
     return !needle || matches(m, needle);
   });
 
@@ -135,7 +141,8 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
             onChange={(v) => animated(() => setFilter(v))}
             options={[
               { value: 'can', label: t('cook.filter.can'), count: can },
-              { value: 'almost', label: t('cook.filter.almost'), count: almost },
+              { value: 'seasoning', label: t('cook.filter.seasoning'), count: noSeasoning },
+              { value: 'food', label: t('cook.filter.food'), count: noFood },
               { value: 'all', label: t('cook.filter.all'), count: ranked.length },
             ]}
           />
@@ -166,7 +173,8 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
           onAnyKind={() => animated(() => setKind(null))}
           needle={q.trim()}
           active={active}
-          almost={almost}
+          next={next}
+          nextCount={next === 'seasoning' ? noSeasoning : noFood}
           inAll={needle ? ranked.filter((m) => matches(m, needle)).length : ranked.length}
           onShowBuiltin={() => animated(() => void run({ t: 'family.update', settings: { hideBuiltin: false } }))}
           onAdd={() => setEditing(true)}
@@ -247,8 +255,8 @@ function RecipeCard({
   const kinds = dishKinds(m.recipe, useSettings());
   const soon = new Set(m.expiring.map((i) => i.id));
   const usesSoon = (l: LineMatch) => l.state === 'ok' && l.items.some((it) => soon.has(it.id));
-  // show the "real" ingredients; staples stay in the detail view
-  const main = m.lines.filter((l) => l.def?.staple !== 'seasoning' && l.state !== 'assumed');
+  // show the "real" ingredients and whatever is missing; staples stay in the detail view
+  const main = m.lines.filter((l) => m.missing.includes(l) || (l.def?.staple !== 'seasoning' && l.state !== 'assumed'));
   const soonUsed = main.filter(usesSoon);
   return (
     <button className={`card recipe${featured ? ' featured' : ''}`} onClick={onOpen}>
@@ -317,7 +325,8 @@ function CookEmpty({
   onAnyKind,
   needle,
   active,
-  almost,
+  next,
+  nextCount,
   inAll,
   onShowBuiltin,
   onAdd,
@@ -331,7 +340,9 @@ function CookEmpty({
   onAnyKind(): void;
   needle: string;
   active: Filter;
-  almost: number;
+  /** where to look when nothing is ready, and how many dishes are there */
+  next: Filter;
+  nextCount: number;
   /** how many dishes the search finds across all of them */
   inAll: number;
   onShowBuiltin(): void;
@@ -361,11 +372,13 @@ function CookEmpty({
   } else if (active === 'can') {
     text = t('cook.empty.can');
     actions = [
-      ...(almost > 0 ? [{ label: t('cook.empty.seeAlmost', { n: almost }), run: () => onFilter('almost'), primary: true }] : []),
+      ...(next === 'seasoning' || next === 'food'
+        ? [{ label: t(`cook.empty.see.${next}`, { n: nextCount }), run: () => onFilter(next), primary: true }]
+        : []),
       { label: t('cook.empty.pantry'), run: goPantry },
     ];
-  } else if (active === 'almost') {
-    text = t('cook.empty');
+  } else if (active === 'seasoning' || active === 'food') {
+    text = t(`cook.empty.${active}`);
     actions = [
       { label: t('cook.empty.seeAll'), run: () => onFilter('all'), primary: true },
       { label: t('cook.empty.pantry'), run: goPantry },

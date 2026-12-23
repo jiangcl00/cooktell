@@ -31,8 +31,7 @@ import { AddManySheet } from './AddManySheet';
 import { categoryColor, FoodTile } from '../tile';
 import { ItemSheet } from './ItemSheet';
 
-/** the places, and the seasonings wherever they are */
-type LocFilter = 'all' | Location | 'seasoning';
+type LocFilter = 'all' | Location;
 type SortMode = 'expiry' | 'category' | 'nutrition';
 /** a food category stands in for each group's color */
 const NUTRIENT_COLOR: Record<Nutrient, Category> = { carb: 'grain', protein: 'meat', fiber: 'veg', rest: 'other' };
@@ -55,7 +54,7 @@ export function InventoryPage() {
   const undo = useUndo();
   const today = useToday();
   const [loc, setLoc] = useState<LocFilter>('all');
-  const place: Location | null = loc === 'all' || loc === 'seasoning' ? null : loc;
+  const place: Location | null = loc === 'all' ? null : loc;
   const [sort, setSort] = useState<SortMode>('expiry');
   const [editId, setEditId] = useState<string | null>(null);
   const [addingMany, setAddingMany] = useState(false);
@@ -88,24 +87,19 @@ export function InventoryPage() {
   };
   const usedUp = s.inventory.filter((i) => !(i.quantity > 0) && !byKey.has(categoryKey(i)));
   const counts = useMemo(() => {
-    const c: Record<LocFilter, number> = { all: inStock.length, fridge: 0, freezer: 0, pantry: 0, seasoning: 0 };
-    for (const i of inStock) {
-      c[i.location]++;
-      if (categoryOfItem(i) === 'seasoning') c.seasoning++;
-    }
+    const c: Record<LocFilter, number> = { all: inStock.length, fridge: 0, freezer: 0, pantry: 0 };
+    for (const i of inStock) c[i.location]++;
     return c;
   }, [inStock]);
   const visible = sortInventory(
-    inStock.filter((i) => (loc === 'seasoning' ? categoryOfItem(i) === 'seasoning' : !place || i.location === place)),
+    inStock.filter((i) => !place || i.location === place),
     sort === 'category' ? 'category' : 'expiry',
   );
 
   async function add(text: string): Promise<boolean> {
     const parsed = parseItemList(text);
     if (!parsed.length) return false;
-    const elsewhere = (p: (typeof parsed)[number]) =>
-      loc === 'seasoning' ? categoryOfItem({ name: p.name, ingredient_key: p.key }) !== 'seasoning' : !!place && !!p.location && p.location !== place;
-    if (parsed.some(elsewhere)) setLoc('all'); // show where it went
+    if (place && parsed.some((p) => p.location && p.location !== place)) setLoc('all'); // show where it went
     return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? place })));
   }
 
@@ -179,9 +173,9 @@ export function InventoryPage() {
         tabs
         value={loc}
         onChange={setLoc}
-        options={(['all', 'fridge', 'freezer', 'pantry', 'seasoning'] as LocFilter[]).map((v) => ({
+        options={(['all', 'fridge', 'freezer', 'pantry'] as LocFilter[]).map((v) => ({
           value: v,
-          label: v === 'seasoning' ? t('cat.seasoning') : t(`inv.loc.${v}` as 'inv.loc.all'),
+          label: t(`inv.loc.${v}` as 'inv.loc.all'),
           count: counts[v],
         }))}
       />

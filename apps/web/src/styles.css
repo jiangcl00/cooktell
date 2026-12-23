@@ -3301,3 +3301,76 @@ button.chip:active,
   margin-right: 7px;
   border-radius: 50%;
 }
+
+.cuts-lead {
+  align-self: center;
+}
+
+.part-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.part-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.part-row .btn {
+  flex: none;
+  padding: 0 12px;
+}
+
+.many-rows .many-place {
+  width: auto;
+  height: 32px;
+  margin-top: 4px;
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+/* hot pot: tick what went in */
+.pot-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+
+.pot-pick .grow {
+  min-width: 0;
+}
+
+.pot-pick small {
+  display: block;
+  font-size: 12px;
+}
+
+.pot-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--faint);
+  border-radius: 50%;
+  color: var(--card);
+}
+
+.pot-line.on .pot-check {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+
+/* on a phone the page title needs the room: all is well = just the dot; being offline is still said in words */
+@media (max-width: 480px) {
+  .conn:not(.offline) {
+    gap: 0;
+    font-size: 0;
+  }
+}

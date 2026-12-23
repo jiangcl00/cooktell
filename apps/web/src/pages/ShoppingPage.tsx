@@ -119,7 +119,7 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
     // what the pantry will hold afterwards, to say which dishes the groceries just unlocked
     const after = applyMutation({ ...emptyData(), inventory: s.inventory, shopping: s.shopping }, { t: 'intake', ops }, { now: new Date().toISOString(), userId: null, familyId: '' });
     const fresh = newlyCookable(
-      visibleRecipes(s.recipes, { hideBuiltin: settings.hideBuiltin, hiddenRecipes: settings.hiddenRecipes }),
+      visibleRecipes(s.recipes, settings),
       s.inventory,
       after.inventory,
       { today, assumeStaples: settings.assumeStaples, assumeAromatics: settings.assumeAromatics },

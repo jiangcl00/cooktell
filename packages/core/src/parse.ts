@@ -1,4 +1,5 @@
 import { resolveIngredientKey } from './catalog';
+import type { Location } from './types';
 import { parseUnit, unitWords, type UnitCode } from './units';
 
 export interface ParsedLine {
@@ -7,6 +8,8 @@ export interface ParsedLine {
   qty: number | null;
   unit: UnitCode | null;
   optional: boolean;
+  /** said along with it: "牛腱 2个 冷冻" */
+  location?: Location;
 }
 
 const CN_DIGIT: Record<string, number> = { 零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
@@ -21,6 +24,8 @@ export function parseChineseNumber(s: string): number | null {
   if (half) return CN_DIGIT[half[1]] + 0.5;
   return null;
 }
+
+const PLACE_WORDS: Record<string, Location> = { 冷冻: 'freezer', 冷藏: 'fridge', 常温: 'pantry' };
 
 const NUM_TAIL = /(\d+(?:\.\d+)?|\d*\.\d+)$/;
 const CN_TAIL = /([零一二两三四五六七八九十半]+)$/;
@@ -54,6 +59,11 @@ function result(name: string, qty: number | null, unit: UnitCode | null, optiona
  * Parse one free-text item: "鸡蛋 6个", "猪肉半斤", "番茄x3", "500g pork", "6 eggs", "葱 1根?", "盐 适量".
  */
 export function parseItemLine(raw: string): ParsedLine | null {
+  const where = /^(.*[^\s（(放存])[\s（(]*[放存]?(冷冻|冷藏|常温)[)）]?$/.exec(raw.trim());
+  if (where) {
+    const p = parseItemLine(where[1]);
+    return p && { ...p, location: PLACE_WORDS[where[2]] };
+  }
   let s = raw.trim();
   if (!s) return null;
   let optional = false;

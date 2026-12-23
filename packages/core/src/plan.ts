@@ -1,4 +1,4 @@
-import { getIngredient, type IngredientDef } from './catalog';
+import { canStandIn, getIngredient, type IngredientDef } from './catalog';
 import { addDays } from './dates';
 import { isStapleAssumed, matchKeyOf, type WantItem } from './match';
 import type { InventoryItem, PlanItem, Recipe, RecipeIngredient, ShoppingItem } from './types';
@@ -98,7 +98,7 @@ function takeLine(ing: RecipeIngredient, scale: number, stock: Stock[], opts: Pl
   const def = getIngredient(mkey);
   const need = ing.qty == null || ing.unit === 'some' ? null : ing.qty * scale;
   const assumed = isStapleAssumed(def, opts);
-  const cands = stock.filter((s) => s.mkey === mkey && (s.open || s.qty > EPS));
+  const cands = stock.filter((s) => canStandIn(mkey, s.mkey) && (s.open || s.qty > EPS));
   const base = { ing, mkey, def, need };
   const fail = (deficit: number | null): PlanLine =>
     assumed ? { ...base, state: 'assumed', deficit: null } : ing.optional ? { ...base, state: 'skip', deficit: null } : { ...base, state: 'missing', deficit };
@@ -118,7 +118,8 @@ function takeLine(ing: RecipeIngredient, scale: number, stock: Stock[], opts: Pl
       remaining = 0;
       break;
     }
-    const avail = convert(c.qty, c.unit, ing.unit, def);
+    const own = getIngredient(c.mkey) ?? def;
+    const avail = convert(c.qty, c.unit, ing.unit, own);
     if (avail == null) {
       // amounts not comparable (e.g. 1 bag vs 300 g): assume it is enough, like the cook page does
       listed = listed || c.listed;
@@ -127,7 +128,7 @@ function takeLine(ing: RecipeIngredient, scale: number, stock: Stock[], opts: Pl
     }
     const take = Math.min(avail, remaining);
     if (take <= EPS) continue;
-    c.qty = Math.max(0, c.qty - convert(take, ing.unit, c.unit, def)!);
+    c.qty = Math.max(0, c.qty - convert(take, ing.unit, c.unit, own)!);
     remaining -= take;
     listed = listed || c.listed;
   }

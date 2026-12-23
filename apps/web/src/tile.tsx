@@ -12,6 +12,8 @@ const PICTURE: Record<string, string> = {
   pork_ribs: '🍖', beef: '🥩', beef_brisket: '🥩', lamb: '🍖', chicken: '🍗', chicken_breast: '🍗', chicken_thigh: '🍗', chicken_wing: '🍗',
   sausage: '🌭', ham: '🍖', bacon: '🥓', shrimp: '🦐', fish: '🐟', fish_fillet: '🐟', salmon: '🐟', clam: '🐚', squid: '🦑', egg: '🥚',
   milk: '🥛', butter: '🧈', cheese: '🧀', rice: '🍚', cooked_rice: '🍚', noodles: '🍜', dumplings: '🥟', bread: '🍞', peanut: '🥜',
+  pork_tenderloin: '🥩', pork_shoulder: '🥩', pork_leg: '🥩', pork_trotter: '🍖', beef_shank: '🥩', beef_tenderloin: '🥩', beef_steak: '🥩',
+  beef_rolls: '🥓', beef_ribs: '🍖', lamb_rolls: '🥓', lamb_chop: '🍖', lamb_leg: '🍖', chicken_feet: '🍗',
   salt: '🧂', beer: '🍺', cola: '🥤',
 };
 /** names the catalog does not know, by a word in them */

@@ -4,8 +4,10 @@ import {
   categoryKey,
   categoryOfItem,
   displayName,
+  cutsOf,
   FREEZER_DAYS,
   getIngredient,
+  planIntake,
   planShoppingAdd,
   resolveIngredientKey,
   restoreInventory,
@@ -49,7 +51,7 @@ export function UnitOptions({ unit, def }: { unit: string; def?: IngredientDef }
 
 export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): void }) {
   const s = useFamily();
-  const { t, lang, ago } = useI18n();
+  const { t, lang, ago, amount } = useI18n();
   const who = useWho();
   const run = useRun();
   const { toast } = useFeedback();
@@ -66,6 +68,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   const typed = name.trim() || item.name;
   const key = typed === item.name ? (item.ingredient_key ?? resolveIngredientKey(typed)) : resolveIngredientKey(typed);
   const def = getIngredient(key);
+  const cuts = cutsOf(typed, key);
   const [nick, setNick] = useState<string | null>(null); // null = not touched
   const itemNow = { name: typed, ingredient_key: key };
   const usualCat = usualCategory(itemNow);
@@ -80,6 +83,25 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
     if (next === 'freezer' && item.location !== 'freezer' && expires === before && (!before || (before >= today && before < frozen))) setExpires(frozen);
     if (next !== 'freezer' && location === 'freezer' && expires === frozen) setExpires(before);
     setLocation(next);
+  }
+
+  const [part, setPart] = useState('');
+  const partQty = Number(part.replace(',', '.'));
+
+  /** Put some of it somewhere else: half of the meat into the freezer. It becomes a row of its own there. */
+  async function movePart(to: Location) {
+    if (!(partQty > 0)) return;
+    if (partQty >= item.quantity) return toast(t('item.partTooMuch', { amt: amount(item.quantity, item.unit) }), { tone: 'error' });
+    const frozen = to === 'freezer' || item.location === 'freezer';
+    const ops = planIntake(
+      [{ name: item.name, key: item.ingredient_key, qty: partQty, unit: item.unit, location: to, ...(frozen ? {} : { expires_on: item.expires_on }) }],
+      s.inventory,
+      today,
+      uuid,
+    );
+    if (!(await run({ t: 'intake', ops }, { t: 'inv.bump', id: item.id, delta: -partQty }))) return;
+    onClose();
+    toast(t('item.partMoved', { amt: amount(partQty, item.unit), to: t(`inv.loc.${to}`) }));
   }
 
   async function save() {
@@ -146,6 +168,16 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
         <span>{t('item.name')}</span>
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
       </label>
+      {cuts.length > 0 && (
+        <div className="chips">
+          <span className="muted small cuts-lead">{t('cuts.which')}</span>
+          {cuts.map((c) => (
+            <button key={c.key} type="button" className="chip day" onClick={() => setName(c[lang])}>
+              {c[lang]}
+            </button>
+          ))}
+        </div>
+      )}
       <label className="field">
         <span>{t('item.category')}</span>
         <select value={cat ?? savedCat} onChange={(e) => setCat(e.target.value as Category)}>
@@ -176,6 +208,22 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
           options={(['fridge', 'freezer', 'pantry'] as Location[]).map((v) => ({ value: v, label: t(`inv.loc.${v}` as 'inv.loc.fridge') }))}
         />
       </div>
+      {item.quantity > 0 && (
+        <div className="field">
+          <span>{t('item.part')}</span>
+          <div className="part-row">
+            <input inputMode="decimal" value={part} onChange={(e) => setPart(e.target.value)} placeholder={amount(item.quantity, item.unit)} aria-label={t('item.part')} />
+            <span className="muted">{unitLabel(item.unit, lang)}</span>
+            {(['fridge', 'freezer', 'pantry'] as Location[])
+              .filter((v) => v !== item.location)
+              .map((v) => (
+                <button key={v} type="button" className="btn ghost" disabled={!(partQty > 0)} onClick={() => void movePart(v)}>
+                  {t('item.partTo', { to: t(`inv.loc.${v}`) })}
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
       <label className="field">
         <span>{t('item.expires')}</span>
         <input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />

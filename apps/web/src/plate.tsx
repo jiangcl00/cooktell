@@ -108,6 +108,7 @@ const COLOR: Record<string, string> = {
 
 export const BY_CATEGORY: Partial<Record<Category, string>> = {
   veg: '#7fa356',
+  aromatic: '#c9b36a',
   fruit: '#e39a3b',
   meat: '#c97d68',
   seafood: '#ee9a78',

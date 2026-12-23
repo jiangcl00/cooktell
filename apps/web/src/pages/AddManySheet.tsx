@@ -20,6 +20,8 @@ interface Row {
   name: string;
   qty: string;
   unit: string;
+  /** chosen for this one alone; otherwise wherever it usually goes */
+  loc?: Location;
 }
 type Where = 'auto' | Location;
 
@@ -46,6 +48,7 @@ export function AddManySheet({
     setRows(
       found.map((p, id) => ({
         id,
+        loc: p.location,
         name: p.name.slice(0, 80),
         qty: String(p.qty ?? 1),
         unit: p.unit && p.unit !== 'some' ? p.unit : p.qty == null ? (getIngredient(p.key)?.unit ?? 'pcs') : 'pcs',
@@ -66,9 +69,9 @@ export function AddManySheet({
         key: resolveIngredientKey(r.name),
         qty: amountOf(r),
         unit: r.unit,
-        location: where === 'auto' ? null : where,
+        location: r.loc ?? (where === 'auto' ? null : where),
       })),
-      where,
+      good.every((r) => !r.loc || r.loc === where) ? where : 'auto',
     );
     setBusy(false);
     if (ok) onClose();
@@ -101,12 +104,18 @@ export function AddManySheet({
           <ul className="many-rows">
             {rows.map((r) => {
               const key = resolveIngredientKey(r.name);
-              const place = where !== 'auto' ? where : isFrozenName(r.name) ? 'freezer' : defaultLocation(categoryKey(r));
+              const place = r.loc ?? (where !== 'auto' ? where : isFrozenName(r.name) ? 'freezer' : defaultLocation(categoryKey(r)));
               return (
                 <li key={r.id}>
                   <div className="many-name">
                     <input value={r.name} onChange={(e) => set(r.id, { name: e.target.value })} maxLength={80} aria-label={t('item.name')} />
-                    <small className="muted">{t(`inv.loc.${place}`)}</small>
+                    <select className="many-place" value={place} onChange={(e) => set(r.id, { loc: e.target.value as Location })} aria-label={t('item.location')}>
+                      {(['fridge', 'freezer', 'pantry'] as Location[]).map((v) => (
+                        <option key={v} value={v}>
+                          {t(`inv.loc.${v}`)}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <input
                     className="many-qty"
@@ -130,7 +139,10 @@ export function AddManySheet({
             <span>{t('item.location')}</span>
             <Segmented<Where>
               value={where}
-              onChange={setWhere}
+              onChange={(v) => {
+                setWhere(v);
+                setRows(rows.map((r) => ({ ...r, loc: undefined }))); // one place for all of them
+              }}
               options={(['auto', 'fridge', 'freezer', 'pantry'] as Where[]).map((v) => ({
                 value: v,
                 label: v === 'auto' ? t('many.auto') : t(`inv.loc.${v}`),

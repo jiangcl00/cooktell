@@ -17,6 +17,47 @@ export function inviteLink(code: string): string {
   return `${location.origin}${location.pathname}#join=${code}`;
 }
 
+/** Foods the family does not eat: dishes that need them are not offered. */
+function AvoidField({ avoid }: { avoid: string[] }) {
+  const { t } = useI18n();
+  const run = useRun();
+  const [text, setText] = useState('');
+  async function add() {
+    const names = text.split(/[,，、;；\s]+/).filter(Boolean);
+    for (const name of names) if (!(await run({ t: 'avoid.set', name, on: true }))) return;
+    setText('');
+  }
+  return (
+    <div className="field hidden-recipes">
+      <span>{t('avoid.title')}</span>
+      <form
+        className="part-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void add();
+        }}
+      >
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('avoid.placeholder')} maxLength={80} aria-label={t('avoid.title')} />
+        <button className="btn" type="submit" disabled={!text.trim()}>
+          {t('inv.add')}
+        </button>
+      </form>
+      {avoid.length > 0 && (
+        <ul className="chips">
+          {avoid.map((n) => (
+            <li key={n}>
+              <button className="chip day" onClick={() => void run({ t: 'avoid.set', name: n, on: false })} aria-label={`${t('common.delete')} ${n}`}>
+                {n} <Icon name="x" size={13} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <small className="muted">{t('avoid.hint')}</small>
+    </div>
+  );
+}
+
 export function FamilyPage({ account }: { account: Account }) {
   const s = useFamily();
   const repo = useRepo();
@@ -196,6 +237,7 @@ export function FamilyPage({ account }: { account: Account }) {
         <Toggle checked={settings.assumeStaples} onChange={(v) => setSetting({ assumeStaples: v })} label={t('fam.assumeStaples')} />
         <Toggle checked={settings.assumeAromatics} onChange={(v) => setSetting({ assumeAromatics: v })} label={t('fam.assumeAromatics')} />
         <Toggle checked={settings.hideBuiltin} onChange={(v) => setSetting({ hideBuiltin: v })} label={t('fam.hideBuiltin')} />
+        <AvoidField avoid={settings.avoid} />
         {hiddenRecipes.length > 0 && (
           <div className="field hidden-recipes">
             <span>{t('fam.hiddenRecipes', { n: hiddenRecipes.length })}</span>

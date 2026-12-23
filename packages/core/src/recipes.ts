@@ -1,4 +1,4 @@
-import { getIngredient } from './catalog';
+import { getIngredient, isAvoided } from './catalog';
 import type { FamilySettings, Recipe, RecipeIngredient } from './types';
 
 /**
@@ -198,9 +198,21 @@ export function withHidden(list: readonly string[] | undefined, id: string, hidd
   return hidden ? [...rest, id] : rest;
 }
 
+/** Does the dish need something the family does not eat? What is optional can be left out, so it does not count. */
+export function usesAvoided(recipe: Recipe, avoid: readonly string[] | undefined): boolean {
+  return recipe.ingredients.some((i) => !i.optional && isAvoided(i, avoid));
+}
+
+/** a copy of `list` with `name` on it or taken off */
+export function withAvoid(list: readonly string[] | undefined, name: string, on: boolean): string[] {
+  const n = name.trim();
+  const rest = (list ?? []).filter((x) => x !== n);
+  return on && n ? [...rest, n] : rest;
+}
+
 /** The recipes to offer when choosing what to cook: the family's own, plus the built-ins it has not hidden. */
 export function visibleRecipes(familyRecipes: Recipe[], settings: FamilySettings): Recipe[] {
-  if (settings.hideBuiltin) return familyRecipes;
   const hidden = new Set(settings.hiddenRecipes ?? []);
-  return [...familyRecipes, ...BUILTIN_RECIPES.filter((r) => !hidden.has(r.id))];
+  const all = settings.hideBuiltin ? familyRecipes : [...familyRecipes, ...BUILTIN_RECIPES.filter((r) => !hidden.has(r.id))];
+  return settings.avoid?.length ? all.filter((r) => !usesAvoided(r, settings.avoid)) : all;
 }

@@ -236,8 +236,8 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
   const run = useRun();
   const today = useToday();
   const [q, setQ] = useState('');
-  const { hideBuiltin, hiddenRecipes } = settings;
-  const recipes = useMemo(() => visibleRecipes(s.recipes, { hideBuiltin, hiddenRecipes }), [s.recipes, hideBuiltin, hiddenRecipes]);
+  const { hideBuiltin, hiddenRecipes, avoid } = settings;
+  const recipes = useMemo(() => visibleRecipes(s.recipes, { hideBuiltin, hiddenRecipes, avoid }), [s.recipes, hideBuiltin, hiddenRecipes, avoid]);
   const ranked = useMemo(
     () => rankRecipes(recipes, s.inventory, { today, assumeStaples: settings.assumeStaples, assumeAromatics: settings.assumeAromatics }),
     [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics],

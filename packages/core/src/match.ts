@@ -1,4 +1,4 @@
-import { CATEGORY_ORDER, categoryOfItem, defaultLocation, getIngredient, isFrozenName, normalizeName, resolveIngredientKey, shelfDays, type IngredientDef } from './catalog';
+import { canStandIn, CATEGORY_ORDER, categoryOfItem, defaultLocation, getIngredient, isFrozenName, normalizeName, resolveIngredientKey, shelfDays, type IngredientDef } from './catalog';
 import { addDays, daysBetween } from './dates';
 import { convert, roundQty, roundUpForShopping, unitDim } from './units';
 import type { InventoryItem, Location, Recipe, RecipeIngredient, ShoppingItem } from './types';
@@ -84,12 +84,24 @@ export function isStapleAssumed(def: IngredientDef | undefined, opts: Pick<Match
   return def.staple === 'seasoning' ? !!opts.assumeStaples : !!opts.assumeAromatics;
 }
 
+/** Everything at home that can serve as `mkey`: the thing itself and, for meat, its cuts. */
+function stockFor(mkey: string, idx: InventoryIndex): InventoryItem[] {
+  const own = idx.get(mkey) ?? [];
+  const others = [...idx].filter(([k]) => k !== mkey && canStandIn(mkey, k)).flatMap(([, list]) => list);
+  return others.length ? [...own, ...others].sort(byExpiry) : own;
+}
+
+/** weights are the item's own: a 牛腱 is not as heavy as a 牛排 */
+function defOfItem(it: InventoryItem, fallback: IngredientDef | undefined): IngredientDef | undefined {
+  return getIngredient(matchKeyOf(it.name, it.ingredient_key)) ?? fallback;
+}
+
 export function matchLine(ing: RecipeIngredient, idx: InventoryIndex, opts: MatchOptions): LineMatch {
   const mkey = matchKeyOf(ing.name, ing.key);
   const def = getIngredient(mkey);
   const scale = opts.scale ?? 1;
   const need = ing.qty == null || ing.unit === 'some' ? null : ing.qty * scale;
-  const items = idx.get(mkey) ?? [];
+  const items = stockFor(mkey, idx);
   const base = { ing, mkey, def, need, items };
   const assumed = isStapleAssumed(def, opts);
 
@@ -103,7 +115,7 @@ export function matchLine(ing: RecipeIngredient, idx: InventoryIndex, opts: Matc
   let have = 0;
   let uncertain = false;
   for (const it of items) {
-    const c = convert(it.quantity, it.unit, ing.unit, def);
+    const c = convert(it.quantity, it.unit, ing.unit, defOfItem(it, def));
     if (c == null) uncertain = true;
     else have += c;
   }
@@ -372,8 +384,13 @@ export function planIntake(entries: IntakeEntry[], inventory: InventoryItem[], t
     const shelf = shelfDays(mk, loc);
     const expires = e.expires_on !== undefined ? e.expires_on : shelf != null ? addDays(today, shelf) : null;
 
-    const candidates = work.filter((i) => matchKeyOf(i.name, i.ingredient_key) === mk && (!place || i.location === place));
-    candidates.sort((a, b) => Number(b.unit === unit) - Number(a.unit === unit));
+    // frozen and fresh are kept apart: today's shopping must not disappear into the bag in the freezer
+    const candidates = work.filter(
+      (i) =>
+        (matchKeyOf(i.name, i.ingredient_key) === mk || normalizeName(i.name) === normalizeName(e.name)) &&
+        (place ? i.location === place : (i.location === 'freezer') === (loc === 'freezer')),
+    );
+    candidates.sort((a, b) => Number(b.unit === unit) - Number(a.unit === unit) || Number(b.location === loc) - Number(a.location === loc));
     const target = candidates.find((i) => convert(qty, unit, i.unit, def) != null);
     if (target) {
       const add = roundQty(convert(qty, unit, target.unit, def)!);
@@ -423,11 +440,11 @@ export function planCook(match: RecipeMatch): CookLine[] {
     let any = false;
     for (const it of line.items) {
       if (remaining <= 1e-9) break;
-      const avail = convert(it.quantity, it.unit, line.ing.unit, line.def);
+      const avail = convert(it.quantity, it.unit, line.ing.unit, defOfItem(it, line.def));
       if (avail == null) continue;
       const take = Math.min(avail, remaining);
       if (take <= 0) continue;
-      const amount = roundQty(convert(take, line.ing.unit, it.unit, line.def)!);
+      const amount = roundQty(convert(take, line.ing.unit, it.unit, defOfItem(it, line.def))!);
       out.push({ inventory_id: it.id, item: it, line, amount: Math.min(amount, it.quantity), manual: false });
       remaining -= take;
       any = true;

@@ -16,6 +16,7 @@ import { Plate } from '../plate';
 import { Icon, Segmented } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
 import { DishPicker } from './DishPicker';
+import { PotSheet } from './PotSheet';
 import { RecipeSheet } from './RecipeSheet';
 
 type Filter = 'can' | 'almost' | 'all';
@@ -40,9 +41,10 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [pot, setPot] = useState(false);
 
-  const { hideBuiltin, hiddenRecipes } = settings;
-  const recipes = useMemo(() => visibleRecipes(s.recipes, { hideBuiltin, hiddenRecipes }), [s.recipes, hideBuiltin, hiddenRecipes]);
+  const { hideBuiltin, hiddenRecipes, avoid } = settings;
+  const recipes = useMemo(() => visibleRecipes(s.recipes, { hideBuiltin, hiddenRecipes, avoid }), [s.recipes, hideBuiltin, hiddenRecipes, avoid]);
   const ranked = useMemo(
     () => rankRecipes(recipes, s.inventory, { today, assumeStaples: settings.assumeStaples, assumeAromatics: settings.assumeAromatics }),
     [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics],
@@ -143,6 +145,14 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
         </button>
       )}
 
+      {!needle && ranked.length > 0 && s.inventory.some((i) => i.quantity > 0) && (
+        <button className="pick-me" onClick={() => setPot(true)}>
+          <Icon name="pot" size={18} />
+          <span>{t('pot.button')}</span>
+          <Icon name="chevron" size={16} />
+        </button>
+      )}
+
       {shown.length === 0 ? (
         <CookEmpty
           ownOnly={!!hideBuiltin && ranked.length === 0}
@@ -182,6 +192,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
 
       {open && <RecipeSheet recipe={open.recipe} onClose={() => setOpenId(null)} />}
       {editing && <RecipeEditor onClose={() => setEditing(false)} onSaved={(id) => setOpenId(id)} />}
+      {pot && <PotSheet onClose={() => setPot(false)} />}
       {picking && (
         <DishPicker
           heading={t('pick.heading')}

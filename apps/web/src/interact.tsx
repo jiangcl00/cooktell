@@ -232,10 +232,14 @@ export function SwipeRow({
 // Hold-to-repeat stepper
 // ---------------------------------------------------------------------------
 
+/** how far a finger may wander before it is a scroll and not a press */
+const PRESS_SLOP = 8;
+
 /**
- * Press for one step, hold to keep stepping (faster the longer you hold). Steps pile up
+ * Tap for one step, hold to keep stepping (faster the longer you hold). Steps pile up
  * locally and are committed as one change when the finger lifts, so a long hold is one
- * write, not thirty.
+ * write, not thirty. Nothing counts until then: a scroll that happens to start on the
+ * button changes nothing, and one that takes over a hold throws its steps away.
  */
 export function useHoldStep(commit: (delta: number) => void) {
   const [pending, setPending] = useState(0);
@@ -244,24 +248,36 @@ export function useHoldStep(commit: (delta: number) => void) {
   const commitRef = useRef(commit);
   commitRef.current = commit;
 
-  const stop = () => {
+  const press = useRef<{ step: number; x: number; y: number } | null>(null);
+
+  const drop = () => {
     window.clearTimeout(timer.current);
     timer.current = undefined;
-    const d = acc.current;
+    press.current = null;
     acc.current = 0;
     setPending(0);
-    if (d) commitRef.current(d);
   };
 
-  const begin = (step: number) => {
-    stop();
+  const lift = () => {
+    const p = press.current;
+    const d = acc.current || (p ? p.step : 0); // lifted before the hold began: a tap
+    drop();
+    if (d) {
+      if (p && d === p.step) haptic('tick');
+      commitRef.current(d);
+    }
+  };
+
+  const begin = (step: number, x: number, y: number) => {
+    drop();
+    press.current = { step, x, y };
     const tick = (n: number) => {
       acc.current += step;
       setPending(acc.current);
       haptic('tick');
-      timer.current = window.setTimeout(() => tick(n + 1), n === 0 ? 420 : Math.max(60, 160 - n * 8));
+      timer.current = window.setTimeout(() => tick(n + 1), Math.max(60, 160 - n * 8));
     };
-    tick(0);
+    timer.current = window.setTimeout(() => tick(0), 400);
   };
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -271,10 +287,14 @@ export function useHoldStep(commit: (delta: number) => void) {
     onPointerDown: (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       capture(e.currentTarget as HTMLElement, e.pointerId);
-      begin(step);
+      begin(step, e.clientX, e.clientY);
     },
-    onPointerUp: stop,
-    onPointerCancel: stop,
+    onPointerMove: (e: React.PointerEvent) => {
+      const p = press.current;
+      if (p && !acc.current && Math.hypot(e.clientX - p.x, e.clientY - p.y) > PRESS_SLOP) drop();
+    },
+    onPointerUp: lift,
+    onPointerCancel: drop,
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     // keyboard: Enter / Space arrive as a click with no pointer before it
     onClick: (e: React.MouseEvent) => {

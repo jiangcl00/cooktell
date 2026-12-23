@@ -4,6 +4,8 @@ export type Location = 'fridge' | 'freezer' | 'pantry';
 
 export type Category =
   | 'veg'
+  /** 葱姜蒜 */
+  | 'aromatic'
   | 'fruit'
   | 'meat'
   | 'seafood'
@@ -111,6 +113,8 @@ export interface FamilySettings {
   nicknames?: Record<string, string>;
   /** 我家给食材选的分类：见 categoryKey（全家共享） */
   categories?: Record<string, string>;
+  /** 我家不吃的东西：名字（全家共享），见 isAvoided */
+  avoid?: string[];
 }
 
 export interface Family {
@@ -149,6 +153,7 @@ export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   hiddenRecipes: [],
   nicknames: {},
   categories: {},
+  avoid: [],
 };
 
 export function settingsOf(f: Family | null | undefined): Required<FamilySettings> {

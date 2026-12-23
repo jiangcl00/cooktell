@@ -15,6 +15,8 @@ export interface IngredientDef extends Convertible {
   /** typical shelf life in days after purchase (null = long-lasting) */
   shelf?: number | null;
   loc?: Location;
+  /** a cut of this meat: a recipe that asks for 牛肉 takes 牛腱 too, but the pantry keeps them apart */
+  of?: string;
 }
 
 type Extra = Partial<Omit<IngredientDef, 'key' | 'zh' | 'en' | 'cat' | 'unit'>>;
@@ -24,6 +26,7 @@ const d = (key: string, zh: string, en: string, cat: Category, unit: UnitCode, e
 
 export const CATEGORY_DEFAULTS: Record<Category, { loc: Location; shelf: number | null }> = {
   veg: { loc: 'fridge', shelf: 5 },
+  aromatic: { loc: 'fridge', shelf: 14 },
   fruit: { loc: 'fridge', shelf: 7 },
   meat: { loc: 'fridge', shelf: 3 },
   seafood: { loc: 'fridge', shelf: 2 },
@@ -36,7 +39,7 @@ export const CATEGORY_DEFAULTS: Record<Category, { loc: Location; shelf: number 
   unsorted: { loc: 'fridge', shelf: null },
 };
 
-export const CATEGORY_ORDER: Category[] = ['veg', 'meat', 'seafood', 'egg_dairy', 'soy', 'fruit', 'grain', 'dry', 'seasoning', 'other', 'unsorted'];
+export const CATEGORY_ORDER: Category[] = ['veg', 'aromatic', 'meat', 'seafood', 'egg_dairy', 'soy', 'fruit', 'grain', 'dry', 'seasoning', 'other', 'unsorted'];
 
 const S = 'seasoning' as const;
 
@@ -58,9 +61,9 @@ export const INGREDIENTS: IngredientDef[] = [
   d('carrot', '胡萝卜', 'Carrot', 'veg', 'pcs', { alias: ['红萝卜', 'carrots'], per: { pcs: 150, stalk: 150 }, shelf: 14 }),
   d('white_radish', '白萝卜', 'Daikon', 'veg', 'pcs', { alias: ['萝卜', 'radish', 'daikon radish'], per: { pcs: 800, stalk: 800 }, shelf: 14 }),
   d('onion', '洋葱', 'Onion', 'veg', 'pcs', { alias: ['onions'], per: { pcs: 200, head: 200 }, shelf: 30, loc: 'pantry' }),
-  d('scallion', '葱', 'Scallion', 'veg', 'stalk', { alias: ['小葱', '香葱', '大葱', '葱花', '青葱', 'green onion', 'spring onion', 'scallions'], per: { stalk: 15, bunch: 150 }, staple: 'aromatic', shelf: 7 }),
-  d('ginger', '姜', 'Ginger', 'veg', 'piece', { alias: ['生姜', '老姜', '姜片', '姜丝', '姜末'], per: { piece: 20, slice: 3 }, staple: 'aromatic', shelf: 30 }),
-  d('garlic', '蒜', 'Garlic', 'veg', 'clove', { alias: ['大蒜', '蒜头', '蒜瓣', '蒜末', '蒜蓉', 'garlic clove'], per: { clove: 5, head: 50, pcs: 50 }, staple: 'aromatic', shelf: 60, loc: 'pantry' }),
+  d('scallion', '葱', 'Scallion', 'aromatic', 'stalk', { alias: ['小葱', '香葱', '大葱', '葱花', '青葱', 'green onion', 'spring onion', 'scallions'], per: { stalk: 15, bunch: 150 }, staple: 'aromatic', shelf: 7 }),
+  d('ginger', '姜', 'Ginger', 'aromatic', 'piece', { alias: ['生姜', '老姜', '姜片', '姜丝', '姜末'], per: { piece: 20, slice: 3 }, staple: 'aromatic', shelf: 30 }),
+  d('garlic', '蒜', 'Garlic', 'aromatic', 'clove', { alias: ['大蒜', '蒜头', '蒜瓣', '蒜末', '蒜蓉', 'garlic clove'], per: { clove: 5, head: 50, pcs: 50 }, staple: 'aromatic', shelf: 60, loc: 'pantry' }),
   d('shiitake', '香菇', 'Shiitake', 'veg', 'pcs', { alias: ['鲜香菇', '冬菇', '蘑菇', 'mushroom', 'mushrooms', 'shiitake mushroom'], per: { pcs: 20 }, shelf: 5 }),
   d('enoki', '金针菇', 'Enoki', 'veg', 'pack', { alias: ['enoki mushroom'], per: { pack: 150, bag: 150 }, shelf: 5 }),
   d('celery', '芹菜', 'Celery', 'veg', 'g', { alias: ['西芹'], per: { stalk: 50, bunch: 400 }, shelf: 7 }),
@@ -85,19 +88,32 @@ export const INGREDIENTS: IngredientDef[] = [
   d('orange', '橙子', 'Orange', 'fruit', 'pcs', { alias: ['橙', 'oranges'], per: { pcs: 200 }, shelf: 14 }),
 
   // 肉类 meat
-  d('pork', '猪肉', 'Pork', 'meat', 'g', { alias: ['猪瘦肉', '瘦肉', '里脊', '猪里脊', '里脊肉', '肉丝', 'pork loin', 'lean pork'] }),
+  d('pork', '猪肉', 'Pork', 'meat', 'g', { alias: ['猪瘦肉', '瘦肉', '肉丝', 'lean pork'] }),
   d('pork_belly', '五花肉', 'Pork belly', 'meat', 'g', { alias: ['猪五花', '三层肉', '带皮五花肉'], per: { piece: 300 } }),
   d('minced_pork', '猪肉末', 'Ground pork', 'meat', 'g', { alias: ['肉末', '肉馅', '猪肉馅', '猪绞肉', 'minced pork'] }),
   d('pork_ribs', '排骨', 'Pork ribs', 'meat', 'g', { alias: ['猪排骨', '小排', '肋排', 'spare ribs', 'ribs'] }),
-  d('beef', '牛肉', 'Beef', 'meat', 'g', { alias: ['牛里脊', '牛柳', '牛肉片'] }),
+  d('beef', '牛肉', 'Beef', 'meat', 'g', { alias: ['牛肉片'] }),
   d('beef_brisket', '牛腩', 'Beef brisket', 'meat', 'g', { alias: ['brisket'] }),
-  d('lamb', '羊肉', 'Lamb', 'meat', 'g', { alias: ['羊肉片', '羊排', 'mutton'] }),
+  d('lamb', '羊肉', 'Lamb', 'meat', 'g', { alias: ['mutton'] }),
   d('chicken', '鸡肉', 'Chicken', 'meat', 'g', { alias: ['整鸡', '三黄鸡', '鸡块', 'whole chicken'], per: { whole: 1200 } }),
   d('chicken_breast', '鸡胸肉', 'Chicken breast', 'meat', 'g', { alias: ['鸡胸', '鸡脯肉', 'chicken breasts'], per: { piece: 250, pcs: 250 } }),
   d('chicken_thigh', '鸡腿', 'Chicken thigh', 'meat', 'pcs', { alias: ['鸡腿肉', '琵琶腿', '大鸡腿', 'chicken leg', 'drumstick'], per: { pcs: 200, whole: 200 } }),
   d('chicken_wing', '鸡翅', 'Chicken wings', 'meat', 'pcs', { alias: ['鸡中翅', '鸡翅中', '翅中', 'chicken wing', 'wings'], per: { pcs: 40, whole: 40 } }),
   d('sausage', '香肠', 'Chinese sausage', 'meat', 'stalk', { alias: ['腊肠', '广式香肠', 'sausage', 'sausages'], per: { stalk: 50, pcs: 50 }, shelf: 60 }),
   d('ham', '火腿', 'Ham', 'meat', 'g', { alias: ['火腿肠', '午餐肉', 'spam'], per: { stalk: 50, pcs: 50, can: 340 }, shelf: 30 }),
+  d('pork_tenderloin', '猪里脊', 'Pork tenderloin', 'meat', 'g', { of: 'pork', alias: ['里脊', '里脊肉', 'pork loin'], per: { strip: 400, piece: 300 } }),
+  d('pork_shoulder', '梅花肉', 'Pork shoulder', 'meat', 'g', { of: 'pork', alias: ['梅肉', '猪梅花肉', '猪梅肉', '前腿肉'], per: { piece: 400 } }),
+  d('pork_leg', '后腿肉', 'Pork leg', 'meat', 'g', { of: 'pork', alias: ['猪后腿肉', '猪腿肉'], per: { piece: 400 } }),
+  d('pork_trotter', '猪蹄', 'Pork trotters', 'meat', 'pcs', { alias: ['猪手', '猪脚'], per: { pcs: 600, whole: 600 } }),
+  d('beef_shank', '牛腱', 'Beef shank', 'meat', 'g', { of: 'beef', alias: ['牛腱子', '牛腱肉', '牛腱子肉'], per: { pcs: 500, piece: 500, strip: 500 } }),
+  d('beef_tenderloin', '牛里脊', 'Beef tenderloin', 'meat', 'g', { of: 'beef', alias: ['牛柳', '牛里脊肉'], per: { strip: 500, piece: 300 } }),
+  d('beef_steak', '牛排', 'Steak', 'meat', 'piece', { of: 'beef', alias: ['西冷', '眼肉', '肉眼', '菲力', 'beef steak'], per: { piece: 200, pcs: 200 } }),
+  d('beef_rolls', '肥牛', 'Sliced beef (hot pot)', 'meat', 'g', { of: 'beef', alias: ['肥牛卷', '肥牛片', '牛肉卷', 'beef rolls'], per: { box: 400, pack: 400, bag: 400 } }),
+  d('beef_ribs', '牛仔骨', 'Beef short ribs', 'meat', 'g', { alias: ['牛排骨', '牛小排', '牛肋条', 'short ribs'], per: { piece: 100, pcs: 100 } }),
+  d('lamb_rolls', '羊肉卷', 'Sliced lamb (hot pot)', 'meat', 'g', { of: 'lamb', alias: ['羊肉片', 'lamb rolls'], per: { box: 400, pack: 400, bag: 400 } }),
+  d('lamb_chop', '羊排', 'Lamb chops', 'meat', 'g', { alias: ['羊小排', 'lamb chop'], per: { piece: 100, pcs: 100 } }),
+  d('lamb_leg', '羊腿肉', 'Leg of lamb', 'meat', 'g', { of: 'lamb', alias: ['羊腿', '羊后腿'], per: { whole: 2000, pcs: 2000 } }),
+  d('chicken_feet', '鸡爪', 'Chicken feet', 'meat', 'pcs', { alias: ['凤爪', '鸡脚'], per: { pcs: 35, whole: 35 } }),
   d('bacon', '培根', 'Bacon', 'meat', 'slice', { per: { slice: 15, pack: 150 }, shelf: 10 }),
 
   // 水产 seafood
@@ -188,6 +204,26 @@ export const INGREDIENTS: IngredientDef[] = [
 ];
 
 const BY_KEY = new Map(INGREDIENTS.map((i) => [i.key, i]));
+
+/** what to offer when someone just says "牛肉": the cuts shops sell, most common first */
+const CUTS: Record<string, string[]> = {
+  pork: ['pork_belly', 'pork_ribs', 'pork_tenderloin', 'pork_shoulder', 'pork_leg', 'minced_pork', 'pork_trotter'],
+  beef: ['beef_shank', 'beef_brisket', 'beef_steak', 'beef_rolls', 'beef_tenderloin', 'beef_ribs'],
+  lamb: ['lamb_rolls', 'lamb_chop', 'lamb_leg'],
+  chicken: ['chicken_wing', 'chicken_thigh', 'chicken_breast', 'chicken_feet'],
+};
+const MEAT_WORDS: Record<string, string> = { 猪: 'pork', 牛: 'beef', 羊: 'lamb', 鸡: 'chicken' };
+
+/** The more specific kinds of a meat named only in general, or none. */
+export function cutsOf(name: string, key?: string | null): IngredientDef[] {
+  const k = key ?? MEAT_WORDS[name.trim()] ?? resolveIngredientKey(name);
+  return (k && CUTS[k] ? CUTS[k] : []).map((c) => BY_KEY.get(c)!);
+}
+
+/** Can stock of `have` be used where a recipe says `need`? The same thing, or a cut of it, either way round. */
+export function canStandIn(need: string, have: string): boolean {
+  return need === have || BY_KEY.get(have)?.of === need || BY_KEY.get(need)?.of === have;
+}
 
 /** Lower-case, strip whitespace and punctuation used around names. */
 export function normalizeName(s: string): string {
@@ -332,6 +368,28 @@ export function usualCategory(item: { name: string; ingredient_key?: string | nu
 /** Category of an item: what the family chose, else the usual one. */
 export function categoryOfItem(item: { name: string; ingredient_key?: string | null }): Category {
   return chosenCategory(categoryKey(item)) ?? usualCategory(item);
+}
+
+/**
+ * Is this ingredient on the family's list of things it does not eat? Covers the same thing under another name, every
+ * cut of a meat, and names that contain it (虾 → 虾皮). One character only counts inside the names of meat, fish and
+ * dried goods, or 葱 would rule out 洋葱 and 牛 would rule out 牛奶.
+ */
+export function isAvoided(item: { name: string; ingredient_key?: string | null; key?: string | null }, avoid: readonly string[] | undefined): boolean {
+  if (!avoid?.length) return false;
+  const it = { name: item.name, ingredient_key: item.ingredient_key ?? item.key };
+  const key = categoryKey(it);
+  const cat = usualCategory(it);
+  const names = [item.name, getIngredient(key)?.zh ?? '', getIngredient(key)?.en ?? ''].map(normalizeName);
+  return avoid.some((a) => {
+    const w = normalizeName(a);
+    if (!w) return false;
+    if (/^(海鲜|水产|seafood)$/.test(w)) return cat === 'seafood' || key === 'dried_shrimp' || key === 'dried_scallop' || key === 'oyster_sauce';
+    const ak = categoryKey({ name: a });
+    if (ak === key || cutsOf(a).some((c) => c.key === key) || (getIngredient(key)?.of ?? '-') === ak) return true;
+    if (/^[a-z]+$/.test(w)) return false;
+    return names.some((n) => n.includes(w)) && (w.length > 1 || ['meat', 'seafood', 'dry'].includes(cat));
+  });
 }
 
 /** Autocomplete over the catalog (both languages + aliases). */

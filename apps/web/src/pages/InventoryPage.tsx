@@ -1,4 +1,5 @@
 import {
+  categoryKey,
   categoryOfItem,
   CATEGORY_ORDER,
   expiryState,
@@ -41,7 +42,7 @@ export function ExpiryBadge({ item }: { item: Pick<InventoryItem, 'expires_on'> 
 
 export function InventoryPage() {
   const s = useFamily();
-  const { t, name, ago } = useI18n();
+  const { t, name, ago, amount, list } = useI18n();
   const who = useWho();
   const run = useRun();
   const { toast } = useFeedback();
@@ -71,7 +72,14 @@ export function InventoryPage() {
   }, [fresh]);
 
   const inStock = s.inventory.filter((i) => i.quantity > 0);
-  const usedUp = s.inventory.filter((i) => !(i.quantity > 0));
+  // the same thing kept in several places: every row says what is in the others
+  const byKey = new Map<string, InventoryItem[]>();
+  for (const i of inStock) byKey.set(categoryKey(i), [...(byKey.get(categoryKey(i)) ?? []), i]);
+  const elsewhere = (i: InventoryItem) => {
+    const rest = (byKey.get(categoryKey(i)) ?? []).filter((x) => x.id !== i.id && x.location !== i.location);
+    return rest.length ? t('inv.alsoIn', { list: list(rest.map((x) => `${t(`inv.loc.${x.location}`)} ${amount(x.quantity, x.unit)}`)) }) : null;
+  };
+  const usedUp = s.inventory.filter((i) => !(i.quantity > 0) && !byKey.has(categoryKey(i)));
   const counts = useMemo(() => {
     const c: Record<LocFilter, number> = { all: inStock.length, fridge: 0, freezer: 0, pantry: 0 };
     for (const i of inStock) c[i.location]++;
@@ -85,7 +93,8 @@ export function InventoryPage() {
   async function add(text: string): Promise<boolean> {
     const parsed = parseItemList(text);
     if (!parsed.length) return false;
-    return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: loc === 'all' ? null : loc })));
+    if (loc !== 'all' && parsed.some((p) => p.location && p.location !== loc)) setLoc('all'); // show where it went
+    return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? (loc === 'all' ? null : loc) })));
   }
 
   async function intake(entries: IntakeEntry[]): Promise<boolean> {
@@ -117,6 +126,7 @@ export function InventoryPage() {
   const subOf = (i: InventoryItem) =>
     [
       loc === 'all' ? t(`inv.loc.${i.location}` as 'inv.loc.fridge') : null,
+      elsewhere(i),
       i.note,
       i.updated_by && i.updated_by !== s.userId ? t('item.updated', { who: who(i.updated_by), when: ago(i.updated_at) }) : null,
     ]

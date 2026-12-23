@@ -2,6 +2,7 @@ import {
   addDays,
   dayLabel,
   indexInventory,
+  isAvoided,
   matchRecipe,
   missingAsWants,
   netOfList,
@@ -229,7 +230,9 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
             </span>
             <span className="grow">
               {lineName(l)}
-              {l.ing.optional && <span className="muted small"> · {t('recipe.optional')}</span>}
+              {l.ing.optional && (
+                <span className="muted small"> · {isAvoided(l.ing, settings.avoid) ? t('avoid.leaveOut') : t('recipe.optional')}</span>
+              )}
             </span>
             <span className="need">{amount(l.need, l.ing.unit)}</span>
             <span className="status small">

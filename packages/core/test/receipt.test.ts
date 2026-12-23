@@ -73,6 +73,11 @@ SUBTOTAL 159.52`;
       ['Tuna roll', 1, null], ['Lemon cake', 1, null], ['bread', 1, 'bag'], ['milk', 1, 'bottle'], ['egg', 24, 'pcs'], ['lamb_rolls', 3, 'box'], ['pork_ribs', 1, 'pack'],
     ]);
   });
+  it('puts back lost gaps between words, and a zero read as the letter O', () => {
+    expect(read('COSTCO WHOLESALE\nE 1136340 ATLSALMON 28.71 E\nE 782796 ORG WHLMLK 11.99 E\nE 9211 YELLOW ONION 1OLB 6.49 E\nE 123456 CHEESECAKE 9.99 E')).toEqual([
+      ['salmon', 1, 'pack'], ['milk', 1, 'bottle'], ['onion', 10, 'lb'], ['Cheesecake', 1, null],
+    ]);
+  });
   it('knows A2 milk whatever became of ORG', () => {
     expect(read('COSTCO WHOLESALE\n1462714 KS OR A2 PR 14.39\n1462714 KS ORG A2 PR 14.39')).toEqual([['milk', 2, 'bottle']]);
   });

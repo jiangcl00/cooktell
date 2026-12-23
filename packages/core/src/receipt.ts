@@ -105,16 +105,27 @@ const SIZE_UNIT: Record<string, [UnitCode, number]> = {
 };
 const SIZE = /(?:^|\s)(\d+(?:\.\d+)?)\s?(LBS?|OZ|KG|G|ML|LTR|L|GAL|QT|CT|DZ|DOZ)(?=\s|$)/;
 
+let known: Set<string> | null = null;
+/** all the words a till may print that mean something here */
+const knownWords = () =>
+  (known ??= new Set([
+    ...SHORT.keys(), ...SHORT.values(), ...EXTRAS, ...Object.keys(PHRASES).flatMap(words),
+    ...INGREDIENTS.flatMap((i) => [i.en, ...(i.alias ?? [])]).flatMap((x) => words(x.toUpperCase())),
+  ]));
+
+/** "ATLSALMON" → "ATL SALMON": faint gaps between words are easily lost */
+function unglue(w: string): string[] {
+  const all = knownWords();
+  if (w.length < 6 || !/^[A-Z]+$/.test(w) || all.has(w)) return [w];
+  for (let i = 3; i <= w.length - 3; i++) if (all.has(w.slice(0, i)) && all.has(w.slice(i))) return [w.slice(0, i), w.slice(i)];
+  return [w];
+}
+
 let vocabulary: string[] | null = null;
 /** One misread letter in a long word ("HUSHROOMS") is put right when only one word comes close. */
 function spell(w: string): string {
   if (w.length < 6 || !/^[A-Z]+$/.test(w)) return w;
-  vocabulary ??= [
-    ...new Set([
-      ...SHORT.keys(), ...SHORT.values(), ...EXTRAS, ...Object.keys(PHRASES).flatMap(words),
-      ...INGREDIENTS.flatMap((i) => [i.en, ...(i.alias ?? [])]).flatMap((x) => words(x.toUpperCase())),
-    ]),
-  ].filter((x) => x.length >= 6 && /^[A-Z]+$/.test(x));
+  vocabulary ??= [...knownWords()].filter((x) => x.length >= 6 && /^[A-Z]+$/.test(x));
   if (vocabulary.includes(w)) return w;
   const near = vocabulary.filter((v) => v.length === w.length && [...v].filter((c, i) => c !== w[i]).length === 1);
   return near.length === 1 ? near[0] : w;
@@ -134,10 +145,9 @@ function apart(a: string, b: string): number {
 function understand(raw: string): { name: string; key: string | null; size: { qty: number; unit: UnitCode } | null; frozen: boolean } {
   const m = SIZE.exec(raw);
   const size = m ? { qty: Number(m[1]) * SIZE_UNIT[m[2]][1], unit: SIZE_UNIT[m[2]][0] } : null;
-  const full = words(m ? raw.replace(m[0], ' ') : raw)
-    .map(spell)
-    .map((w) => SHORT.get(w) ?? w)
-    .filter((w, _i, all) => !BRANDS.has(w) || all.length === 1);
+  const expand = (ws: string[]) => ws.map(spell).map((w) => SHORT.get(w) ?? w).filter((w, _i, all) => !BRANDS.has(w) || all.length === 1);
+  const printed = words(m ? raw.replace(m[0], ' ') : raw);
+  const full = expand(printed);
   const find = (ws: string[]) => {
     const s = ws.join(' ');
     if (/\bA2 (?:PR|PROTEIN|WHL|WHOLE|2%|MILK)\b/.test(s)) return 'milk'; // nothing else is sold as A2
@@ -147,7 +157,8 @@ function understand(raw: string): { name: string; key: string | null; size: { qt
     return close ? PHRASES[close] : null;
   };
   // the whole name has to fit: "ORANGE JUICE" is no orange and "BANANA CHIPS" are no bananas
-  const key = find(full) ?? find(full.filter((w) => !EXTRAS.has(w) && !/^\d+%?$|^\d+\/\d+$/.test(w)));
+  const match = (ws: string[]) => find(ws) ?? find(ws.filter((w) => !EXTRAS.has(w) && !/^\d+%?$|^\d+\/\d+$/.test(w)));
+  const key = match(full) ?? match(expand(printed.flatMap(unglue)));
   const text = full.join(' ').toLowerCase();
   return { name: key ? raw : text.charAt(0).toUpperCase() + text.slice(1), key, size, frozen: FROZEN.test(raw) };
 }
@@ -288,6 +299,8 @@ const tidy = (line: string) =>
     .toUpperCase()
     // zeros read for the letter O, in words that have no other digit
     .replace(/[A-Z0-9]{3,}/g, (w) => (/[A-Z].*[A-Z]/.test(w) && !/[1-9]/.test(w) ? w.replace(/0/g, 'O') : w))
+    // and the other way round in amounts: "1OLB"
+    .replace(/\b(\d+)O(?=\s?(?:LBS?|OZ|CT)\b)/g, '$10')
     .replace(/[*|]+/g, ' ')
     .trim();
 

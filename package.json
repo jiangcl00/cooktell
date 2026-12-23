@@ -12,6 +12,10 @@
     "build": "npm run build -w @cooktell/web",
     "preview": "npm run preview -w @cooktell/web",
     "test": "npm run test -w @cooktell/core",
-    "typecheck": "npm run typecheck -w @cooktell/core && npm run typecheck -w @cooktell/web"
+    "typecheck": "npm run typecheck -w @cooktell/core && npm run typecheck -w @cooktell/web",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

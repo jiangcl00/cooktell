@@ -11,3 +11,7 @@ dist/
 
 # how feedback is handled; stays on this computer
 docs/feedback-review.md
+
+# browser tests
+dist-e2e/
+e2e/results/

@@ -40,8 +40,11 @@ npm run dev
 打开 http://localhost:5173 。没有配置 Supabase 时使用本地演示数据。
 
 ```bash
-npm test
+npm test          # 逻辑和数据库测试
+npm run test:e2e  # 在 Chrome 里点一遍页面，需要已安装 Chrome
 ```
+
+推送到 `main` 时会自动运行全部测试，通过后才发布。
 
 ## 自己部署
 

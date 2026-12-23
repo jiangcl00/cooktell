@@ -5,6 +5,7 @@ import {
   dishKinds,
   indexInventory,
   isAvoided,
+  isSeasoningLine,
   matchRecipe,
   missingAsWants,
   netOfList,
@@ -126,6 +127,45 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
     if (!(await confirm(t('recipe.deleteConfirm', { title: dishTitle }), { danger: true, ok: t('common.delete') }))) return;
     if (await run({ t: 'recipe.delete', id: recipe.id })) onClose();
   }
+
+  const lineRow = (l: LineMatch, i: number) => (
+    <li key={i} className={`line ${l.state}`}>
+      <span className="dot" aria-hidden="true">
+        {l.state === 'ok' || l.state === 'assumed' ? <Icon name="check" size={14} /> : l.state === 'skip' ? '·' : <Icon name="x" size={14} />}
+      </span>
+      <span className="grow">
+        {lineName(l)}
+        {l.state === 'ok' && portionsFor(l) && <small className="take-portions">{portionsFor(l)}</small>}
+        {l.ing.optional && (
+          <span className="muted small"> · {isAvoided(l.ing, settings.avoid) ? t('avoid.leaveOut') : t('recipe.optional')}</span>
+        )}
+      </span>
+      <span className="need">{amount(l.need, l.ing.unit)}</span>
+      <span className="status small">
+        {l.state === 'ok' &&
+          (l.uncertain
+            ? t('recipe.uncertain')
+            : l.need != null && l.have != null
+              ? t('recipe.have', { amt: amount(l.have, l.ing.unit) })
+              : t('recipe.have', { amt: amount(l.items.reduce((sum, it) => sum + (it.unit === l.items[0].unit ? it.quantity : 0), 0), l.items[0]?.unit) }))}
+        {l.state === 'assumed' && t('recipe.assumed')}
+        {l.state === 'short' && t('recipe.short', { amt: amount(l.deficit, l.ing.unit) })}
+        {l.state === 'missing' && t('recipe.missing')}
+        {m.missing.includes(l) &&
+        (wantOf(l).listed ? (
+          <span className="line-listed" title={t('recipe.onList')} aria-label={t('recipe.onList')}>
+            <Icon name="cart" size={15} />
+            <Icon name="check" size={11} />
+          </span>
+        ) : (
+          <button className="line-add" onClick={() => addOne(l)} aria-label={t('recipe.addOne', { name: lineName(l) })} title={t('recipe.addOne', { name: lineName(l) })}>
+            <Icon name="cart" size={15} />
+            <Icon name="plus" size={11} />
+          </button>
+        ))}
+      </span>
+    </li>
+  );
 
   return (
     <Sheet
@@ -251,47 +291,17 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
         </div>
       </div>
 
-      <h4 className="section-title">{t('recipe.ingredients')}</h4>
-      <ul className="lines">
-        {m.lines.map((l, i) => (
-          <li key={i} className={`line ${l.state}`}>
-            <span className="dot" aria-hidden="true">
-              {l.state === 'ok' || l.state === 'assumed' ? <Icon name="check" size={14} /> : l.state === 'skip' ? '·' : <Icon name="x" size={14} />}
-            </span>
-            <span className="grow">
-              {lineName(l)}
-              {l.state === 'ok' && portionsFor(l) && <small className="take-portions">{portionsFor(l)}</small>}
-              {l.ing.optional && (
-                <span className="muted small"> · {isAvoided(l.ing, settings.avoid) ? t('avoid.leaveOut') : t('recipe.optional')}</span>
-              )}
-            </span>
-            <span className="need">{amount(l.need, l.ing.unit)}</span>
-            <span className="status small">
-              {l.state === 'ok' &&
-                (l.uncertain
-                  ? t('recipe.uncertain')
-                  : l.need != null && l.have != null
-                    ? t('recipe.have', { amt: amount(l.have, l.ing.unit) })
-                    : t('recipe.have', { amt: amount(l.items.reduce((sum, it) => sum + (it.unit === l.items[0].unit ? it.quantity : 0), 0), l.items[0]?.unit) }))}
-              {l.state === 'assumed' && t('recipe.assumed')}
-              {l.state === 'short' && t('recipe.short', { amt: amount(l.deficit, l.ing.unit) })}
-              {l.state === 'missing' && t('recipe.missing')}
-              {m.missing.includes(l) &&
-              (wantOf(l).listed ? (
-                <span className="line-listed" title={t('recipe.onList')} aria-label={t('recipe.onList')}>
-                  <Icon name="cart" size={15} />
-                  <Icon name="check" size={11} />
-                </span>
-              ) : (
-                <button className="line-add" onClick={() => addOne(l)} aria-label={t('recipe.addOne', { name: lineName(l) })} title={t('recipe.addOne', { name: lineName(l) })}>
-                  <Icon name="cart" size={15} />
-                  <Icon name="plus" size={11} />
-                </button>
-              ))}
-            </span>
-          </li>
+      {[
+        { heading: t('recipe.ingredients'), lines: m.lines.filter((l) => !isSeasoningLine(l)) },
+        { heading: t('cat.seasoning'), lines: m.lines.filter(isSeasoningLine) },
+      ]
+        .filter((g) => g.lines.length > 0)
+        .map((g) => (
+          <section key={g.heading} className="lines-box" aria-label={g.heading}>
+            <h4 className="section-title">{g.heading}</h4>
+            <ul className="lines">{g.lines.map(lineRow)}</ul>
+          </section>
         ))}
-      </ul>
 
       <div className="row between steps-head">
         <h4 className="section-title">{t('recipe.steps')}</h4>

@@ -22,6 +22,16 @@ test('what a dish lacks goes on the shopping list, once', async ({ app }) => {
   await expect(toBuy(app, '茄子')).toContainText('地三鲜');
 });
 
+test('a recipe lists its seasonings in a box of their own', async ({ app }) => {
+  await openDish(app, '地三鲜');
+  const food = sheet(app).getByRole('region', { name: '食材' });
+  const seasonings = sheet(app).getByRole('region', { name: '调味料' });
+  await expect(food).toContainText('茄子');
+  await expect(food).not.toContainText('生抽');
+  await expect(seasonings).toContainText('生抽');
+  await expect(seasonings).not.toContainText('茄子');
+});
+
 test('plans a dish, buys what it lacks, cooks it from the plan', async ({ app }) => {
   await tab(app, '菜单');
   await day(app, 0).getByRole('button', { name: /加菜/ }).click();

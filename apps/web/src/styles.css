@@ -1130,6 +1130,17 @@ button.chip:hover {
   border-bottom: 1px solid var(--line);
 }
 
+.lines-box {
+  margin-top: 10px;
+  padding: 2px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.lines-box .line:last-child {
+  border-bottom: 0;
+}
+
 .line .dot {
   width: 22px;
   height: 22px;

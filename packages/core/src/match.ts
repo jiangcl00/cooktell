@@ -65,6 +65,11 @@ export interface LineMatch {
   items: InventoryItem[];
 }
 
+/** 生抽, 糖, 豆瓣酱…: the family's own category counts, as it does in the stock */
+export function isSeasoningLine(l: Pick<LineMatch, 'ing'>): boolean {
+  return categoryOfItem({ name: l.ing.name, ingredient_key: l.ing.key }) === 'seasoning';
+}
+
 export interface RecipeMatch {
   recipe: Recipe;
   scale: number;

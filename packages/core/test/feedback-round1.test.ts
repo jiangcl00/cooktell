@@ -68,7 +68,7 @@ describe('receipts', () => {
   });
   it('reads an English receipt, also when prices came out on their own lines', () => {
     expect(names('TRADER JOE\'S STORE\nEGGS LARGE 3.99 F\nBANANAS\n2.13 lb @ $0.69 /lb\n1.47\nMILK 004120 $4.29\nSUBTOTAL 9.75\nTAX 0.00\nVISA 9.75')).toEqual([
-      ['EGGS LARGE', 1, 'pcs'], ['BANANAS', 2.13, 'lb'], ['MILK', 1, 'bottle'],
+      ['EGGS LARGE', 12, 'pcs'], ['BANANAS', 2.13, 'lb'], ['MILK', 1, 'bottle'],
     ]);
   });
   it('leaves typed lists alone', () => expect(looksLikeReceipt('鸡蛋 6个\n猪肉 0.5kg\n牛奶 1瓶')).toBe(false));

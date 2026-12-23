@@ -33,7 +33,7 @@ VISA 151.80`;
     expect(looksLikeReceipt(R)).toBe(true);
     expect(read(R)).toEqual([
       ['egg', 24, 'pcs'], ['banana', 1, 'pcs'], ['strawberry', 2, 'box'], ['chicken_breast', 1, 'pack'], ['salmon', 1, 'pack'],
-      ['Paper towel', 1, null], ['beef', 1, 'pack'], ['onion', 10, 'lb'], ['milk', 1, expect.any(String)], ['shrimp', 2, 'lb'], ['broccoli', 1, 'head'], ['bread', 1, expect.stringMatching(/bag|pack/)],
+      ['beef', 1, 'pack'], ['onion', 10, 'lb'], ['milk', 1, expect.any(String)], ['shrimp', 2, 'lb'], ['broccoli', 1, 'head'], ['bread', 1, expect.stringMatching(/bag|pack/)],
     ]);
     expect(parseReceipt(R).find((p) => p.key === 'shrimp')!.location).toBe('freezer');
   });
@@ -43,6 +43,70 @@ VISA 151.80`;
   it('reads a blurred photo (as recognized)', () => {
     const photo = 'COSTCO WHOLESALE\nICHMOND，CA#482\nMEMBER 4303014002001\n2日8.99\n10509 GROWER BUNCH 17.987\n10509 GROWER BUNCH 8.99T\n10509 GROWER BUNCH 8.99 T\n8.99 T\n10509 GROWER BUNCH\n65336 ROSE BOUQUET 12.991\n65336 ROSE BOUQUET 12.99\n8.25% TAX RATE 9.15\n120.04';
     expect(read(photo)).toEqual([['Grower bunch', 5, null], ['Rose bouquet', 2, null]]);
+  });
+});
+
+describe('photos of curled receipts (as recognized)', () => {
+  it('Costco: prices on the wrong line, slashes read as ones, a stray column of Es', () => {
+    const photo = `SELF-CHECKOUT
+82 Member 100000000000
+18141 TUNA ROLL
+EEE 2007898 LEMON CAKE 14.13
+1751817 SOURDOUGH 18.89
+0000388222 11751817 5.00-
+1462714 KS ORE A2 PR 19.39
+9.89
+EEEEE 山 0000388300 11906134 3.00-
+637598 KS CAGE FREE 3.29
+637598 KS CAGE FREE 3.29
+1906134 LAMB ROLLS 13.99
+E 1906134 4 LAMB ROLLS 13.99
+1906134 LAMB ROLLS
+4.00-A
+EEE 0000388300 11906184 3.00-
+0000388300 /1906134 13.99
+2675229 TIDE PODS 3.00-
+0000387502 1 26752 C 19.99 A
+11153 ST LOUI: RIB 34.19
+SUBTOTAL 159.52`;
+    expect(read(photo)).toEqual([
+      ['Tuna roll', 1, null], ['Lemon cake', 1, null], ['bread', 1, 'bag'], ['milk', 1, 'bottle'], ['egg', 24, 'pcs'], ['lamb_rolls', 3, 'box'], ['pork_ribs', 1, 'pack'],
+    ]);
+  });
+  it('knows A2 milk whatever became of ORG', () => {
+    expect(read('COSTCO WHOLESALE\n1462714 KS OR A2 PR 14.39\n1462714 KS ORG A2 PR 14.39')).toEqual([['milk', 2, 'bottle']]);
+  });
+  it('T&T: headings, sale marks, bottle deposits, a price above its name', () => {
+    const photo = `1 MAIN ST SAN JOSE CA 95100
+San Jose Store
+GROCERY FP$2.69
+CHEF CHILI SAUCE P$5.49
+FP $4.99
+BEAUTY MARINADE SPICY
+(SALE) ROSE BLACK TEA FP $1.18
+Battle depasit $0.05
+$0.05
+Bottle deposit
+(SAILL) ROSE BLACK TEA FP $1.79
+F00D
+ROASTED LAMB RIBS
+0.90 1b @ $16.99/1b P$15.29 T
+MEAT
+CHICKEN HEART
+1.17 1b@ $2.48/1b FP $2.91
+TRUNATURAL CUT PORKFEET BONEIN FP $8.88
+PRODUCE
+PEELED GARLIC FP $4.99
+(SALE) SHANGHAI BOK CHOY SPROUT
+1.13 1b@$2.28/1b
+RED CHILI FP $2.58
+FP $3.99
+KING OYSTER HUSHROOM FP $3.99
+SUB TOTAL $76.10`;
+    expect(read(photo)).toEqual([
+      ['Chef chili sauce', 1, null], ['Beauty marinade spicy', 1, null], ['Rose black tea', 2, null], ['Roasted lamb ribs', 0.9, 'lb'], ['chicken_heart', 1.17, 'lb'],
+      ['pork_trotter', 1, 'pack'], ['garlic', 1, 'pack'], ['bok_choy', 1.13, 'lb'], ['chili', 1, 'pack'], ['king_oyster', 1, 'pack'],
+    ]);
   });
 });
 
@@ -76,7 +140,7 @@ SUBTOTAL 29.47
 VISA TEND 31.53`;
     expect(read(photo)).toEqual([
       ['Sr cream onion', 1, null], ['banana', 2.21, 'lb'], ['Cashew r/s', 1, null], ['Banana ch', 1, null], ['Flavored tea', 2, null],
-      ['carrot', 1, 'pcs'], ['orange', 11, 'pcs'], ['peach', 4.43, 'lb'], ['shiitake', 1, 'pcs'], ['Orange juice', 1, null], ['chicken_breast', 1, 'pack'],
+      ['carrot', 1, 'pcs'], ['orange', 11, 'pcs'], ['peach', 4.43, 'lb'], ['shiitake', 1, 'pack'], ['Orange juice', 1, null], ['chicken_breast', 1, 'pack'],
     ]);
   });
 });

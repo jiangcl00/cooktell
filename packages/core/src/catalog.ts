@@ -65,6 +65,7 @@ export const INGREDIENTS: IngredientDef[] = [
   d('ginger', '姜', 'Ginger', 'aromatic', 'piece', { alias: ['生姜', '老姜', '姜片', '姜丝', '姜末'], per: { piece: 20, slice: 3 }, staple: 'aromatic', shelf: 30 }),
   d('garlic', '蒜', 'Garlic', 'aromatic', 'clove', { alias: ['大蒜', '蒜头', '蒜瓣', '蒜末', '蒜蓉', 'garlic clove'], per: { clove: 5, head: 50, pcs: 50 }, staple: 'aromatic', shelf: 60, loc: 'pantry' }),
   d('shiitake', '香菇', 'Shiitake', 'veg', 'pcs', { alias: ['鲜香菇', '冬菇', '蘑菇', 'mushroom', 'mushrooms', 'shiitake mushroom'], per: { pcs: 20 }, shelf: 5 }),
+  d('king_oyster', '杏鲍菇', 'King oyster mushroom', 'veg', 'pcs', { alias: ['king oyster', 'king trumpet mushroom'], per: { pcs: 80, pack: 250 }, shelf: 7 }),
   d('enoki', '金针菇', 'Enoki', 'veg', 'pack', { alias: ['enoki mushroom'], per: { pack: 150, bag: 150 }, shelf: 5 }),
   d('celery', '芹菜', 'Celery', 'veg', 'g', { alias: ['西芹'], per: { stalk: 50, bunch: 400 }, shelf: 7 }),
   d('chive', '韭菜', 'Garlic chives', 'veg', 'g', { alias: ['chinese chives', 'chives'], per: { bunch: 250 }, shelf: 3 }),
@@ -120,6 +121,7 @@ export const INGREDIENTS: IngredientDef[] = [
   d('lamb_rolls', '羊肉卷', 'Sliced lamb (hot pot)', 'meat', 'g', { of: 'lamb', alias: ['羊肉片', 'lamb rolls'], per: { box: 400, pack: 400, bag: 400 } }),
   d('lamb_chop', '羊排', 'Lamb chops', 'meat', 'g', { alias: ['羊小排', 'lamb chop'], per: { piece: 100, pcs: 100 } }),
   d('lamb_leg', '羊腿肉', 'Leg of lamb', 'meat', 'g', { of: 'lamb', alias: ['羊腿', '羊后腿'], per: { whole: 2000, pcs: 2000 } }),
+  d('chicken_heart', '鸡心', 'Chicken hearts', 'meat', 'g', { alias: ['chicken heart'], per: { pcs: 10, pack: 450 }, shelf: 2 }),
   d('chicken_feet', '鸡爪', 'Chicken feet', 'meat', 'pcs', { alias: ['凤爪', '鸡脚'], per: { pcs: 35, whole: 35 } }),
   d('bacon', '培根', 'Bacon', 'meat', 'slice', { per: { slice: 15, pack: 150 }, shelf: 10 }),
 

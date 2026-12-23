@@ -455,7 +455,7 @@ export function Segmented<T extends string>({
   tabs?: boolean;
 }) {
   return (
-    <div className={`segmented${small ? ' small' : ''}${tabs ? ' tabs' : ''}`} role="tablist">
+    <div className={`segmented${small ? ' small' : ''}${tabs ? ' tabs' : ''}${options.length > 4 ? ' many' : ''}`} role="tablist">
       {options.map((o) => (
         <button key={o.value} role="tab" aria-selected={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
           {o.label}

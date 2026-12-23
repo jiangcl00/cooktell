@@ -28,7 +28,8 @@ import { AddManySheet } from './AddManySheet';
 import { categoryColor, FoodTile } from '../tile';
 import { ItemSheet } from './ItemSheet';
 
-type LocFilter = 'all' | Location;
+/** the places, and the seasonings wherever they are */
+type LocFilter = 'all' | Location | 'seasoning';
 type SortMode = 'expiry' | 'category';
 
 export function ExpiryBadge({ item }: { item: Pick<InventoryItem, 'expires_on'> }) {
@@ -49,6 +50,7 @@ export function InventoryPage() {
   const undo = useUndo();
   const today = useToday();
   const [loc, setLoc] = useState<LocFilter>('all');
+  const place: Location | null = loc === 'all' || loc === 'seasoning' ? null : loc;
   const [sort, setSort] = useState<SortMode>('expiry');
   const [editId, setEditId] = useState<string | null>(null);
   const [addingMany, setAddingMany] = useState(false);
@@ -81,20 +83,25 @@ export function InventoryPage() {
   };
   const usedUp = s.inventory.filter((i) => !(i.quantity > 0) && !byKey.has(categoryKey(i)));
   const counts = useMemo(() => {
-    const c: Record<LocFilter, number> = { all: inStock.length, fridge: 0, freezer: 0, pantry: 0 };
-    for (const i of inStock) c[i.location]++;
+    const c: Record<LocFilter, number> = { all: inStock.length, fridge: 0, freezer: 0, pantry: 0, seasoning: 0 };
+    for (const i of inStock) {
+      c[i.location]++;
+      if (categoryOfItem(i) === 'seasoning') c.seasoning++;
+    }
     return c;
   }, [inStock]);
   const visible = sortInventory(
-    inStock.filter((i) => loc === 'all' || i.location === loc),
+    inStock.filter((i) => (loc === 'seasoning' ? categoryOfItem(i) === 'seasoning' : !place || i.location === place)),
     sort,
   );
 
   async function add(text: string): Promise<boolean> {
     const parsed = parseItemList(text);
     if (!parsed.length) return false;
-    if (loc !== 'all' && parsed.some((p) => p.location && p.location !== loc)) setLoc('all'); // show where it went
-    return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? (loc === 'all' ? null : loc) })));
+    const elsewhere = (p: (typeof parsed)[number]) =>
+      loc === 'seasoning' ? categoryOfItem({ name: p.name, ingredient_key: p.key }) !== 'seasoning' : !!place && !!p.location && p.location !== place;
+    if (parsed.some(elsewhere)) setLoc('all'); // show where it went
+    return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? place })));
   }
 
   async function intake(entries: IntakeEntry[]): Promise<boolean> {
@@ -138,7 +145,7 @@ export function InventoryPage() {
   const subOf = (i: InventoryItem) =>
     [
       portions(i),
-      loc === 'all' ? t(`inv.loc.${i.location}` as 'inv.loc.fridge') : null,
+      !place ? t(`inv.loc.${i.location}` as 'inv.loc.fridge') : null,
       keeps(i),
       elsewhere(i),
       i.note,
@@ -161,15 +168,15 @@ export function InventoryPage() {
         <Icon name="plus" size={18} /> {t('many.open')}
       </button>
 
-      {inStock.length < STARTER_UNTIL && <StarterPicks inStock={inStock} location={loc === 'all' ? null : loc} />}
+      {inStock.length < STARTER_UNTIL && <StarterPicks inStock={inStock} location={place} />}
 
       <Segmented<LocFilter>
         tabs
         value={loc}
         onChange={setLoc}
-        options={(['all', 'fridge', 'freezer', 'pantry'] as LocFilter[]).map((v) => ({
+        options={(['all', 'fridge', 'freezer', 'pantry', 'seasoning'] as LocFilter[]).map((v) => ({
           value: v,
-          label: t(`inv.loc.${v}` as 'inv.loc.all'),
+          label: v === 'seasoning' ? t('cat.seasoning') : t(`inv.loc.${v}` as 'inv.loc.all'),
           count: counts[v],
         }))}
       />
@@ -235,10 +242,10 @@ export function InventoryPage() {
 
       {addingMany && (
         <AddManySheet
-          location={loc === 'all' ? null : loc}
+          location={place}
           onAdd={async (entries, where) => {
             // the new rows must be on the page that is showing
-            if (loc !== 'all' && where !== loc) setLoc('all');
+            if (loc !== 'all' && where !== place) setLoc('all');
             return intake(entries);
           }}
           onClose={() => setAddingMany(false)}

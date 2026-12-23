@@ -239,3 +239,18 @@ test.describe('a new version', () => {
     await expect(bar).toHaveCount(0);
   });
 });
+
+test('seasonings have a tab of their own', async ({ app }) => {
+  await tab(app, '库存');
+  const seasonings = app.getByRole('tab', { name: /^调味料/ });
+  await seasonings.click();
+  await expect(stock(app, '蚝油')).toContainText('常温');
+  await expect(stock(app, '鸡蛋')).toHaveCount(0);
+  await add(app, '香油 1瓶');
+  await expect(stock(app, '香油')).toHaveCount(1);
+  await expect(seasonings).toHaveAttribute('aria-selected', 'true');
+  // something else goes where it can be seen
+  await add(app, '苹果 2个');
+  await expect(stock(app, '苹果')).toHaveCount(1);
+  await expect(app.getByRole('tab', { name: /^全部/ })).toHaveAttribute('aria-selected', 'true');
+});

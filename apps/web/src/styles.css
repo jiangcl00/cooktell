@@ -1732,6 +1732,11 @@ textarea:focus-visible {
   box-shadow: inset 0 -1px 0 var(--line);
 }
 
+/* five of them still fit next to each other on a phone */
+.segmented.tabs.many {
+  gap: clamp(10px, 3.6vw, 26px);
+}
+
 .segmented.tabs button {
   flex: none;
   position: relative;

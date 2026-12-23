@@ -19,7 +19,7 @@ import {
 } from '@cooktell/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { useFamily, useRun, useToday, useUndo, useWho } from '../store';
+import { useFamily, useRun, useToday, useUndo } from '../store';
 import { animated, haptic, SwipeRow, useHoldStep, vt } from '../interact';
 import { Empty, Icon, Segmented, useFeedback } from '../ui';
 import { AddBar } from './AddBar';
@@ -42,8 +42,7 @@ export function ExpiryBadge({ item }: { item: Pick<InventoryItem, 'expires_on'> 
 
 export function InventoryPage() {
   const s = useFamily();
-  const { t, name, ago, amount, list } = useI18n();
-  const who = useWho();
+  const { t, name, amount, list } = useI18n();
   const run = useRun();
   const { toast } = useFeedback();
   const undo = useUndo();
@@ -122,13 +121,20 @@ export function InventoryPage() {
 
   const editing = editId ? s.inventory.find((i) => i.id === editId) : undefined;
 
-  // the sub line says only what the row does not: where it is (when every place is listed), a note, who changed it
+  /** how long it still keeps; the last days have a badge of their own */
+  const keeps = (i: InventoryItem) => {
+    const { state, days } = expiryState(i, today);
+    if (state !== 'ok' || days == null) return null;
+    return days <= 60 ? t('inv.keepsDays', { n: days }) : t('inv.keepsMonths', { n: Math.round(days / 30) });
+  };
+
+  // the sub line says only what the row does not: where it is (when every place is listed), how long it keeps, a note
   const subOf = (i: InventoryItem) =>
     [
       loc === 'all' ? t(`inv.loc.${i.location}` as 'inv.loc.fridge') : null,
+      keeps(i),
       elsewhere(i),
       i.note,
-      i.updated_by && i.updated_by !== s.userId ? t('item.updated', { who: who(i.updated_by), when: ago(i.updated_at) }) : null,
     ]
       .filter(Boolean)
       .join(' · ');

@@ -99,7 +99,9 @@ test('an invitation brings two phones together', async ({ phone }) => {
   await tab(dad, '库存');
   await add(mum, '苹果 3个');
   await expect(amountOf(dad, '苹果')).toHaveText('3个');
-  await expect(stock(dad, '苹果')).toContainText('妈妈');
+  await stock(dad, '苹果').locator('.item-main').click();
+  await expect(sheet(dad)).toContainText('妈妈 ·'); // who touched it last
+  await sheet(dad).getByRole('button', { name: '关闭' }).click();
   // both tap at the same moment: both count
   await Promise.all([mum, dad].map((p) => stock(p, '苹果').getByRole('button', { name: '+' }).click()));
   for (const p of [mum, dad]) await expect(amountOf(p, '苹果')).toHaveText('5个');

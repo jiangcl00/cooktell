@@ -5,6 +5,8 @@ import {
   expiryState,
   getIngredient,
   matchKeyOf,
+  NUTRIENT_ORDER,
+  nutrientOf,
   packsOf,
   parseItemList,
   planIntake,
@@ -17,6 +19,7 @@ import {
   type IntakeEntry,
   type InventoryItem,
   type Location,
+  type Nutrient,
 } from '@cooktell/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -30,7 +33,9 @@ import { ItemSheet } from './ItemSheet';
 
 /** the places, and the seasonings wherever they are */
 type LocFilter = 'all' | Location | 'seasoning';
-type SortMode = 'expiry' | 'category';
+type SortMode = 'expiry' | 'category' | 'nutrition';
+/** a food category stands in for each group's color */
+const NUTRIENT_COLOR: Record<Nutrient, Category> = { carb: 'grain', protein: 'meat', fiber: 'veg', rest: 'other' };
 
 export function ExpiryBadge({ item }: { item: Pick<InventoryItem, 'expires_on'> }) {
   const { t } = useI18n();
@@ -92,7 +97,7 @@ export function InventoryPage() {
   }, [inStock]);
   const visible = sortInventory(
     inStock.filter((i) => (loc === 'seasoning' ? categoryOfItem(i) === 'seasoning' : !place || i.location === place)),
-    sort,
+    sort === 'category' ? 'category' : 'expiry',
   );
 
   async function add(text: string): Promise<boolean> {
@@ -189,6 +194,7 @@ export function InventoryPage() {
           options={[
             { value: 'expiry', label: t('inv.sort.expiry') },
             { value: 'category', label: t('inv.sort.category') },
+            { value: 'nutrition', label: t('inv.sort.nutrition') },
           ]}
         />
       </div>
@@ -207,6 +213,20 @@ export function InventoryPage() {
                 {t(`cat.${cat}`)} · {items.length}
               </h4>
               {cat === 'unsorted' && <p className="muted small unsorted-hint">{t('cat.unsortedHint')}</p>}
+              {rows(items)}
+            </section>
+          );
+        })
+      ) : sort === 'nutrition' ? (
+        NUTRIENT_ORDER.map((n) => {
+          const items = visible.filter((i) => nutrientOf(i) === n);
+          if (!items.length) return null;
+          return (
+            <section key={n}>
+              <h4 className="section-title">
+                <span className="cat-dot" style={{ backgroundColor: categoryColor(NUTRIENT_COLOR[n]) }} aria-hidden="true" />
+                {t(`nut.${n}`)} · {items.length}
+              </h4>
               {rows(items)}
             </section>
           );

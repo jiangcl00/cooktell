@@ -150,6 +150,14 @@ test('gives something unknown a category that stays', async ({ app }) => {
   await expect(section('未分类')).toHaveCount(0);
 });
 
+test('groups the stock by nutrition', async ({ app }) => {
+  await tab(app, '库存');
+  await app.getByRole('tab', { name: '按营养' }).click();
+  const group = (name: string) => app.locator('section').filter({ has: app.getByRole('heading', { name: new RegExp(`^${name}`) }) });
+  for (const [name, foods] of Object.entries({ 碳水: ['大米', '面条', '土豆'], 蛋白质: ['鸡蛋', '猪肉', '豆腐', '鸡翅'], 蔬果纤维: ['番茄', '西兰花'] }))
+    for (const f of foods) await expect(group(name).locator('.item-name', { hasText: f })).toHaveCount(1);
+});
+
 test('a family recipe: add, edit, delete', async ({ app }) => {
   await app.getByRole('button', { name: '添加我的菜谱' }).click();
   await sheet(app).getByLabel('菜名').fill('奶奶的炖蛋');

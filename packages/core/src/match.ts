@@ -487,6 +487,21 @@ export function expiryState(item: Pick<InventoryItem, 'expires_on'>, today: stri
   return { state: 'ok', days };
 }
 
+/**
+ * Food at home that none of `recipes` uses, each thing once. A cut that can stand in for the meat a recipe asks for
+ * counts as used (see canStandIn); seasonings are left out, nobody writes a recipe about salt.
+ */
+export function withoutRecipe(inventory: InventoryItem[], recipes: Recipe[]): InventoryItem[] {
+  const used = new Set(recipes.flatMap((r) => r.ingredients.map((i) => matchKeyOf(i.name, i.key))));
+  const seen = new Set<string>();
+  return sortInventory(inventory, 'category').filter((it) => {
+    const k = matchKeyOf(it.name, it.ingredient_key);
+    if (!(it.quantity > 0) || seen.has(k) || categoryOfItem(it) === 'seasoning') return false;
+    seen.add(k);
+    return ![...used].some((u) => canStandIn(u, k));
+  });
+}
+
 export function sortInventory(items: InventoryItem[], mode: 'expiry' | 'category'): InventoryItem[] {
   const copy = [...items];
   if (mode === 'expiry') {

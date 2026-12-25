@@ -281,3 +281,15 @@ test('seasonings are a category in the stock, not a place', async ({ app }) => {
   await expect(group).toContainText('蚝油');
   await expect(group).not.toContainText('鸡蛋');
 });
+
+test('says which food has no recipe of our own yet, and writes one', async ({ app }) => {
+  await app.getByRole('button', { name: /^还没写过菜谱的食材/ }).click();
+  const broccoli = sheet(app).getByRole('button', { name: '西兰花' });
+  await expect(sheet(app).getByRole('button', { name: '蚝油' })).toHaveCount(0);
+  await broccoli.click();
+  await expect(sheet(app).getByLabel(/^食材（/)).toHaveValue(/^西兰花/);
+  await sheet(app).getByLabel('菜名').fill('白灼西兰花');
+  await sheet(app).getByRole('button', { name: '保存菜谱' }).click();
+  await expect(sheet(app)).toContainText('还没写过菜谱的食材');
+  await expect(broccoli).toHaveCount(0);
+});

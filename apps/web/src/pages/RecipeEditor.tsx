@@ -21,13 +21,19 @@ export function parseIngredients(text: string): RecipeIngredient[] {
     });
 }
 
-export function RecipeEditor({ recipe, onClose, onSaved }: { recipe?: Recipe; onClose(): void; onSaved?(id: string): void }) {
+export function RecipeEditor({ recipe, startWith, onClose, onSaved }: {
+  recipe?: Recipe;
+  /** first ingredient of a new recipe */
+  startWith?: string;
+  onClose(): void;
+  onSaved?(id: string): void;
+}) {
   const { t, name, amount } = useI18n();
   const run = useRun();
   const [title, setTitle] = useState(recipe?.title ?? '');
   const [servings, setServings] = useState(String(recipe?.servings ?? 2));
   const [minutes, setMinutes] = useState(recipe?.minutes != null ? String(recipe.minutes) : '');
-  const [ings, setIngs] = useState(recipe ? recipe.ingredients.map(toLine).join('\n') : '');
+  const [ings, setIngs] = useState(recipe ? recipe.ingredients.map(toLine).join('\n') : startWith ? `${startWith}\n` : '');
   const [steps, setSteps] = useState(recipe ? recipe.steps.join('\n') : '');
   const [busy, setBusy] = useState(false);
   const parsed = useMemo(() => parseIngredients(ings), [ings]);

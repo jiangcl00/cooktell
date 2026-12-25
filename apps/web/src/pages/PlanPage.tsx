@@ -29,11 +29,12 @@ import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useFamily, useRun, useSettings, useToday, useUndo } from '../store';
 import { Empty, Icon, Sheet, useFeedback } from '../ui';
-import { animated, SwipeRow, vt } from '../interact';
+import { animated, haptic, SwipeRow, vt } from '../interact';
+import { usePlanDrag } from '../planDrag';
 import { Plate } from '../plate';
 import { DishPicker } from './DishPicker';
 import { KindFilter } from './KindFilter';
-import { RecipeSheet } from './RecipeSheet';
+import { CookSheet, RecipeSheet, useCookLines, useCookNow } from './RecipeSheet';
 
 export const PLAN_DAYS = 7;
 
@@ -77,6 +78,10 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const [counting, setCounting] = useState<string | null>(null);
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const [cookingId, setCookingId] = useState<string | null>(null);
+  const cookLines = useCookLines();
+  const cookNow = useCookNow();
   const settings = useSettings();
   const portionOf = (day: string) =>
     dayPortion(s.plans.filter((p) => p.day === day), recipes, eatersOn(day, settings, s.members.length));
@@ -88,6 +93,31 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
   const open = openId ? s.plans.find((p) => p.id === openId) : undefined;
   const openRecipe = open ? recipeOf(open.recipe_id) : null;
   const wants = outlook.wants;
+  const moving = movingId ? s.plans.find((p) => p.id === movingId && !p.done) : undefined;
+  const cooking = cookingId ? s.plans.find((p) => p.id === cookingId && !p.done) : undefined;
+  const cookingRecipe = cooking ? recipeOf(cooking.recipe_id) : null;
+  const { root, drag } = usePlanDrag(move);
+
+  function move(id: string, day: string) {
+    const p = s.plans.find((x) => x.id === id);
+    if (!p || p.done || p.day === day) return;
+    haptic('tap');
+    const text = t('plan.moved', { title: titleOf(recipeOf(p.recipe_id)), day: dayLabel(lang, day, today) });
+    animated(() => {
+      void run({ t: 'plan.update', id, patch: { day } }).then((ok) => ok && undo(text, [{ t: 'plan.update', id, patch: { day: p.day } }]));
+    });
+  }
+
+  /** one tap when the amounts are clear; something short or in another unit is for the cook to check first */
+  async function deduct(p: PlanItem) {
+    const recipe = recipeOf(p.recipe_id);
+    if (!recipe || busy) return;
+    const { lines, canMake } = cookLines(recipe, p.servings);
+    if (!canMake || !lines.length || lines.some((l) => l.manual)) return setCookingId(p.id);
+    setBusy(true);
+    if (await cookNow(recipe, p.servings, lines.map((line) => ({ line, amount: line.amount })), p, true)) haptic('success');
+    setBusy(false);
+  }
 
   async function addWants() {
     setBusy(true);
@@ -108,7 +138,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
   }
 
   return (
-    <div className="page">
+    <div className={`page${drag ? ' plan-dragging' : ''}`} ref={root}>
       {outlook.meals.length > 0 &&
         (wants.length > 0 ? (
           <button className="btn primary wide" disabled={busy} onClick={addWants}>
@@ -130,15 +160,21 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
             {overdue.map((p) => {
               const r = recipeOf(p.recipe_id);
               return (
-                <li key={p.id} className="item overdue">
+                <li key={p.id} className={`item overdue${drag?.id === p.id ? ' lifted' : ''}`} data-plan={p.id}>
+                  <Grip title={titleOf(r)} onMove={() => setMovingId(p.id)} />
                   <span className="item-main static">
                     <span className="item-name">{titleOf(r)}</span>
                     <span className="item-sub muted small">{cap(dayLabel(lang, p.day, today))}</span>
                   </span>
-                  <button className="icon-btn subtle" aria-label={t('plan.remove')} onClick={() => void remove(p)}>
+                  <button className="icon-btn subtle" aria-label={t('plan.remove')} data-nodrag onClick={() => void remove(p)}>
                     <Icon name="x" size={18} />
                   </button>
-                  <span className="overdue-actions">
+                  <span className="overdue-actions" data-nodrag>
+                    {r && (
+                      <button className="btn tiny soft" disabled={busy} onClick={() => void deduct(p)}>
+                        {t('plan.deduct')}
+                      </button>
+                    )}
                     <button className="btn tiny ghost" onClick={() => animated(() => void run({ t: 'plan.update', id: p.id, patch: { day: today } }))}>
                       {t('plan.moveToday')}
                     </button>
@@ -161,7 +197,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
           const portion = free ? null : portionOf(day);
           const label = cap(dayLabel(lang, day, today));
           return (
-            <li key={day} className={`agenda-day${day === today ? ' today' : ''}${free ? ' free' : ''}`}>
+            <li key={day} data-day={day} className={`agenda-day${day === today ? ' today' : ''}${free ? ' free' : ''}${drag?.day === day ? ' drop' : ''}`}>
               <div className="agenda-date" aria-label={label}>
                 <span className="agenda-num" aria-hidden="true">
                   {Number(day.slice(8))}
@@ -174,7 +210,16 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
                 {!free && (
                   <ul className="agenda-meals">
                     {meals.map((m) => (
-                      <MealRow key={m.plan.id} meal={m} onOpen={() => setOpenId(m.plan.id)} onRemove={() => remove(m.plan)} />
+                      <MealRow
+                        key={m.plan.id}
+                        meal={m}
+                        lifted={drag?.id === m.plan.id}
+                        busy={busy}
+                        onOpen={() => setOpenId(m.plan.id)}
+                        onRemove={() => remove(m.plan)}
+                        onMove={() => setMovingId(m.plan.id)}
+                        onDeduct={() => void deduct(m.plan)}
+                      />
                     ))}
                     {done.map((p) => {
                       const r = recipeOf(p.recipe_id);
@@ -217,6 +262,28 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
       </ol>
 
       {open && openRecipe && <RecipeSheet recipe={openRecipe} plan={open} onClose={() => setOpenId(null)} />}
+      {cooking && cookingRecipe && (
+        <CookSheet recipe={cookingRecipe} servings={cooking.servings} plan={cooking} onClose={() => setCookingId(null)} />
+      )}
+      {moving && (
+        <Sheet title={t('plan.moveTitle', { title: titleOf(recipeOf(moving.recipe_id)) })} onClose={() => setMovingId(null)}>
+          <div className="move-days">
+            {days.map((day) => (
+              <button
+                key={day}
+                className={`btn ${day === moving.day ? 'soft' : 'ghost'}`}
+                disabled={day === moving.day}
+                onClick={() => {
+                  setMovingId(null);
+                  move(moving.id, day);
+                }}
+              >
+                {cap(dayLabel(lang, day, today))}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
       {counting && <PortionSheet day={counting} portion={portionOf(counting)} onClose={() => setCounting(null)} />}
       {picking && <RecipePicker day={picking} onClose={() => setPicking(null)} />}
     </div>
@@ -271,15 +338,43 @@ function PortionSheet({ day, portion, onClose }: { day: string; portion: DayPort
   );
 }
 
-function MealRow({ meal, onOpen, onRemove }: { meal: PlannedMeal; onOpen(): void; onRemove(): void }) {
+/** Pull it to drag the dish to another day, or tap it to choose the day from a list. */
+function Grip({ title, onMove }: { title: string; onMove(): void }) {
+  const { t } = useI18n();
+  return (
+    <button className="grip" data-grip data-noswipe aria-label={t('plan.move', { title })} title={t('plan.move', { title })} onClick={onMove}>
+      <Icon name="grip" size={18} />
+    </button>
+  );
+}
+
+function MealRow({
+  meal,
+  lifted,
+  busy,
+  onOpen,
+  onRemove,
+  onMove,
+  onDeduct,
+}: {
+  meal: PlannedMeal;
+  lifted: boolean;
+  busy: boolean;
+  onOpen(): void;
+  onRemove(): void;
+  onMove(): void;
+  onDeduct(): void;
+}) {
   const { t, title, name, list } = useI18n();
   const { plan, recipe, status, missing } = meal;
   return (
     <SwipeRow
-      className={`meal ${status}`}
+      className={`meal ${status}${lifted ? ' lifted' : ''}`}
+      data-plan={plan.id}
       style={vt('meal', plan.id)}
       end={{ label: t('plan.removeShort'), icon: 'x', tone: 'bad', leave: true, run: onRemove }}
     >
+      <Grip title={recipe ? title(recipe) : t('plan.status.unknown')} onMove={onMove} />
       <button className="meal-main" onClick={onOpen} disabled={!recipe}>
         <Plate recipe={recipe} size={40} />
         <span className="meal-text">
@@ -294,7 +389,12 @@ function MealRow({ meal, onOpen, onRemove }: { meal: PlannedMeal; onOpen(): void
           </span>
         </span>
       </button>
-      <button className="icon-btn subtle" aria-label={t('plan.remove')} onClick={onRemove}>
+      {recipe && (
+        <button className="btn tiny soft deduct-now" disabled={busy} data-nodrag onClick={onDeduct}>
+          {t('plan.deduct')}
+        </button>
+      )}
+      <button className="icon-btn subtle" aria-label={t('plan.remove')} data-nodrag onClick={onRemove}>
         <Icon name="x" size={16} />
       </button>
     </SwipeRow>

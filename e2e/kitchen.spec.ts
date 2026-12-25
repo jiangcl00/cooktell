@@ -80,6 +80,111 @@ test('takes a dish off the plan, and back', async ({ app }) => {
   await expect(meal).toHaveCount(1);
 });
 
+test('one tap on the plan takes the food from the stock', async ({ app }) => {
+  await tab(app, '库存');
+  const before = await amountOf(app, '鸡蛋').innerText();
+  await tab(app, '菜单');
+  const meal = day(app, 0).locator('.meal', { hasText: '番茄炒蛋' });
+  await meal.getByRole('button', { name: '扣食材' }).click();
+  await expect(meal).toContainText('做过了');
+  await expect(app.getByText(/已扣：.*鸡蛋/)).toBeVisible();
+  await tab(app, '库存');
+  await expect(amountOf(app, '鸡蛋')).not.toHaveText(before);
+  await undo(app);
+  await expect(amountOf(app, '鸡蛋')).toHaveText(before);
+  await tab(app, '菜单');
+  await expect(meal).toContainText('能做');
+});
+
+test('asks first when the plan is short of something', async ({ app }) => {
+  await tab(app, '菜单');
+  await day(app, 0).getByRole('button', { name: /加菜/ }).click();
+  await sheet(app).getByPlaceholder('搜菜名或食材').fill('地三鲜');
+  await sheet(app).locator('.item', { hasText: '地三鲜' }).getByRole('button').click();
+  const meal = day(app, 0).locator('.meal', { hasText: '地三鲜' });
+  await meal.getByRole('button', { name: '扣食材' }).click();
+  await expect(meal).not.toContainText('做过了');
+  await sheet(app).getByRole('button', { name: '确认扣减' }).click();
+  await expect(meal).toContainText('做过了');
+});
+
+/** a real finger, so the browser decides between scrolling and dragging like on a phone */
+async function finger(p: Page) {
+  const cdp = await p.context().newCDPSession(p);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  return {
+    async drag(from: { x: number; y: number }, to: { x: number; y: number }, hold: number) {
+      await send('touchStart', from.x, from.y);
+      await p.waitForTimeout(hold);
+      for (let i = 1; i <= 8; i++) await send('touchMove', from.x + ((to.x - from.x) * i) / 8, from.y + ((to.y - from.y) * i) / 8);
+    },
+    up: () => send('touchEnd'),
+  };
+}
+const middle = async (l: ReturnType<Page['locator']>) => {
+  const b = (await l.boundingBox())!;
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+
+test('drags a dish to another day with a finger', async ({ app }) => {
+  await tab(app, '菜单');
+  const dish = (i: number) => day(app, i).locator('.meal', { hasText: '番茄炒蛋' });
+  await expect(dish(0)).toHaveCount(1);
+  const f = await finger(app);
+
+  // hold the dish itself
+  await f.drag(await middle(dish(0).locator('.meal-name')), await middle(day(app, 2)), 500);
+  await expect(day(app, 2)).toHaveClass(/drop/);
+  await expect(app.locator('.plan-ghost')).toHaveCount(1);
+  expect(await app.evaluate(() => scrollY)).toBe(0);
+  await f.up();
+  await expect(dish(2)).toHaveCount(1);
+  await expect(dish(0)).toHaveCount(0);
+  await expect(app.locator('.plan-ghost')).toHaveCount(0);
+  await expect(app.locator('.sheet')).toHaveCount(0);
+  await undo(app);
+  await expect(dish(0)).toHaveCount(1);
+
+  // or pull the grip, no holding
+  await f.drag(await middle(dish(0).locator('.grip')), await middle(day(app, 1)), 0);
+  await f.up();
+  await expect(dish(1)).toHaveCount(1);
+  await app.reload();
+  await tab(app, '菜单');
+  await expect(dish(1)).toHaveCount(1);
+});
+
+test('a quick swipe up over a dish still scrolls the menu', async ({ app }) => {
+  await tab(app, '菜单');
+  const name = day(app, 0).locator('.meal', { hasText: '番茄炒蛋' }).locator('.meal-name');
+  const at = await middle(name);
+  const f = await finger(app);
+  await f.drag(at, { x: at.x, y: at.y - 200 }, 0);
+  await expect.poll(() => app.evaluate(() => scrollY)).toBeGreaterThan(50);
+  await expect(app.locator('.plan-ghost')).toHaveCount(0);
+  await f.up();
+  await expect(day(app, 0).locator('.meal', { hasText: '番茄炒蛋' })).toHaveCount(1);
+});
+
+test('drags with a mouse, and picks a day from a list', async ({ app }) => {
+  await tab(app, '菜单');
+  const dish = (i: number) => day(app, i).locator('.meal', { hasText: '番茄炒蛋' });
+  const from = await middle(dish(0).locator('.meal-name'));
+  const to = await middle(day(app, 1));
+  await app.mouse.move(from.x, from.y);
+  await app.mouse.down();
+  await app.mouse.move(to.x, to.y, { steps: 6 });
+  await app.keyboard.press('Escape');
+  await app.mouse.up();
+  await expect(dish(0)).toHaveCount(1);
+  await expect(app.locator('.sheet')).toHaveCount(0);
+
+  await dish(0).getByRole('button', { name: '把「番茄炒蛋」挪到别的日期' }).click();
+  await sheet(app).getByRole('button', { name: /^明天/ }).click();
+  await expect(dish(1)).toHaveCount(1);
+});
+
 test('guests change the portion of that day', async ({ app }) => {
   await tab(app, '菜单');
   await day(app, 0).getByRole('button', { name: /几个人吃/ }).click();

@@ -14,6 +14,7 @@ import {
   restorePlans,
   undoCooking,
   uuid,
+  type CookLine,
   type LineMatch,
   type PlanItem,
   type Recipe,
@@ -338,7 +339,55 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
   );
 }
 
-function CookSheet({
+/** What cooking a dish would take from the stock right now. */
+export function useCookLines() {
+  const s = useFamily();
+  const settings = useSettings();
+  const today = useToday();
+  return (recipe: Recipe, servings: number) => {
+    const { assumeStaples, assumeAromatics } = settings;
+    const m = matchRecipe(recipe, indexInventory(s.inventory), { today, scale: servings / recipe.servings, assumeStaples, assumeAromatics });
+    return { lines: planCook(m), canMake: m.canMake };
+  };
+}
+
+/** Take the amounts from the stock, tick the dish off the plan and offer to undo it. Resolves to true on success. */
+export function useCookNow() {
+  const s = useFamily();
+  const { t, name, amount, list } = useI18n();
+  const { toast } = useFeedback();
+  const run = useRun();
+  const today = useToday();
+  return async (recipe: Recipe, servings: number, taken: { line: CookLine; amount: number }[], plan?: PlanItem, tell?: boolean): Promise<boolean> => {
+    const used = taken.filter((x) => x.amount > 0);
+    const deductions = used.map((x) => ({ inventory_id: x.line.inventory_id, amount: x.amount }));
+    // the meal this cooking fulfils: the one it was opened from, else the earliest one due by today
+    const meal =
+      (plan && !plan.done ? plan : undefined) ??
+      s.plans.filter((p) => p.recipe_id === recipe.id && !p.done && p.day <= today).sort((a, b) => a.day.localeCompare(b.day))[0];
+    const cook = { t: 'cook' as const, recipe_id: recipe.id, title: recipe.title, servings, deductions, log_id: uuid() };
+    if (!(await run(cook, meal && { t: 'plan.update', id: meal.id, patch: { done: true } }))) return false;
+    const usedUp = used.filter((x) => x.amount >= x.line.item.quantity - 1e-9).map((x) => x.line.item);
+    const restock = planShoppingAdd(
+      usedUp.map((i) => ({ name: i.name, key: i.ingredient_key, qty: null, unit: null })),
+      s.shopping,
+      recipe.title,
+      uuid,
+    );
+    const what = used.map((x) => `${name(x.line.item)} ${amount(x.amount, x.line.item.unit)}`);
+    const done = tell ? t('cookSheet.took', { what: list(what) }) : t('cookSheet.done');
+    // cooked the wrong dish, or tapped too soon: one tap puts everything back
+    const takeBack = { label: t('common.undo'), run: () => void run(...undoCooking(cook, meal?.id)).then((ok) => ok && toast(t('cookSheet.undone'))) };
+    if (restock.inserts.length) {
+      toast(`${done} ${t('cookSheet.usedUp', { names: list(usedUp.map((i) => name(i))) })}`, {
+        action: [{ label: t('cookSheet.addUsedUp'), run: () => void run({ t: 'shop.add', items: restock.inserts }) }, takeBack],
+      });
+    } else toast(done, { action: takeBack });
+    return true;
+  };
+}
+
+export function CookSheet({
   recipe,
   servings,
   plan,
@@ -349,58 +398,24 @@ function CookSheet({
   servings: number;
   plan?: PlanItem;
   onClose(): void;
-  onDone(): void;
+  onDone?(): void;
 }) {
-  const s = useFamily();
-  const settings = useSettings();
-  const { t, name, amount, title, list } = useI18n();
-  const { toast } = useFeedback();
-  const run = useRun();
-  const today = useToday();
+  const { t, name, amount, title } = useI18n();
+  const cookNow = useCookNow();
+  const cookLines = useCookLines();
   const [busy, setBusy] = useState(false);
 
   // plan once when the sheet opens; amounts are then the user's to edit
-  const [lines] = useState(() =>
-    planCook(
-      matchRecipe(recipe, indexInventory(s.inventory), {
-        today,
-        scale: servings / recipe.servings,
-        assumeStaples: settings.assumeStaples,
-        assumeAromatics: settings.assumeAromatics,
-      }),
-    ),
-  );
+  const [lines] = useState(() => cookLines(recipe, servings).lines);
   const [amounts, setAmounts] = useState(() => lines.map((l) => String(l.amount)));
 
   async function confirmCook() {
     setBusy(true);
-    const deductions = lines
-      .map((l, i) => ({ inventory_id: l.inventory_id, amount: Math.max(0, Number(amounts[i]) || 0) }))
-      .filter((d) => d.amount > 0);
-    // the meal this cooking fulfils: the one it was opened from, else the earliest one due by today
-    const meal =
-      (plan && !plan.done ? plan : undefined) ??
-      s.plans.filter((p) => p.recipe_id === recipe.id && !p.done && p.day <= today).sort((a, b) => a.day.localeCompare(b.day))[0];
-    const cook = { t: 'cook' as const, recipe_id: recipe.id, title: recipe.title, servings, deductions, log_id: uuid() };
-    const ok = await run(cook, meal && { t: 'plan.update', id: meal.id, patch: { done: true } });
+    const ok = await cookNow(recipe, servings, lines.map((line, i) => ({ line, amount: Math.max(0, Number(amounts[i]) || 0) })), plan);
     setBusy(false);
     if (!ok) return;
-    const usedUp = lines.filter((l, i) => (Number(amounts[i]) || 0) >= l.item.quantity - 1e-9 && l.item.quantity > 0).map((l) => l.item);
     onClose();
-    onDone();
-    const restock = planShoppingAdd(
-      usedUp.map((i) => ({ name: i.name, key: i.ingredient_key, qty: null, unit: null })),
-      s.shopping,
-      recipe.title,
-      uuid,
-    );
-    // cooked the wrong dish, or tapped too soon: one tap puts everything back
-    const takeBack = { label: t('common.undo'), run: () => void run(...undoCooking(cook, meal?.id)).then((done) => done && toast(t('cookSheet.undone'))) };
-    if (restock.inserts.length) {
-      toast(`${t('cookSheet.done')} ${t('cookSheet.usedUp', { names: list(usedUp.map((i) => name(i))) })}`, {
-        action: [{ label: t('cookSheet.addUsedUp'), run: () => void run({ t: 'shop.add', items: restock.inserts }) }, takeBack],
-      });
-    } else toast(t('cookSheet.done'), { action: takeBack });
+    onDone?.();
   }
 
   return (

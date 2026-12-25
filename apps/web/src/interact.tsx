@@ -77,6 +77,7 @@ export function SwipeRow({
   style,
   hint,
   'data-inv': dataInv,
+  'data-plan': dataPlan,
   children,
 }: {
   start?: SwipeAction;
@@ -87,6 +88,8 @@ export function SwipeRow({
   hint?: boolean;
   /** lets the page find the row again */
   'data-inv'?: string;
+  /** makes the row a dish that can be dragged to another day (see planDrag) */
+  'data-plan'?: string;
   children: ReactNode;
 }) {
   const fg = useRef<HTMLDivElement>(null);
@@ -209,6 +212,7 @@ export function SwipeRow({
       {act(end, 'end')}
       <div
         ref={fg}
+        data-plan={dataPlan}
         className={`swipe-fg ${className}`}
         onPointerDown={onDown}
         onPointerMove={onMove}

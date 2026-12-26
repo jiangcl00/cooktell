@@ -157,6 +157,18 @@ test('plans, recipes and preferences are shared too', async ({ phone }) => {
   await sheet(mum).getByRole('button', { name: '关闭' }).click();
   await tab(mum, '家庭');
   await expect(mum.getByRole('button', { name: '删除 香菜' })).toBeVisible();
+
+  // and so are health mode and the family's own nutrition values
+  await dad.getByText('显示每道菜的营养').click();
+  await tab(mum, '库存');
+  await add(mum, '神秘酱 2瓶');
+  await stock(mum, '神秘酱').locator('.item-main').click();
+  await sheet(mum).getByRole('button', { name: /还没有数据，点这里填/ }).click();
+  await sheet(mum).getByLabel('热量').fill('321');
+  await sheet(mum).getByRole('button', { name: '保存' }).click();
+  await tab(dad, '库存');
+  await stock(dad, '神秘酱').locator('.item-main').click();
+  await expect(sheet(dad).getByRole('button', { name: /321 千卡 · 自己填的/ })).toBeVisible();
 });
 
 test('changes made without a connection arrive later', async ({ phone }) => {

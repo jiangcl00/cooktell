@@ -269,7 +269,7 @@ function RecipeCard({
   const { t, name, ago, list } = useI18n();
   const settings = useSettings();
   const kinds = dishKinds(m.recipe, settings);
-  const eaten = settings.health ? dishNutrients(m.recipe) : null;
+  const eaten = settings.health ? dishNutrients(m.recipe, settings.nutrients) : null;
   const kcal =
     eaten?.known &&
     t(eaten.noAmount.length + eaten.noData.length ? 'health.cardLeast' : 'health.card', {

@@ -24,6 +24,37 @@ export function shownNutrients(settings: Pick<FamilySettings, 'health' | 'health
   return settings.health ? [...MAIN_NUTRIENTS, ...EXTRA_NUTRIENTS.filter((k) => settings.healthExtras?.includes(k))] : [];
 }
 
+/** what 100 g can hold at most; more is a typing mistake */
+export const NUTRIENT_MAX: Record<NutrientKey, number> = {
+  kcal: 900, protein: 100, fat: 100, carb: 100, sugar: 100, starch: 100, fiber: 100, cholesterol: 5000, calcium: 10000, iron: 1000,
+};
+
+export type NutrientValues = Partial<Record<NutrientKey, number>>;
+type OwnNutrients = FamilySettings['nutrients'];
+
+const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+/** What 100 g of an ingredient holds: the family's own numbers over the usual ones. Null when there are neither. */
+export function per100(key: string, own?: OwnNutrients): Record<NutrientKey, number> | null {
+  const usual = has(PER_100G, key) ? PER_100G[key] : null;
+  const mine = own && has(own, key) ? own[key] : null;
+  if (!usual && !mine) return null;
+  return Object.fromEntries(
+    COLUMNS.map((k, i) => {
+      const v = mine?.[k];
+      return [k, typeof v === 'number' && v >= 0 && v <= NUTRIENT_MAX[k] ? v : (usual?.[i] ?? 0)];
+    }),
+  ) as Record<NutrientKey, number>;
+}
+
+/** The family's own values for one ingredient; null goes back to the usual ones. */
+export function withNutrients(map: OwnNutrients, key: string, values: NutrientValues | null): NonNullable<OwnNutrients> {
+  const next = { ...map };
+  delete next[key];
+  if (values && Object.keys(values).length) next[key] = values;
+  return next;
+}
+
 /** The part of the weight that is eaten: no bones, shells, peel, stone or cob. */
 const EATEN: Record<string, number> = {
   pork_ribs: 0.7, pork_trotter: 0.6, beef_ribs: 0.7, lamb_chop: 0.7, chicken: 0.65, chicken_thigh: 0.7, chicken_wing: 0.7, chicken_feet: 0.6,
@@ -33,7 +64,7 @@ const EATEN: Record<string, number> = {
 /** g per ml, for what recipes measure in spoons and ml */
 const DENSITY: Record<string, number> = {
   oil: 0.92, sesame_oil: 0.92, soy_sauce: 1.15, dark_soy: 1.2, vinegar: 1, cooking_wine: 1, oyster_sauce: 1.2, sugar: 0.85, rock_sugar: 0.85,
-  starch: 0.55, flour: 0.55, ketchup: 1.15, sesame_paste: 1.05, sesame: 0.6, milk: 1.03, yogurt: 1.03, cola: 1.04, beer: 1.01,
+  starch: 0.55, flour: 0.55, ketchup: 1.15, sesame_paste: 1.05, chili_oil: 0.92, doubanjiang: 1.1, sweet_bean_sauce: 1.15, fermented_black_bean: 0.65, sesame: 0.6, milk: 1.03, yogurt: 1.03, cola: 1.04, beer: 1.01,
 };
 
 /** left out without a word: in the amounts used in a dish they add next to nothing */
@@ -52,15 +83,15 @@ export interface DishNutrients {
   known: boolean;
 }
 
-/** Optional ingredients are not counted. */
-export function dishNutrients(recipe: Pick<Recipe, 'ingredients'>): DishNutrients {
+/** Optional ingredients are not counted. `own`: the values the family set itself. */
+export function dishNutrients(recipe: Pick<Recipe, 'ingredients'>, own?: OwnNutrients): DishNutrients {
   const total = Object.fromEntries(COLUMNS.map((k) => [k, 0])) as Record<NutrientKey, number>;
   const out: DishNutrients = { total, noAmount: [], noData: [], known: false };
   for (const ing of recipe.ingredients) {
     if (ing.optional) continue;
     const key = matchKeyOf(ing.name, ing.key);
     const def = getIngredient(key);
-    const row = PER_100G[key];
+    const row = per100(key, own);
     const none = ing.qty == null || ing.unit === 'some';
     let g = none ? null : convert(ing.qty!, ing.unit, 'g', def);
     if (g == null && !none && DENSITY[key]) {
@@ -72,7 +103,7 @@ export function dishNutrients(recipe: Pick<Recipe, 'ingredients'>): DishNutrient
       continue;
     }
     out.known = true;
-    COLUMNS.forEach((k, i) => (total[k] += (row[i] * g! * (EATEN[key] ?? 1)) / 100));
+    COLUMNS.forEach((k) => (total[k] += (row[k] * g! * (EATEN[key] ?? 1)) / 100));
   }
   return out;
 }

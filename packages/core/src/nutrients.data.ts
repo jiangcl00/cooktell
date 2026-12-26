@@ -1,9 +1,17 @@
 /**
- * What 100 g of an ingredient holds, uncooked, from USDA FoodData Central (SR Legacy, public domain):
+ * What 100 g of an ingredient holds, uncooked, mostly from USDA FoodData Central (SR Legacy, public domain):
  * kcal, protein g, fat g, carbohydrate g, sugar g, starch g, fiber g, cholesterol mg, calcium mg, iron mg.
  *
  * Where the USDA did not measure starch, grains, pulses and starchy roots get what is left of the carbohydrate without
- * fiber and sugar. An ingredient without a close match there is left out rather than guessed.
+ * fiber and sugar.
+ *
+ * Chinese foods the USDA does not have, at the end of the list:
+ *  - CFCT: China Food Composition 2002 (Chinese CDC), as published by the Hong Kong Centre for Food Safety,
+ *    https://www.cfs.gov.hk/english/nutrient/
+ *  - MEXT: Standard Tables of Food Composition in Japan (8th edition, 2023), https://fooddb.mext.go.jp/
+ * They measured neither sugar nor starch; where it is not clear which one the carbohydrate is, both are 0.
+ *
+ * An ingredient with no close match anywhere is left out rather than guessed.
  */
 export const PER_100G: Readonly<Record<string, readonly number[]>> = {
   tomato: [18, 0.88, 0.2, 3.9, 2.6, 0, 1.2, 0, 10, 0.27], // Tomatoes, red, ripe, raw, year round average
@@ -131,4 +139,20 @@ export const PER_100G: Readonly<Record<string, readonly number[]>> = {
   sesame_paste: [586, 18.1, 50.9, 24, 0, 0, 5.5, 0, 960, 19.2], // Seeds, sesame butter, paste
   cola: [42, 0, 0.25, 10.4, 9.9, 0, 0, 0, 1, 0.02], // Beverages, carbonated, cola, regular
   beer: [43, 0.46, 0, 3.5, 0, 0, 0, 0, 4, 0.02], // Alcoholic beverage, beer, regular, all
+
+  sausage: [584, 22, 48.3, 15.3, 15.3, 0, 0, 88, 24, 3.2], // CFCT 臘腸; its carbohydrate is mostly added sugar
+  tofu_skin: [262, 24.5, 16, 5.5, 0, 0, 1, 0, 313, 6.4], // CFCT 千張
+  dumplings: [209, 6.9, 11.3, 22.3, 0, 19.7, 1.5, 19, 22, 0.6], // MEXT 18002 ぎょうざ
+  rice_cake: [156, 3.3, 0.6, 34.7, 0, 33.9, 0.8, 0, 31, 1.6], // CFCT 年糕
+  nori: [250, 26.7, 1.1, 44.1, 0, 0, 21.6, 0, 264, 54.9], // CFCT 紫菜(乾)
+  dried_shrimp: [153, 30.7, 2.2, 2.5, 0, 0, 0, 428, 991, 6.7], // CFCT 蝦皮
+  mei_cai: [196, 13.3, 0.8, 47.5, 0, 0, 27.4, 0, 1542, 39.3], // CFCT 芥菜乾
+  daylily: [214, 19.4, 1.4, 34.9, 0, 0, 7.7, 0, 301, 8.1], // CFCT 金針菜
+  white_fungus: [261, 10, 1.4, 67.3, 0, 0, 30.4, 0, 36, 4.1], // CFCT 銀耳(乾)
+  yuba: [461, 44.6, 21.7, 22.3, 0, 0, 1, 0, 77, 16.5], // CFCT 腐竹
+  dried_scallop: [264, 55.6, 2.4, 5.1, 0, 0, 0, 348, 77, 5.6], // CFCT 扇貝(乾)
+  doubanjiang: [106, 4, 1, 24.8, 0, 0, 8.9, 0, 106, 11.8], // CFCT 郫縣辣醬
+  chili_oil: [887, 0.1, 99.8, 0, 0, 0, 0, 0, 0, 0.1], // MEXT 17006 ラー油
+  sweet_bean_sauce: [139, 5.5, 0.6, 28.5, 27.1, 0, 1.4, 0, 29, 3.6], // CFCT 甜麵醬; made sweet by turning its starch into sugar
+  fermented_black_bean: [270, 24.1, 3, 39.7, 0, 0, 5.9, 0, 29, 3.7], // CFCT 五香豆豉
 };

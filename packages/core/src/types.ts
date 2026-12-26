@@ -130,6 +130,8 @@ export interface FamilySettings {
   health?: boolean;
   /** 健康模式里另外想看的营养成分，见 EXTRA_NUTRIENTS */
   healthExtras?: string[];
+  /** 我家自己填的每 100 克营养数值：食材（见 matchKeyOf）→ 数值；没填的用默认（全家共享） */
+  nutrients?: Record<string, Partial<Record<string, number>>>;
 }
 
 export interface Family {
@@ -174,6 +176,7 @@ export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   dayPeople: {},
   health: false,
   healthExtras: [],
+  nutrients: {},
 };
 
 export function settingsOf(f: Family | null | undefined): Required<FamilySettings> {

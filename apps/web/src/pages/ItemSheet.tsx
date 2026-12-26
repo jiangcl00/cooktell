@@ -7,7 +7,9 @@ import {
   cutsOf,
   FREEZER_DAYS,
   getIngredient,
+  matchKeyOf,
   packsOf,
+  per100,
   planIntake,
   planPacks,
   planShoppingAdd,
@@ -28,6 +30,7 @@ import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { useFamily, useRun, useSettings, useToday, useUndo, useWho } from '../store';
 import { Icon, Segmented, Sheet, useFeedback } from '../ui';
+import { NutrientSheet } from './NutrientSheet';
 
 const QUICK_DATES: Array<[MessageKey, number | null]> = [
   ['item.quick.3d', 3],
@@ -66,10 +69,13 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   const [expires, setExpires] = useState(item.expires_on ?? '');
   const [note, setNote] = useState(item.note ?? '');
 
-  const { nicknames } = useSettings();
+  const { nicknames, health, nutrients } = useSettings();
+  const [showNutrients, setShowNutrients] = useState(false);
   const typed = name.trim() || item.name;
   const key = typed === item.name ? (item.ingredient_key ?? resolveIngredientKey(typed)) : resolveIngredientKey(typed);
   const def = getIngredient(key);
+  const foodKey = matchKeyOf(typed, key);
+  const per = per100(foodKey, nutrients);
   const cuts = cutsOf(typed, key);
   const [nick, setNick] = useState<string | null>(null); // null = not touched
   const itemNow = { name: typed, ingredient_key: key };
@@ -305,6 +311,16 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
           <small className="muted">{t('item.nickHint', { name: def[lang] })}</small>
         </label>
       )}
+      {health && (
+        <button type="button" className="nutrients-open" onClick={() => setShowNutrients(true)}>
+          <span className="grow">{t('health.own.open')}</span>
+          <span className="muted small">
+            {per ? `${per.kcal} ${t('health.unit.kcal')}${nutrients[foodKey] ? ` · ${t('health.own.mine')}` : ''}` : t('health.own.none')}
+          </span>
+          <Icon name="chevron" size={16} />
+        </button>
+      )}
+      {showNutrients && <NutrientSheet ing={{ name: typed, key }} onClose={() => setShowNutrients(false)} />}
       {item.updated_by && (
         <p className="muted small">{t('item.updated', { who: who(item.updated_by), when: ago(item.updated_at) })}</p>
       )}

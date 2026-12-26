@@ -235,6 +235,34 @@ test('health mode shows what is in a dish', async ({ app }) => {
   await expect(app.locator('.card.recipe').first()).not.toContainText('千卡');
 });
 
+test('the family can set the nutrition of an ingredient', async ({ app }) => {
+  await tab(app, '家庭');
+  await app.getByText('显示每道菜的营养').click();
+  await tab(app, '库存');
+  await stock(app, '鸡蛋').locator('.item-main').click();
+  await sheet(app).getByRole('button', { name: /^营养（每 100 克）/ }).click();
+  await expect(sheet(app).getByLabel('热量')).toHaveAttribute('placeholder', '143');
+  await sheet(app).getByLabel('热量').fill('9999');
+  await sheet(app).getByRole('button', { name: '保存' }).click();
+  await expect(app.getByText('热量要填 0 到 900 之间的数字')).toBeVisible();
+  await sheet(app).getByLabel('热量').fill('200');
+  await sheet(app).getByRole('button', { name: '保存' }).click();
+  const open = sheet(app).getByRole('button', { name: /200 千卡 · 自己填的/ });
+  await expect(open).toBeVisible();
+  await close(app);
+
+  const energy = () => sheet(app).getByRole('region', { name: '营养估算' }).getByRole('row', { name: /^热量 / });
+  await openDish(app, '番茄炒蛋');
+  await expect(energy()).toContainText('175 千卡'); // (3 eggs of 50 g × 2 + 300 g tomato × 0.18) / 2
+  await close(app);
+
+  await tab(app, '库存');
+  await stock(app, '鸡蛋').locator('.item-main').click();
+  await open.click();
+  await sheet(app).getByRole('button', { name: '恢复默认' }).click();
+  await expect(sheet(app).getByRole('button', { name: /143 千卡$/ })).toBeVisible();
+});
+
 test('guests change the portion of that day', async ({ app }) => {
   await tab(app, '菜单');
   await day(app, 0).getByRole('button', { name: /几个人吃/ }).click();

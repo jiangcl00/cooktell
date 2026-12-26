@@ -23,6 +23,7 @@ import {
   type PlanItem,
   type NutrientKey,
   type Recipe,
+  type RecipeIngredient,
 } from '@cooktell/core';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -32,6 +33,7 @@ import { Icon, Sheet, useFeedback } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
 import { Plate } from '../plate';
 import { CookMode, cookProgress } from './CookMode';
+import { NutrientSheet } from './NutrientSheet';
 
 const PLAN_CHIP_DAYS = 7;
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -351,7 +353,8 @@ function Nutrients({ recipe, servings }: { recipe: Recipe; servings: number }) {
   const settings = useSettings();
   const { t, name, list } = useI18n();
   const keys = shownNutrients(settings);
-  const n = useMemo(() => dishNutrients(recipe), [recipe]);
+  const n = useMemo(() => dishNutrients(recipe, settings.nutrients), [recipe, settings.nutrients]);
+  const [filling, setFilling] = useState<RecipeIngredient | null>(null);
   if (!keys.length) return null;
   const amountOf = (k: NutrientKey, times: number) => {
     const unit = NUTRIENT_UNIT[k];
@@ -391,7 +394,19 @@ function Nutrients({ recipe, servings }: { recipe: Recipe; servings: number }) {
           {t('health.noAmount', { names: names(n.noAmount) })} {recipe.family_id && t('health.tip')}
         </p>
       )}
-      {n.known && n.noData.length > 0 && <p className="not-counted">{t('health.noData', { names: names(n.noData) })}</p>}
+      {n.noData.length > 0 && (
+        <>
+          <p className="not-counted">{t('health.noData', { names: names(n.noData) })}</p>
+          <div className="chips">
+            {n.noData.map((i, at) => (
+              <button key={at} className="chip day" onClick={() => setFilling(i)}>
+                <Icon name="edit" size={12} /> {t('health.own.fill', { name: name(i) })}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {filling && <NutrientSheet ing={filling} onClose={() => setFilling(null)} />}
       <p className="muted small">{t('health.basis')}</p>
     </section>
   );

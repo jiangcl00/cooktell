@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMutation, BUILTIN_RECIPES, dishNutrients, emptyData, INGREDIENTS, settingsOf, shownNutrients, type RecipeIngredient } from '../src';
+import { applyMutation, BUILTIN_RECIPES, dishNutrients, emptyData, INGREDIENTS, matchKeyOf, per100, settingsOf, shownNutrients, type RecipeIngredient } from '../src';
 import { PER_100G } from '../src/nutrients.data';
 
 const ing = (key: string, qty: number | null, unit: string, optional?: boolean): RecipeIngredient => ({ key, name: INGREDIENTS.find((d) => d.key === key)!.zh, qty, unit, ...(optional ? { optional } : {}) });
@@ -31,11 +31,17 @@ describe('nutrients of a dish', () => {
   });
 
   it('says what it could not count', () => {
-    const n = of(ing('egg', 1, 'pcs'), ing('oil', null, 'some'), ing('salt', null, 'some'), ing('sausage', 100, 'g'), ing('ham', 50, 'g', true), { key: null, name: '神秘粉', qty: 5, unit: 'g' } as RecipeIngredient);
+    const n = of(ing('egg', 1, 'pcs'), ing('oil', null, 'some'), ing('salt', null, 'some'), ing('ham', 50, 'g', true), { key: null, name: '神秘粉', qty: 5, unit: 'g' } as RecipeIngredient);
     expect(n.noAmount.map((i) => i.key)).toEqual(['oil']);
-    expect(n.noData.map((i) => i.name)).toEqual(['香肠', '神秘粉']);
+    expect(n.noData.map((i) => i.name)).toEqual(['神秘粉']);
     expect(n.total.kcal).toBeCloseTo(71.5);
     expect(of(ing('salt', null, 'some')).known).toBe(false);
+  });
+
+  it('knows every ingredient of the catalog that matters', () => {
+    const missing = INGREDIENTS.filter((d) => dishNutrients({ ingredients: [{ key: d.key, name: d.zh, qty: 100, unit: 'g' }] }).noData.length > 0);
+    expect(missing.map((d) => d.zh)).toEqual([]);
+    expect(of(ing('doubanjiang', 1, 'tbsp')).total.kcal).toBeCloseTo(16.5 * 1.06);
   });
 
   it('gives every built-in recipe a believable number', () => {
@@ -45,6 +51,22 @@ describe('nutrients of a dish', () => {
       expect(n.total.kcal / r.servings, r.title).toBeGreaterThan(5);
       expect(n.total.kcal / r.servings, r.title).toBeLessThan(1100);
     }
+  });
+
+  it('takes the family\'s own values over the usual ones, and back', () => {
+    const ctx = { now: '', userId: null, familyId: 'f' };
+    let d = { ...emptyData(), family: { id: 'f', name: '', invite_code: '', settings: {}, created_at: '', updated_at: '' } };
+    const powder = { key: null, name: '神秘粉', qty: 50, unit: 'g' } as RecipeIngredient;
+    const now = () => dishNutrients({ ingredients: [ing('egg', 2, 'pcs'), powder] }, settingsOf(d.family).nutrients);
+    expect(now().noData).toEqual([powder]);
+    d = applyMutation(d, { t: 'nutrients.set', key: 'egg', values: { kcal: 200 } }, ctx) as typeof d;
+    d = applyMutation(d, { t: 'nutrients.set', key: matchKeyOf('神秘粉', null), values: { protein: 80 } }, ctx) as typeof d;
+    expect(now().noData).toEqual([]);
+    expect(now().total.kcal).toBeCloseTo(200);
+    expect(now().total.protein).toBeCloseTo(12.6 + 40); // eggs keep their usual protein
+    d = applyMutation(d, { t: 'nutrients.set', key: 'egg', values: null }, ctx) as typeof d;
+    expect(now().total.kcal).toBeCloseTo(143);
+    expect(per100('egg', { egg: { kcal: -5, fat: NaN } })!.kcal).toBe(143); // nonsense is ignored
   });
 
   it('is off until the family turns it on, and shows the extras it picked', () => {

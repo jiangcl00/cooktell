@@ -1,5 +1,6 @@
 import type { IntakeOp, NewInventory, NewShopping } from '../match';
 import { withCategory, withNickname } from '../catalog';
+import { withNutrients, type NutrientValues } from '../nutrients';
 import { withDayPeople, withDishKind } from '../portion';
 import { withAvoid, withHidden } from '../recipes';
 import type { Category, CookEntry, DishKind, Family, FamilyData, FamilySettings, InventoryItem, PlanItem, Recipe, ShoppingItem } from '../types';
@@ -46,6 +47,8 @@ export type Mutation =
   | { t: 'name.set'; key: string; name: string | null }
   /** the category the family wants something under (see categoryKey); null goes back to the usual one */
   | { t: 'cat.set'; key: string; cat: Category | null }
+  /** what 100 g of an ingredient holds, as the family sees it; null goes back to the usual values */
+  | { t: 'nutrients.set'; key: string; values: NutrientValues | null }
   /** put something on, or take it off, the list of things the family does not eat */
   | { t: 'avoid.set'; name: string; on: boolean }
   /** main dish, everyday, for guests: what the family says a dish is */
@@ -249,6 +252,11 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
     case 'cat.set': {
       if (!d.family) return d;
       const settings = { ...d.family.settings, categories: withCategory(d.family.settings.categories, m.key, m.cat) };
+      return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
+    }
+    case 'nutrients.set': {
+      if (!d.family) return d;
+      const settings = { ...d.family.settings, nutrients: withNutrients(d.family.settings.nutrients, m.key, m.values) };
       return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
     }
     case 'avoid.set': {

@@ -235,6 +235,33 @@ test('health mode shows what is in a dish', async ({ app }) => {
   await expect(app.locator('.card.recipe').first()).not.toContainText('千卡');
 });
 
+test('any food can have several other names', async ({ app }) => {
+  await tab(app, '库存');
+  // something the app does not know
+  await add(app, '神秘酱 2瓶');
+  await stock(app, '神秘酱').locator('.item-main').click();
+  await sheet(app).getByRole('textbox', { name: '别名' }).fill('秘酱、外婆酱');
+  await sheet(app).getByRole('textbox', { name: '别名' }).press('Enter');
+  await expect(sheet(app).getByRole('button', { name: '删除 秘酱' })).toBeVisible();
+  await expect(sheet(app).getByRole('button', { name: '删除 外婆酱' })).toBeVisible();
+  await close(app);
+  await add(app, '外婆酱 3瓶');
+  await expect(amountOf(app, '神秘酱')).toContainText('5');
+  await expect(stock(app, '外婆酱')).toHaveCount(0);
+
+  // something it does: a name typed and saved with the rest, and one that is taken
+  await stock(app, '鸡蛋').locator('.item-main').click();
+  await sheet(app).getByRole('textbox', { name: '别名' }).fill('番茄');
+  await sheet(app).getByRole('button', { name: '保存' }).click();
+  await expect(app.getByText('「番茄」已经是「番茄」的名字了')).toBeVisible();
+  await sheet(app).getByRole('textbox', { name: '别名' }).fill('咯咯蛋');
+  await sheet(app).getByRole('button', { name: '保存' }).click();
+  await expect(app.locator('.sheet')).toHaveCount(0);
+  await stock(app, '鸡蛋').locator('.item-main').click();
+  await sheet(app).getByRole('button', { name: '删除 咯咯蛋' }).click();
+  await expect(sheet(app).getByRole('button', { name: '删除 咯咯蛋' })).toHaveCount(0);
+});
+
 test('the family can set the nutrition of an ingredient', async ({ app }) => {
   await tab(app, '家庭');
   await app.getByText('显示每道菜的营养').click();

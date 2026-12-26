@@ -5,9 +5,10 @@ import {
   categoryOfItem,
   displayName,
   cutsOf,
+  foodKey,
   FREEZER_DAYS,
+  normalizeName,
   getIngredient,
-  matchKeyOf,
   packsOf,
   per100,
   planIntake,
@@ -25,6 +26,7 @@ import {
   type InventoryPatch,
   type Location,
   type MessageKey,
+  type Mutation,
 } from '@cooktell/core';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
@@ -56,7 +58,7 @@ export function UnitOptions({ unit, def }: { unit: string; def?: IngredientDef }
 
 export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): void }) {
   const s = useFamily();
-  const { t, lang, ago, amount } = useI18n();
+  const { t, lang, ago, amount, list } = useI18n();
   const who = useWho();
   const run = useRun();
   const { toast } = useFeedback();
@@ -69,13 +71,39 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   const [expires, setExpires] = useState(item.expires_on ?? '');
   const [note, setNote] = useState(item.note ?? '');
 
-  const { nicknames, health, nutrients } = useSettings();
+  const { nicknames, aliases, health, nutrients } = useSettings();
   const [showNutrients, setShowNutrients] = useState(false);
   const typed = name.trim() || item.name;
   const key = typed === item.name ? (item.ingredient_key ?? resolveIngredientKey(typed)) : resolveIngredientKey(typed);
   const def = getIngredient(key);
-  const foodKey = matchKeyOf(typed, key);
-  const per = per100(foodKey, nutrients);
+  const food = foodKey(typed, key);
+  const per = per100(food, nutrients);
+  const own = aliases[food] ?? [];
+  // the names it goes by without anyone adding them
+  const known = (def ? [def[lang], ...(def.alias ?? [])] : [food.slice(2)]).filter((n) => normalizeName(n) !== normalizeName(typed));
+  const [other, setOther] = useState('');
+
+  /** the names typed in the box; false when one is taken and nothing was saved */
+  async function addAliases(): Promise<boolean> {
+    const add: Mutation[] = [];
+    let linked: IngredientDef | undefined;
+    for (const n of other.split(/[,，、;；]+/).map((x) => x.trim()).filter(Boolean)) {
+      const k = foodKey(n);
+      const taken = getIngredient(k);
+      if (k === food) {
+        if (normalizeName(n) !== normalizeName(typed) && !own.includes(n)) toast(t('alias.already', { name: n }));
+      } else if (taken && def) {
+        toast(t('item.nickTaken', { name: n, other: taken[lang] }), { tone: 'error' });
+        return false;
+      } else if (taken) linked = taken; // 青江菜 is also 小青菜: then it is the one in the catalog
+      else add.push({ t: 'alias.set', key: food, name: n, on: true });
+    }
+    if (linked) add.push({ t: 'alias.set', key: linked.key, name: typed, on: true });
+    if (!(await run(...add))) return false;
+    setOther('');
+    if (linked) toast(t('alias.linked', { name: typed, other: linked[lang] }));
+    return true;
+  }
   const cuts = cutsOf(typed, key);
   const [nick, setNick] = useState<string | null>(null); // null = not touched
   const itemNow = { name: typed, ingredient_key: key };
@@ -129,6 +157,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   }
 
   async function save() {
+    if (other.trim() && !(await addAliases())) return;
     // Only send fields the user actually changed, so a family member's concurrent +/- on the
     // quantity (or any other field) is not overwritten by the stale values in this form.
     const n = name.trim() || item.name;
@@ -208,6 +237,42 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
             </button>
           ))}
         </div>
+      )}
+      <div className="field hidden-recipes">
+        <span>{t('alias.title')}</span>
+        <form
+          className="part-row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addAliases();
+          }}
+        >
+          <input value={other} onChange={(e) => setOther(e.target.value)} placeholder={t('alias.placeholder')} maxLength={80} aria-label={t('alias.title')} />
+          <button className="btn" type="submit" disabled={!other.trim()}>
+            {t('inv.add')}
+          </button>
+        </form>
+        {own.length > 0 && (
+          <ul className="chips">
+            {own.map((n) => (
+              <li key={n}>
+                <button type="button" className="chip day" onClick={() => void run({ t: 'alias.set', key: food, name: n, on: false })} aria-label={`${t('common.delete')} ${n}`}>
+                  {n} <Icon name="x" size={13} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <small className="muted">
+          {t('alias.hint')} {known.length > 0 && t('alias.known', { names: list(known) })}
+        </small>
+      </div>
+      {def && (
+        <label className="field">
+          <span>{t('item.nick')}</span>
+          <input value={nick ?? savedNick} onChange={(e) => setNick(e.target.value)} maxLength={20} placeholder={def[lang]} />
+          <small className="muted">{t('item.nickHint', { name: def[lang] })}</small>
+        </label>
       )}
       <label className="field">
         <span>{t('item.category')}</span>
@@ -304,18 +369,11 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
         <span>{t('item.note')}</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} />
       </label>
-      {def && (
-        <label className="field">
-          <span>{t('item.nick')}</span>
-          <input value={nick ?? savedNick} onChange={(e) => setNick(e.target.value)} maxLength={20} placeholder={def[lang]} />
-          <small className="muted">{t('item.nickHint', { name: def[lang] })}</small>
-        </label>
-      )}
       {health && (
         <button type="button" className="nutrients-open" onClick={() => setShowNutrients(true)}>
           <span className="grow">{t('health.own.open')}</span>
           <span className="muted small">
-            {per ? `${per.kcal} ${t('health.unit.kcal')}${nutrients[foodKey] ? ` · ${t('health.own.mine')}` : ''}` : t('health.own.none')}
+            {per ? `${per.kcal} ${t('health.unit.kcal')}${nutrients[food] ? ` · ${t('health.own.mine')}` : ''}` : t('health.own.none')}
           </span>
           <Icon name="chevron" size={16} />
         </button>

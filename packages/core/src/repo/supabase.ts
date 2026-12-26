@@ -1,7 +1,7 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { addDays, todayStr, tsMs } from '../dates';
 import type { CookEntry, Family, FamilyData, FamilySettings, InventoryItem, Member, PlanItem, Recipe, ShoppingItem } from '../types';
-import { withCategory, withNickname } from '../catalog';
+import { withAlias, withCategory, withNickname } from '../catalog';
 import { withNutrients } from '../nutrients';
 import { withDayPeople, withDishKind } from '../portion';
 import { withAvoid, withHidden } from '../recipes';
@@ -890,6 +890,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         return this.writeSettings((cur) => ({ ...cur, dayPeople: withDayPeople(cur.dayPeople, m.day, m.n) }));
       case 'avoid.set':
         return this.writeSettings((cur) => ({ ...cur, avoid: withAvoid(cur.avoid, m.name, m.on) }));
+      case 'alias.set':
+        return this.writeSettings((cur) => ({ ...cur, aliases: withAlias(cur.aliases, m.key, m.name, m.on) }));
       case 'nutrients.set':
         return this.writeSettings((cur) => ({ ...cur, nutrients: withNutrients(cur.nutrients, m.key, m.values) }));
       case 'cat.set':

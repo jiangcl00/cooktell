@@ -277,6 +277,32 @@ export function withNickname(map: Readonly<Record<string, string>> | undefined, 
   return next;
 }
 
+// Other names this family uses, for anything: "上海青", "小油菜" → bok_choy, "老干妈" → n:辣酱. By foodKey, like the categories.
+let OWN_NAMES: Readonly<Record<string, readonly string[]>> = {};
+let OWN_TO_KEY = new Map<string, string>();
+
+export function setAliases(map: Readonly<Record<string, readonly string[]>>): void {
+  if (map === OWN_NAMES) return;
+  OWN_NAMES = map;
+  OWN_TO_KEY = new Map(Object.entries(map).flatMap(([key, names]) => names.map((n) => [normalizeName(n), key] as [string, string])));
+}
+
+/**
+ * A copy of `map` with `name` as another name for `key`, or without it. A name means one thing: it leaves whatever it
+ * stood for before, and brings along the names that stood for it.
+ */
+export function withAlias(map: Readonly<Record<string, readonly string[]>> | undefined, key: string, name: string, on: boolean): Record<string, string[]> {
+  const n = normalizeName(name);
+  const next: Record<string, string[]> = {};
+  for (const [k, names] of Object.entries(map ?? {})) next[k] = names.filter((x) => normalizeName(x) !== n);
+  if (on && n && 'n:' + n !== key) {
+    const along = (next['n:' + n] ?? []).filter((x) => 'n:' + normalizeName(x) !== key);
+    delete next['n:' + n];
+    next[key] = [...(next[key] ?? []), name.trim(), ...along];
+  }
+  return Object.fromEntries(Object.entries(next).filter(([, names]) => names.length));
+}
+
 export function getIngredient(key: string | null | undefined): IngredientDef | undefined {
   return key ? BY_KEY.get(key) : undefined;
 }
@@ -288,11 +314,14 @@ export function resolveIngredientKey(name: string | null | undefined): string | 
   if (!n) return null;
   const nick = NICK_TO_KEY.get(n);
   if (nick) return nick;
+  const own = OWN_TO_KEY.get(n);
+  if (own) return BY_KEY.has(own) ? own : null;
   const hit = ALIAS.get(n);
   if (hit) return hit;
   for (const p of PREFIXES) {
     if (n.startsWith(p) && n.length > p.length) {
-      const h = ALIAS.get(n.slice(p.length));
+      const o = OWN_TO_KEY.get(n.slice(p.length));
+      const h = o && BY_KEY.has(o) ? o : ALIAS.get(n.slice(p.length));
       if (h) return h;
     }
   }
@@ -339,9 +368,16 @@ export function withCategory(map: Readonly<Record<string, string>> | undefined, 
   return next;
 }
 
+/** What makes two things the same food, whatever they are called: the ingredient, or "n:" and the name when the catalog does not know it. */
+export function foodKey(name: string, key?: string | null): string {
+  if (key) return key;
+  const n = normalizeName(name);
+  return resolveIngredientKey(name) || OWN_TO_KEY.get(n) || 'n:' + n;
+}
+
 /** What a chosen category is remembered by: the ingredient, or the name when the catalog does not know it. */
 export function categoryKey(item: { name: string; ingredient_key?: string | null }): string {
-  return item.ingredient_key || resolveIngredientKey(item.name) || 'n:' + normalizeName(item.name);
+  return foodKey(item.name, item.ingredient_key);
 }
 
 function chosenCategory(key: string | null | undefined): Category | null {
@@ -407,7 +443,7 @@ export function searchIngredients(q: string, lang: Lang, limit = 6): IngredientD
   if (!n) return [];
   const scored: Array<[number, IngredientDef]> = [];
   for (const ing of INGREDIENTS) {
-    const names = [ing[lang], lang === 'zh' ? ing.en : ing.zh, ...(ing.alias ?? [])].map(normalizeName);
+    const names = [ing[lang], lang === 'zh' ? ing.en : ing.zh, ...(ing.alias ?? []), ...(OWN_NAMES[ing.key] ?? [])].map(normalizeName);
     let best = Infinity;
     names.forEach((w, i) => {
       if (w === n) best = Math.min(best, i === 0 ? 0 : 1);

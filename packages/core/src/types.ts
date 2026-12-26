@@ -116,6 +116,8 @@ export interface FamilySettings {
   hiddenRecipes?: string[];
   /** 我家对食材的叫法：食材 key → 名称（全家共享） */
   nicknames?: Record<string, string>;
+  /** 我家对食材的其他叫法，可以有多个：食材（见 foodKey）→ 名字（全家共享） */
+  aliases?: Record<string, string[]>;
   /** 我家给食材选的分类：见 categoryKey（全家共享） */
   categories?: Record<string, string>;
   /** 我家不吃的东西：名字（全家共享），见 isAvoided */
@@ -169,6 +171,7 @@ export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   hideBuiltin: false,
   hiddenRecipes: [],
   nicknames: {},
+  aliases: {},
   categories: {},
   avoid: [],
   dishKinds: {},

@@ -5,6 +5,7 @@ import {
   expiryState,
   lacks,
   lastCooked,
+  foodKey,
   normalizeName,
   rankRecipes,
   roundNutrient,
@@ -61,7 +62,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
   const [kind, setKind] = useState<DishKind | null>(null);
   const everything = useMemo(
     () => rankRecipes(recipes, s.inventory, { today, assumeStaples: settings.assumeStaples, assumeAromatics: settings.assumeAromatics }),
-    [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics],
+    [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics, settings.nicknames, settings.aliases],
   );
   const ranked = useMemo(() => (kind ? everything.filter((m) => dishKinds(m.recipe, settings).includes(kind)) : everything), [everything, kind, settings]);
   const can = ranked.filter((m) => m.canMake).length;
@@ -81,7 +82,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
   const matches = (m: (typeof ranked)[number], n: string) =>
     normalizeName(m.recipe.title).includes(n) ||
     normalizeName(m.recipe.title_en ?? '').includes(n) ||
-    m.lines.some((l) => normalizeName(l.ing.name).includes(n) || normalizeName(name(l.ing)).includes(n));
+    m.lines.some((l) => foodKey(l.ing.name, l.ing.key) === foodKey(n) || normalizeName(l.ing.name).includes(n) || normalizeName(name(l.ing)).includes(n));
   const shown = ranked.filter((m) => {
     if (!inFilter(m, active)) return false;
     return !needle || matches(m, needle);

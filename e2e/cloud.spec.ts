@@ -169,6 +169,9 @@ test('plans, recipes and preferences are shared too', async ({ phone }) => {
   await tab(dad, '库存');
   await stock(dad, '神秘酱').locator('.item-main').click();
   await expect(sheet(dad).getByRole('button', { name: /321 千卡 · 自己填的/ })).toBeVisible();
+  await sheet(mum).getByRole('textbox', { name: '别名' }).fill('秘酱');
+  await sheet(mum).getByRole('textbox', { name: '别名' }).press('Enter');
+  await expect(sheet(dad).getByRole('button', { name: '删除 秘酱' })).toBeVisible();
 });
 
 test('changes made without a connection arrive later', async ({ phone }) => {

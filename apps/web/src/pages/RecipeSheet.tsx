@@ -58,7 +58,7 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
   const scale = servings / recipe.servings;
   const m = useMemo(
     () => matchRecipe(recipe, indexInventory(s.inventory), { today, scale, assumeStaples: settings.assumeStaples, assumeAromatics: settings.assumeAromatics }),
-    [recipe, s.inventory, today, scale, settings.assumeStaples, settings.assumeAromatics],
+    [recipe, s.inventory, today, scale, settings.assumeStaples, settings.assumeAromatics, settings.nicknames, settings.aliases],
   );
   const lineName = (l: LineMatch) => name(l.ing);
   const dishTitle = title(recipe);

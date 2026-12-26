@@ -1,4 +1,4 @@
-import { canStandIn, CATEGORY_ORDER, categoryOfItem, defaultLocation, getIngredient, isFrozenName, normalizeName, resolveIngredientKey, shelfDays, type IngredientDef } from './catalog';
+import { canStandIn, CATEGORY_ORDER, categoryOfItem, defaultLocation, foodKey, getIngredient, isFrozenName, normalizeName, shelfDays, type IngredientDef } from './catalog';
 import { addDays, daysBetween } from './dates';
 import { takePortions } from './packs';
 import { convert, roundQty, roundUpForShopping, unitDim } from './units';
@@ -6,7 +6,7 @@ import type { InventoryItem, Location, Recipe, RecipeIngredient, ShoppingItem } 
 
 /** Key used to decide that an inventory item, a recipe ingredient and a shopping item are "the same thing". */
 export function matchKeyOf(name: string, key: string | null | undefined): string {
-  return key || resolveIngredientKey(name) || 'n:' + normalizeName(name);
+  return foodKey(name, key);
 }
 
 export interface MatchOptions {

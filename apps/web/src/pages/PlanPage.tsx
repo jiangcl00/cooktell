@@ -8,6 +8,7 @@ import {
   dayShort,
   dishKinds,
   eatersOn,
+  foodKey,
   normalizeName,
   overduePlans,
   planOutlook,
@@ -471,7 +472,7 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
   const recipes = useMemo(() => visibleRecipes(s.recipes, { hideBuiltin, hiddenRecipes, avoid }), [s.recipes, hideBuiltin, hiddenRecipes, avoid]);
   const ranked = useMemo(
     () => rankRecipes(recipes, s.inventory, { today, assumeStaples: settings.assumeStaples, assumeAromatics: settings.assumeAromatics }),
-    [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics],
+    [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics, settings.nicknames, settings.aliases],
   );
   const needle = normalizeName(q);
   const [kind, setKind] = useState<DishKind | null>(null);
@@ -481,7 +482,7 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
         (m) =>
           normalizeName(m.recipe.title).includes(needle) ||
           normalizeName(m.recipe.title_en ?? '').includes(needle) ||
-          m.lines.some((l) => normalizeName(l.ing.name).includes(needle) || normalizeName(name(l.ing)).includes(needle)),
+          m.lines.some((l) => foodKey(l.ing.name, l.ing.key) === foodKey(needle) || normalizeName(l.ing.name).includes(needle) || normalizeName(name(l.ing)).includes(needle)),
       )
     : pool;
   const label = dayLabel(lang, day, today);

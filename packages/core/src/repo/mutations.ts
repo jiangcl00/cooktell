@@ -1,5 +1,5 @@
 import type { IntakeOp, NewInventory, NewShopping } from '../match';
-import { withCategory, withNickname } from '../catalog';
+import { withAlias, withCategory, withNickname } from '../catalog';
 import { withNutrients, type NutrientValues } from '../nutrients';
 import { withDayPeople, withDishKind } from '../portion';
 import { withAvoid, withHidden } from '../recipes';
@@ -45,6 +45,8 @@ export type Mutation =
   | { t: 'recipe.hide'; id: string; hidden: boolean }
   /** what the family calls an ingredient; null goes back to the usual name */
   | { t: 'name.set'; key: string; name: string | null }
+  /** another name for a food (see foodKey), or not any more */
+  | { t: 'alias.set'; key: string; name: string; on: boolean }
   /** the category the family wants something under (see categoryKey); null goes back to the usual one */
   | { t: 'cat.set'; key: string; cat: Category | null }
   /** what 100 g of an ingredient holds, as the family sees it; null goes back to the usual values */
@@ -247,6 +249,11 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
     case 'name.set': {
       if (!d.family) return d;
       const settings = { ...d.family.settings, nicknames: withNickname(d.family.settings.nicknames, m.key, m.name) };
+      return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
+    }
+    case 'alias.set': {
+      if (!d.family) return d;
+      const settings = { ...d.family.settings, aliases: withAlias(d.family.settings.aliases, m.key, m.name, m.on) };
       return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
     }
     case 'cat.set': {

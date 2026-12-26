@@ -14,7 +14,9 @@ export function NutrientSheet({ ing, onClose }: { ing: { name: string; key: stri
   const usual = per100(key);
   const own = settings.nutrients[key];
   const keys = shownNutrients(settings);
-  const [text, setText] = useState<Partial<Record<NutrientKey, string>>>(() => Object.fromEntries(keys.map((k) => [k, own?.[k] != null ? String(own[k]) : ''])));
+  // only what was typed here; the rest follows the family's values, which may change while this is open
+  const [text, setText] = useState<Partial<Record<NutrientKey, string>>>({});
+  const shown = (k: NutrientKey) => text[k] ?? (own?.[k] != null ? String(own[k]) : '');
   const [busy, setBusy] = useState(false);
 
   async function store(values: NutrientValues | null) {
@@ -28,7 +30,7 @@ export function NutrientSheet({ ing, onClose }: { ing: { name: string; key: stri
     const next: NutrientValues = { ...own }; // values that are not shown now stay as they are
     for (const k of keys) {
       delete next[k];
-      const raw = text[k]!.trim().replace(',', '.');
+      const raw = shown(k).trim().replace(',', '.');
       if (!raw) continue;
       const v = Number(raw);
       if (!(v >= 0 && v <= NUTRIENT_MAX[k])) return toast(t('health.own.bad', { what: t(`health.${k}`), max: NUTRIENT_MAX[k] }), { tone: 'error' });
@@ -65,7 +67,7 @@ export function NutrientSheet({ ing, onClose }: { ing: { name: string; key: stri
                   {t(`health.${k}`)}
                   {usual && own?.[k] != null && <small className="muted"> · {t('health.own.usual', { n: usual[k] })}</small>}
                 </span>
-                <input inputMode="decimal" value={text[k]} placeholder={String(usual?.[k] ?? 0)} onChange={(e) => setText((x) => ({ ...x, [k]: e.target.value }))} />
+                <input inputMode="decimal" value={shown(k)} placeholder={String(usual?.[k] ?? 0)} onChange={(e) => setText((x) => ({ ...x, [k]: e.target.value }))} />
                 <span className="unit">{unit}</span>
               </label>
             </li>

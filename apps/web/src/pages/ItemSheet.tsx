@@ -64,12 +64,17 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   const { toast } = useFeedback();
   const undo = useUndo();
   const today = useToday();
-  const [name, setName] = useState(item.name);
-  const [qty, setQty] = useState(String(item.quantity));
-  const [unit, setUnit] = useState(item.unit);
-  const [location, setLocation] = useState<Location>(item.location);
-  const [expires, setExpires] = useState(item.expires_on ?? '');
-  const [note, setNote] = useState(item.note ?? '');
+  // Only what was changed here; everything else follows the item, which a family member may be changing right now.
+  const [edit, setEdit] = useState<{ name?: string; qty?: string; unit?: string; location?: Location; expires?: string; note?: string }>({});
+  const change = (patch: typeof edit) => setEdit((e) => ({ ...e, ...patch }));
+  const { name, qty, unit, location, expires, note } = {
+    name: edit.name ?? item.name,
+    qty: edit.qty ?? String(item.quantity),
+    unit: edit.unit ?? item.unit,
+    location: edit.location ?? item.location,
+    expires: edit.expires ?? item.expires_on ?? '',
+    note: edit.note ?? item.note ?? '',
+  };
 
   const { nicknames, aliases, health, nutrients } = useSettings();
   const [showNutrients, setShowNutrients] = useState(false);
@@ -116,17 +121,20 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   function moveTo(next: Location) {
     const frozen = addDays(today, FREEZER_DAYS);
     const before = item.expires_on ?? '';
-    if (next === 'freezer' && item.location !== 'freezer' && expires === before && (!before || (before >= today && before < frozen))) setExpires(frozen);
-    if (next !== 'freezer' && location === 'freezer' && expires === frozen) setExpires(before);
-    setLocation(next);
+    if (next === 'freezer' && item.location !== 'freezer' && expires === before && (!before || (before >= today && before < frozen))) change({ expires: frozen });
+    if (next !== 'freezer' && location === 'freezer' && expires === frozen) change({ expires: undefined });
+    change({ location: next });
   }
 
-  /** portions, one line per size; null = not touched */
-  const [packs, setPacks] = useState<Array<{ size: string; count: string }> | null>(null);
+  /** portions, one line per size, and the item they were made from; null = not touched */
+  const [packEdit, setPackEdit] = useState<{ from: InventoryItem; lines: Array<{ size: string; count: string }> } | null>(null);
+  const packs = packEdit?.lines;
+  const setPacks = (lines: Array<{ size: string; count: string }>) => setPackEdit({ from: packEdit?.from ?? item, lines });
   const canPack = s.connection === 'local' || item.pack !== undefined; // the database may not know portions yet
   const packLines = packs ?? (item.pack ? [{ size: String(item.pack), count: String(packsOf(item).count) }] : []);
   const num = (v: string) => Number(v.replace(',', '.')) || 0;
-  const packPlan = planPacks(item, num(qty), packLines.map((l) => ({ size: num(l.size), count: Math.floor(num(l.count)) })));
+  // compared with the item as it was: a line nobody changed here must not put back a portion someone just took
+  const packPlan = planPacks(packEdit?.from ?? item, num(qty), packLines.map((l) => ({ size: num(l.size), count: Math.floor(num(l.count)) })));
   const packTotal = packLines.reduce((sum, l) => sum + num(l.size) * Math.floor(num(l.count)), 0);
   const setPack = (i: number, patch: Partial<{ size: string; count: string }>) => setPacks(packLines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
@@ -158,8 +166,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
 
   async function save() {
     if (other.trim() && !(await addAliases())) return;
-    // Only send fields the user actually changed, so a family member's concurrent +/- on the
-    // quantity (or any other field) is not overwritten by the stale values in this form.
+    // Only send what was changed here (see `edit`), so a family member's change to anything else stays.
     const n = name.trim() || item.name;
     const patch: InventoryPatch = {};
     if (n !== item.name) {
@@ -226,13 +233,13 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
     >
       <label className="field">
         <span>{t('item.name')}</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+        <input value={name} onChange={(e) => change({ name: e.target.value })} maxLength={80} />
       </label>
       {cuts.length > 0 && (
         <div className="chips">
           <span className="muted small cuts-lead">{t('cuts.which')}</span>
           {cuts.map((c) => (
-            <button key={c.key} type="button" className="chip day" onClick={() => setName(c[lang])}>
+            <button key={c.key} type="button" className="chip day" onClick={() => change({ name: c[lang] })}>
               {c[lang]}
             </button>
           ))}
@@ -290,12 +297,12 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
           {item.pack && packTotal > 0 ? (
             <input value={amount(packs ? packTotal : item.quantity, unit)} readOnly />
           ) : (
-            <input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+            <input inputMode="decimal" value={qty} onChange={(e) => change({ qty: e.target.value })} />
           )}
         </label>
         <label className="field grow">
           <span>{t('item.unit')}</span>
-          <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+          <select value={unit} onChange={(e) => change({ unit: e.target.value })}>
             <UnitOptions unit={unit} def={def} />
           </select>
         </label>
@@ -353,13 +360,13 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
       )}
       <label className="field">
         <span>{t('item.expires')}</span>
-        <input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
+        <input type="date" value={expires} onChange={(e) => change({ expires: e.target.value })} />
       </label>
       <div className="chips quick-dates" role="group" aria-label={t('item.expires')}>
         {QUICK_DATES.map(([key, days]) => {
           const value = days == null ? '' : addDays(today, days);
           return (
-            <button key={key} type="button" className={`chip day ${expires === value ? 'on' : ''}`} aria-pressed={expires === value} onClick={() => setExpires(value)}>
+            <button key={key} type="button" className={`chip day ${expires === value ? 'on' : ''}`} aria-pressed={expires === value} onClick={() => change({ expires: value })}>
               {t(key)}
             </button>
           );
@@ -367,7 +374,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
       </div>
       <label className="field">
         <span>{t('item.note')}</span>
-        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={120} />
+        <input value={note} onChange={(e) => change({ note: e.target.value })} maxLength={120} />
       </label>
       {health && (
         <button type="button" className="nutrients-open" onClick={() => setShowNutrients(true)}>

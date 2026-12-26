@@ -1,11 +1,13 @@
 import {
   dayLabel,
   dishKinds,
+  dishNutrients,
   expiryState,
   lacks,
   lastCooked,
   normalizeName,
   rankRecipes,
+  roundNutrient,
   visibleRecipes,
   withoutRecipe,
   type DishKind,
@@ -265,7 +267,14 @@ function RecipeCard({
   featured?: boolean;
 }) {
   const { t, name, ago, list } = useI18n();
-  const kinds = dishKinds(m.recipe, useSettings());
+  const settings = useSettings();
+  const kinds = dishKinds(m.recipe, settings);
+  const eaten = settings.health ? dishNutrients(m.recipe) : null;
+  const kcal =
+    eaten?.known &&
+    t(eaten.noAmount.length + eaten.noData.length ? 'health.cardLeast' : 'health.card', {
+      n: roundNutrient('kcal', eaten.total.kcal / (m.recipe.servings || 1)),
+    });
   const soon = new Set(m.expiring.map((i) => i.id));
   const usesSoon = (l: LineMatch) => l.state === 'ok' && l.items.some((it) => soon.has(it.id));
   // show the "real" ingredients and whatever is missing; staples stay in the detail view
@@ -289,6 +298,7 @@ function RecipeCard({
               <Icon name="clock" size={13} /> {t('cook.minutes', { n: m.recipe.minutes })}
             </span>
           )}
+          {kcal && <span>{kcal}</span>}
           {planned && (
             <span className="pill tiny plan">
               <Icon name="calendar" size={12} /> {t('cook.planned', { day: planned })}

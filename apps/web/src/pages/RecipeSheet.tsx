@@ -3,20 +3,25 @@ import {
   dayLabel,
   DISH_KINDS,
   dishKinds,
+  dishNutrients,
   indexInventory,
   isAvoided,
   isSeasoningLine,
   matchRecipe,
   missingAsWants,
   netOfList,
+  NUTRIENT_UNIT,
   planCook,
   planShoppingAdd,
   restorePlans,
+  roundNutrient,
+  shownNutrients,
   undoCooking,
   uuid,
   type CookLine,
   type LineMatch,
   type PlanItem,
+  type NutrientKey,
   type Recipe,
 } from '@cooktell/core';
 import { useMemo, useState } from 'react';
@@ -304,6 +309,8 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
           </section>
         ))}
 
+      <Nutrients recipe={recipe} servings={servings} />
+
       <div className="row between steps-head">
         <h4 className="section-title">{t('recipe.steps')}</h4>
         {steps(recipe).length > 0 && (
@@ -336,6 +343,57 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
       {cooking && <CookSheet recipe={recipe} servings={servings} plan={plan} onClose={() => setCooking(false)} onDone={onClose} />}
       {editing && <RecipeEditor recipe={recipe} onClose={() => setEditing(false)} />}
     </Sheet>
+  );
+}
+
+/** Health mode: what a serving and the whole dish come to, and what could not be counted. */
+function Nutrients({ recipe, servings }: { recipe: Recipe; servings: number }) {
+  const settings = useSettings();
+  const { t, name, list } = useI18n();
+  const keys = shownNutrients(settings);
+  const n = useMemo(() => dishNutrients(recipe), [recipe]);
+  if (!keys.length) return null;
+  const amountOf = (k: NutrientKey, times: number) => {
+    const unit = NUTRIENT_UNIT[k];
+    return `${roundNutrient(k, (n.total[k] / (recipe.servings || 1)) * times)} ${unit === 'kcal' ? t('health.unit.kcal') : unit}`;
+  };
+  const names = (ings: typeof n.noData) => list([...new Set(ings.map((i) => name(i)))]);
+  return (
+    <section className="lines-box nutrients" aria-label={t('health.heading')}>
+      <h4 className="section-title">{t('health.heading')}</h4>
+      {n.known ? (
+        <table>
+          <thead>
+            <tr>
+              <td />
+              <th scope="col">{t('health.each')}</th>
+              <th scope="col">
+                {t('health.whole')}
+                <small>{t('recipe.servingsN', { n: servings })}</small>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {keys.map((k) => (
+              <tr key={k}>
+                <th scope="row">{t(`health.${k}`)}</th>
+                <td>{amountOf(k, 1)}</td>
+                <td>{amountOf(k, servings)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="muted small">{t('health.unknown')}</p>
+      )}
+      {n.known && n.noAmount.length > 0 && (
+        <p className="not-counted">
+          {t('health.noAmount', { names: names(n.noAmount) })} {recipe.family_id && t('health.tip')}
+        </p>
+      )}
+      {n.known && n.noData.length > 0 && <p className="not-counted">{t('health.noData', { names: names(n.noData) })}</p>}
+      <p className="muted small">{t('health.basis')}</p>
+    </section>
   );
 }
 

@@ -208,6 +208,33 @@ test('dishes cooked before are listed by day', async ({ app }) => {
   await close(app);
 });
 
+test('health mode shows what is in a dish', async ({ app }) => {
+  await openDish(app, '番茄炒蛋');
+  await expect(sheet(app)).not.toContainText('营养估算');
+  await close(app);
+  await tab(app, '家庭');
+  await app.getByText('显示每道菜的营养').click();
+  await app.getByRole('button', { name: '脂肪', exact: true }).click();
+
+  await openDish(app, '番茄炒蛋');
+  const box = sheet(app).getByRole('region', { name: '营养估算' });
+  const row = (name: string) => box.getByRole('row', { name: new RegExp(`^${name} `) });
+  await expect(box.getByRole('row')).toHaveCount(6);
+  await expect(row('热量')).toContainText(/135 千卡\s*270 千卡/);
+  await expect(row('脂肪')).toBeVisible();
+  await expect(box).toContainText('没算进去：糖、食用油');
+  // more people: the whole dish grows, a serving stays
+  await sheet(app).getByRole('button', { name: '+' }).click();
+  await expect(row('热量')).toContainText(/135 千卡\s*405 千卡/);
+  await close(app);
+  await expect(app.locator('.card.recipe').first()).toContainText('至少 135 千卡/人');
+
+  await tab(app, '家庭');
+  await app.getByText('显示每道菜的营养').click();
+  await tab(app, '做菜');
+  await expect(app.locator('.card.recipe').first()).not.toContainText('千卡');
+});
+
 test('guests change the portion of that day', async ({ app }) => {
   await tab(app, '菜单');
   await day(app, 0).getByRole('button', { name: /几个人吃/ }).click();

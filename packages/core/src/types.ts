@@ -126,6 +126,10 @@ export interface FamilySettings {
   people?: number;
   /** 某一天人数不一样（请客）：日期 → 人数 */
   dayPeople?: Record<string, number>;
+  /** 健康模式：显示每道菜的营养估算（全家共享） */
+  health?: boolean;
+  /** 健康模式里另外想看的营养成分，见 EXTRA_NUTRIENTS */
+  healthExtras?: string[];
 }
 
 export interface Family {
@@ -168,6 +172,8 @@ export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   dishKinds: {},
   people: 0,
   dayPeople: {},
+  health: false,
+  healthExtras: [],
 };
 
 export function settingsOf(f: Family | null | undefined): Required<FamilySettings> {

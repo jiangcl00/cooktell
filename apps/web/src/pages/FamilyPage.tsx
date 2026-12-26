@@ -1,4 +1,4 @@
-import { BUILTIN_RECIPES, leaveFamily, rotateInviteCode, setDisplayName, settingsOf, type FamilySettings } from '@cooktell/core';
+import { BUILTIN_RECIPES, EXTRA_NUTRIENTS, leaveFamily, rotateInviteCode, setDisplayName, settingsOf, type FamilySettings } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { APP_VERSION, safeStorage } from '../config';
@@ -267,6 +267,33 @@ export function FamilyPage({ account }: { account: Account }) {
             ]}
           />
         </div>
+      </section>
+
+      <section className="card">
+        <h4 className="section-title">{t('health.title')}</h4>
+        <Toggle checked={settings.health} onChange={(v) => setSetting({ health: v })} label={t('health.toggle')} />
+        {settings.health && (
+          <div className="field hidden-recipes">
+            <span>{t('health.more')}</span>
+            <div className="chips">
+              {EXTRA_NUTRIENTS.map((k) => {
+                const on = settings.healthExtras.includes(k);
+                return (
+                  <button
+                    key={k}
+                    className={`chip day ${on ? 'on' : ''}`}
+                    aria-pressed={on}
+                    onClick={() => setSetting({ healthExtras: on ? settings.healthExtras.filter((x) => x !== k) : [...settings.healthExtras, k] })}
+                  >
+                    {on && <Icon name="check" size={12} />}
+                    {t(`health.${k}`)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        <small className="muted">{t('health.hint')}</small>
       </section>
 
       {account.mode === 'cloud' && (

@@ -406,7 +406,7 @@ function Nutrients({ recipe, servings }: { recipe: Recipe; servings: number }) {
           </div>
         </>
       )}
-      {filling && <NutrientSheet ing={filling} onClose={() => setFilling(null)} />}
+      {filling && <NutrientSheet key={filling.name} ing={filling} onClose={() => setFilling(null)} />}
       <p className="muted small">{t('health.basis')}</p>
     </section>
   );

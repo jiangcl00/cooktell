@@ -28,14 +28,23 @@ export class LocalFamilyRepo implements FamilyRepo {
   constructor(private opts: LocalRepoOptions) {
     this.key = opts.key ?? 'cooktell.local.v1';
     this.userId = opts.userId ?? 'local-user';
-    this.data = this.load() ?? (opts.seed ? opts.seed() : demoSeed(this.userId));
-    this.save();
+    const saved = this.load();
+    this.data = saved ?? (opts.seed ? opts.seed() : demoSeed(this.userId));
+    // only what is new: writing back what was read could undo a change another tab is just making
+    if (!saved) this.save();
     this.recompute();
     if (typeof BroadcastChannel !== 'undefined') {
       this.bc = new BroadcastChannel(opts.channel ?? 'cooktell-local');
-      this.bc.onmessage = () => this.reloadFromStorage();
+      // the message can be here before the storage is, so it brings the data along
+      this.bc.onmessage = (e: MessageEvent<{ data?: FamilyData } | null>) => (e.data?.data ? this.take({ ...emptyData(), ...e.data.data }) : this.reloadFromStorage());
     }
+    // and for a message that came while this tab was still opening
+    globalThis.addEventListener?.('storage', this.onStorage);
   }
+
+  private onStorage = (e: Event) => {
+    if ((e as StorageEvent).key === this.key) this.reloadFromStorage();
+  };
 
   private load(): FamilyData | null {
     try {
@@ -57,11 +66,13 @@ export class LocalFamilyRepo implements FamilyRepo {
 
   private reloadFromStorage() {
     const d = this.load();
-    if (d) {
-      this.data = d;
-      this.recompute();
-      this.emitter.emit();
-    }
+    if (d) this.take(d);
+  }
+
+  private take(d: FamilyData) {
+    this.data = d;
+    this.recompute();
+    this.emitter.emit();
   }
 
   private recompute() {
@@ -82,7 +93,7 @@ export class LocalFamilyRepo implements FamilyRepo {
     this.save();
     this.recompute();
     this.emitter.emit();
-    this.bc?.postMessage({ t: 'changed' });
+    this.bc?.postMessage({ t: 'changed', data: this.data });
   }
 
   async refresh(): Promise<void> {
@@ -95,10 +106,11 @@ export class LocalFamilyRepo implements FamilyRepo {
     this.save();
     this.recompute();
     this.emitter.emit();
-    this.bc?.postMessage({ t: 'changed' });
+    this.bc?.postMessage({ t: 'changed', data: this.data });
   }
 
   dispose(): void {
+    globalThis.removeEventListener?.('storage', this.onStorage);
     this.bc?.close();
     this.bc = null;
   }

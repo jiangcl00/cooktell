@@ -225,6 +225,7 @@ export function Sheet({
       { duration: wide ? 150 : 230, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
     );
     anim.onfinish = () => {
+      if (!sheet.current) return; // gone already: something else was opened meanwhile, and that one stays
       closeRef.current();
       // an owner that keeps the sheet open after all gets it back
       window.setTimeout(() => {

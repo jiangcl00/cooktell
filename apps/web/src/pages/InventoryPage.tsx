@@ -265,7 +265,7 @@ export function InventoryPage() {
           onClose={() => setAddingMany(false)}
         />
       )}
-      {editing && <ItemSheet item={editing} onClose={() => setEditId(null)} />}
+      {editing && <ItemSheet key={editing.id} item={editing} onClose={() => setEditId(null)} />}
     </div>
   );
 }

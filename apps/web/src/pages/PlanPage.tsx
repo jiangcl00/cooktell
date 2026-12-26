@@ -281,10 +281,10 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
         })}
       </ol>
 
-      {open && openRecipe && <RecipeSheet recipe={openRecipe} plan={open} onClose={() => setOpenId(null)} />}
+      {open && openRecipe && <RecipeSheet key={open.id} recipe={openRecipe} plan={open} onClose={() => setOpenId(null)} />}
       {showHistory && <HistorySheet history={history} onClose={() => setShowHistory(false)} />}
       {cooking && cookingRecipe && (
-        <CookSheet recipe={cookingRecipe} servings={cooking.servings} plan={cooking} onClose={() => setCookingId(null)} />
+        <CookSheet key={cooking.id} recipe={cookingRecipe} servings={cooking.servings} plan={cooking} onClose={() => setCookingId(null)} />
       )}
       {moving && (
         <Sheet title={t('plan.moveTitle', { title: titleOf(recipeOf(moving.recipe_id)) })} onClose={() => setMovingId(null)}>
@@ -305,8 +305,8 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
           </div>
         </Sheet>
       )}
-      {counting && <PortionSheet day={counting} portion={portionOf(counting)} onClose={() => setCounting(null)} />}
-      {picking && <RecipePicker day={picking} onClose={() => setPicking(null)} />}
+      {counting && <PortionSheet key={counting} day={counting} portion={portionOf(counting)} onClose={() => setCounting(null)} />}
+      {picking && <RecipePicker key={picking} day={picking} onClose={() => setPicking(null)} />}
     </div>
   );
 }
@@ -343,7 +343,7 @@ function HistorySheet({ history, onClose }: { history: ReturnType<typeof cookHis
           </ul>
         </section>
       ))}
-      {open && <RecipeSheet recipe={open} onClose={() => setOpen(null)} />}
+      {open && <RecipeSheet key={open.id} recipe={open} onClose={() => setOpen(null)} />}
     </Sheet>
   );
 }

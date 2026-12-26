@@ -221,7 +221,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
         </button>
       )}
 
-      {open && <RecipeSheet recipe={open.recipe} onClose={() => setOpenId(null)} />}
+      {open && <RecipeSheet key={open.recipe.id} recipe={open.recipe} onClose={() => setOpenId(null)} />}
       {editing && <RecipeEditor onClose={() => setEditing(false)} onSaved={(id) => setOpenId(id)} />}
       {writing && <UnwrittenSheet items={unwritten} onClose={() => setWriting(false)} />}
       {pot && <PotSheet onClose={() => setPot(false)} />}

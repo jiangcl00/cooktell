@@ -235,6 +235,20 @@ test('health mode shows what is in a dish', async ({ app }) => {
   await expect(app.locator('.card.recipe').first()).not.toContainText('千卡');
 });
 
+test('a food tapped while another one is still closing opens, with its own data', async ({ app }) => {
+  await tab(app, '库存');
+  await stock(app, '番茄').locator('.item-main').click();
+  await expect(sheet(app).getByLabel('名称')).toHaveValue('番茄');
+  await app.evaluate(() => {
+    document.querySelector<HTMLElement>('.sheet [aria-label="关闭"]')!.click();
+    const egg = [...document.querySelectorAll('.item')].find((i) => i.querySelector('.item-name')?.textContent?.includes('鸡蛋'))!;
+    egg.querySelector<HTMLElement>('.item-main')!.click();
+  });
+  await expect(sheet(app).getByLabel('名称')).toHaveValue('鸡蛋');
+  await app.waitForTimeout(600); // longer than it takes the first one to slide away
+  await expect(sheet(app).getByLabel('名称')).toHaveValue('鸡蛋');
+});
+
 test('any food can have several other names', async ({ app }) => {
   await tab(app, '库存');
   // something the app does not know

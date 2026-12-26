@@ -2,6 +2,7 @@ import {
   addDays,
   BUILTIN_RECIPES,
   ANIMAL_ADVICE,
+  cookHistory,
   dayLabel,
   dayPortion,
   dayShort,
@@ -27,7 +28,7 @@ import {
 } from '@cooktell/core';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
-import { useFamily, useRun, useSettings, useToday, useUndo } from '../store';
+import { useFamily, useRun, useSettings, useToday, useUndo, useWho } from '../store';
 import { Empty, Icon, Sheet, useFeedback } from '../ui';
 import { animated, haptic, SwipeRow, vt } from '../interact';
 import { usePlanDrag } from '../planDrag';
@@ -77,6 +78,8 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
   const outlook = usePlanOutlook();
   const [openId, setOpenId] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const history = useMemo(() => cookHistory(s.cooked, s.plans, today), [s.cooked, s.plans, today]);
   const [counting, setCounting] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [cookingId, setCookingId] = useState<string | null>(null);
@@ -152,6 +155,22 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
         ))}
 
       {s.plans.length === 0 && <Empty icon="calendar">{t('plan.empty')}</Empty>}
+
+      {history.length > 0 && (
+        <button className="history-open" onClick={() => setShowHistory(true)}>
+          <Icon name="clock" size={18} />
+          <span className="grow">
+            <strong>{t('history.title')}</strong>
+            <small>
+              {t('history.last', {
+                title: titleOf(recipeOf(history[0].dishes[0].recipe_id), history[0].dishes[0].title ?? undefined),
+                day: dayLabel(lang, history[0].day, today),
+              })}
+            </small>
+          </span>
+          <Icon name="chevron" size={16} />
+        </button>
+      )}
 
       {overdue.length > 0 && (
         <section>
@@ -262,6 +281,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
       </ol>
 
       {open && openRecipe && <RecipeSheet recipe={openRecipe} plan={open} onClose={() => setOpenId(null)} />}
+      {showHistory && <HistorySheet history={history} onClose={() => setShowHistory(false)} />}
       {cooking && cookingRecipe && (
         <CookSheet recipe={cookingRecipe} servings={cooking.servings} plan={cooking} onClose={() => setCookingId(null)} />
       )}
@@ -287,6 +307,43 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
       {counting && <PortionSheet day={counting} portion={portionOf(counting)} onClose={() => setCounting(null)} />}
       {picking && <RecipePicker day={picking} onClose={() => setPicking(null)} />}
     </div>
+  );
+}
+
+/** Every dish the family has cooked, by day; tap one to see the recipe or plan it again. */
+function HistorySheet({ history, onClose }: { history: ReturnType<typeof cookHistory>; onClose(): void }) {
+  const { t, lang, title } = useI18n();
+  const who = useWho();
+  const today = useToday();
+  const recipes = useAllRecipes();
+  const [open, setOpen] = useState<Recipe | null>(null);
+  return (
+    <Sheet title={t('history.title')} onClose={onClose}>
+      {history.map(({ day, dishes }) => (
+        <section key={day} className="history-day">
+          <h4 className="section-title">{cap(dayLabel(lang, day, today))}</h4>
+          <ul className="list picker">
+            {dishes.map((d) => {
+              const r = recipes.find((x) => x.id === d.recipe_id) ?? null;
+              return (
+                <li key={d.id} className="item">
+                  <button className="item-main with-plate" disabled={!r} onClick={() => setOpen(r)}>
+                    <Plate recipe={r} size={40} />
+                    <span className="meal-text">
+                      <span className="item-name">{r ? title(r) : (d.title ?? t('plan.status.unknown'))}</span>
+                      <span className="item-sub muted small">
+                        {[t('plan.servings', { n: d.servings }), d.by && t('history.by', { who: who(d.by) })].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+      {open && <RecipeSheet recipe={open} onClose={() => setOpen(null)} />}
+    </Sheet>
   );
 }
 

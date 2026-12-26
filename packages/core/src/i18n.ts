@@ -313,6 +313,9 @@ const zh = {
   'plan.moveTitle': '「{title}」挪到哪天',
   'plan.moved': '「{title}」挪到了{day}',
   'plan.deduct': '扣食材',
+  'history.title': '做过的菜',
+  'history.last': '最近：{title}（{day}）',
+  'history.by': '{who}做的',
   'plan.markDone': '其实做过了',
   'plan.remove': '从菜单移除',
   'plan.removeShort': '移除',
@@ -322,6 +325,7 @@ const zh = {
   'plan.addTo': '加到菜单',
   'plan.servings': '{n} 人份',
   'day.today': '今天',
+  'day.yesterday': '昨天',
   'day.tomorrow': '明天',
   'day.after': '后天',
   'day.w0': '周日',
@@ -749,6 +753,9 @@ const en: Record<MessageKey, string> = {
   'plan.moveTitle': 'Move "{title}" to',
   'plan.moved': 'Moved "{title}" to {day}',
   'plan.deduct': 'Deduct',
+  'history.title': 'Cooked before',
+  'history.last': 'Last: {title} ({day})',
+  'history.by': 'by {who}',
   'plan.markDone': 'Mark as cooked',
   'plan.remove': 'Remove from plan',
   'plan.removeShort': 'Remove',
@@ -758,6 +765,7 @@ const en: Record<MessageKey, string> = {
   'plan.addTo': 'Add to plan',
   'plan.servings': '{n} servings',
   'day.today': 'today',
+  'day.yesterday': 'yesterday',
   'day.tomorrow': 'tomorrow',
   'day.after': '',
   'day.w0': 'Sun',
@@ -917,6 +925,7 @@ export function dateLine(lang: Lang, day: string): string {
 export function dayLabel(lang: Lang, day: string, today: string): string {
   const diff = Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86_400_000);
   if (diff === 0) return translate(lang, 'day.today');
+  if (diff === -1) return translate(lang, 'day.yesterday');
   if (diff === 1) return translate(lang, 'day.tomorrow');
   if (diff === 2 && lang === 'zh') return translate(lang, 'day.after');
   const d = new Date(day + 'T00:00:00Z');

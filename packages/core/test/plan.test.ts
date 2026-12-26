@@ -5,6 +5,7 @@ import {
   clock,
   stepTimers,
   dateLine,
+  cookHistory,
   dayShort,
   emptyData,
   lastCooked,
@@ -139,6 +140,27 @@ describe('plan + history mutations', () => {
     expect(d.cooked.map((c) => c.id)).toEqual(['log-1']);
     expect(d.inventory[0].quantity).toBe(1);
     expect(lastCooked([...d.cooked, { recipe_id: 'builtin:steamed-egg', cooked_at: '2026-11-01T00:00:00Z' }]).get('builtin:steamed-egg')).toBe(ctx.now);
+  });
+
+  it('lists what was cooked by day, each dish once', () => {
+    const log = (id: string, recipe: string, at: string) => ({ id, family_id: 'f', recipe_id: `builtin:${recipe}`, recipe_title: recipe, servings: 2, cooked_by: 'u', cooked_at: at });
+    const done = (day: string, recipe: string, updated_at: string) => ({ ...plan(day, recipe), done: true, updated_at });
+    const h = cookHistory(
+      [log('a', 'steamed-egg', '2026-10-05T12:00:00'), log('b', 'mapo-tofu', '2026-10-03T12:00:00'), log('c', 'steamed-egg', '2026-10-03T19:00:00')],
+      [
+        done('2026-10-04', 'steamed-egg', '2026-10-05T12:00:02'), // cooked a day late: the entry already says so
+        done('2026-10-03', 'mapo-tofu', '2026-10-09T08:00:00'), // changed since, but the same day
+        done('2026-10-04', 'cola-wings', '2026-10-05T09:00:00'), // ticked off without touching the stock
+        done('2026-10-20', 'cola-wings', '2026-10-05T09:00:00'), // not there yet
+        plan('2026-10-02', 'mapo-tofu'), // never cooked
+      ],
+      '2026-10-06',
+    );
+    expect(h.map((d) => [d.day, d.dishes.map((x) => x.recipe_id.slice(8))])).toEqual([
+      ['2026-10-05', ['steamed-egg']],
+      ['2026-10-04', ['cola-wings']],
+      ['2026-10-03', ['steamed-egg', 'mapo-tofu']],
+    ]);
   });
 
   it('undoing a cook puts the amounts back, drops the entry and reopens the meal', () => {

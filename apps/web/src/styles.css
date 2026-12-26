@@ -3559,3 +3559,47 @@ button.chip:active,
 .meal .meal-sub > span:first-child:not(:last-child)::after {
   content: none;
 }
+
+/* the way to what was cooked before */
+.history-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 14px 11px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: left;
+}
+
+.history-open > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.history-open .grow {
+  min-width: 0;
+}
+
+.history-open strong,
+.history-open small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-open strong {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.history-open small {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.history-day + .history-day {
+  margin-top: 18px;
+}

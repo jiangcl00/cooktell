@@ -185,6 +185,29 @@ test('drags with a mouse, and picks a day from a list', async ({ app }) => {
   await expect(dish(1)).toHaveCount(1);
 });
 
+test('dishes cooked before are listed by day', async ({ app }) => {
+  await tab(app, '菜单');
+  const open = app.getByRole('button', { name: /^做过的菜/ });
+  await expect(open).toHaveCount(0);
+  await day(app, 0).locator('.meal', { hasText: '番茄炒蛋' }).getByRole('button', { name: '扣食材' }).click();
+  await expect(open).toContainText('最近：番茄炒蛋（今天）');
+
+  // days later the menu has moved on, the history has not
+  await app.clock.setFixedTime(Date.now() + 5 * 86_400_000);
+  await app.reload();
+  await tab(app, '菜单');
+  await expect(app.locator('.meal', { hasText: '番茄炒蛋' })).toHaveCount(0);
+  await open.click();
+  const row = sheet(app).locator('.item', { hasText: '番茄炒蛋' });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('2 人份 · 我做的');
+  await row.getByRole('button').click();
+  await expect(sheet(app)).toContainText('番茄炒蛋');
+  await expect(sheet(app)).toContainText('做法');
+  await close(app);
+  await close(app);
+});
+
 test('guests change the portion of that day', async ({ app }) => {
   await tab(app, '菜单');
   await day(app, 0).getByRole('button', { name: /几个人吃/ }).click();

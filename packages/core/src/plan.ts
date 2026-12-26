@@ -1,7 +1,7 @@
 import { canStandIn, getIngredient, type IngredientDef } from './catalog';
-import { addDays } from './dates';
+import { addDays, todayStr, tsMs } from './dates';
 import { isStapleAssumed, matchKeyOf, type WantItem } from './match';
-import type { InventoryItem, PlanItem, Recipe, RecipeIngredient, ShoppingItem } from './types';
+import type { CookEntry, InventoryItem, PlanItem, Recipe, RecipeIngredient, ShoppingItem } from './types';
 import { convert, roundQty, roundUpForShopping } from './units';
 
 /**
@@ -206,6 +206,44 @@ export function lastCooked(cooked: { recipe_id: string; cooked_at: string }[]): 
   for (const c of cooked) {
     const cur = out.get(c.recipe_id);
     if (!cur || c.cooked_at > cur) out.set(c.recipe_id, c.cooked_at);
+  }
+  return out;
+}
+
+export interface HistoryDish {
+  id: string;
+  recipe_id: string;
+  /** the name it had then; null when only the plan knows it was cooked */
+  title: string | null;
+  servings: number;
+  by: string | null;
+}
+
+/** a dish ticked off the plan within this time of an entry was ticked off by that cooking */
+const SAME_COOKING_MS = 10 * 60_000;
+
+/**
+ * What the family has cooked, by day, newest first. Dishes ticked off the plan without touching the stock left no
+ * entry in the cooking log; they are listed on the day they were planned for.
+ */
+export function cookHistory(cooked: CookEntry[], plans: PlanItem[], today: string): { day: string; dishes: HistoryDish[] }[] {
+  const rows = cooked.map((c) => ({
+    day: todayStr(new Date(tsMs(c.cooked_at))),
+    at: tsMs(c.cooked_at),
+    dish: { id: c.id, recipe_id: c.recipe_id, title: c.recipe_title, servings: c.servings, by: c.cooked_by } as HistoryDish,
+  }));
+  const logged = [...rows];
+  for (const p of plans) {
+    if (!p.done) continue;
+    const same = logged.findIndex((r) => r.dish.recipe_id === p.recipe_id && (r.day === p.day || Math.abs(r.at - tsMs(p.updated_at)) < SAME_COOKING_MS));
+    if (same >= 0) logged.splice(same, 1);
+    else if (p.day <= today) rows.push({ day: p.day, at: 0, dish: { id: p.id, recipe_id: p.recipe_id, title: null, servings: p.servings, by: null } });
+  }
+  rows.sort((a, b) => b.day.localeCompare(a.day) || b.at - a.at);
+  const out: { day: string; dishes: HistoryDish[] }[] = [];
+  for (const r of rows) {
+    if (out[out.length - 1]?.day !== r.day) out.push({ day: r.day, dishes: [] });
+    out[out.length - 1].dishes.push(r.dish);
   }
   return out;
 }

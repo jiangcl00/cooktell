@@ -1,9 +1,9 @@
-import { BUILTIN_RECIPES, EXTRA_NUTRIENTS, leaveFamily, rotateInviteCode, setDisplayName, settingsOf, type FamilySettings } from '@cooktell/core';
+import { BUILTIN_RECIPES, EXTRA_NUTRIENTS, leaveFamily, rotateInviteCode, setDisplayName, type FamilySettings, type PersonalSettings } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { APP_VERSION, safeStorage } from '../config';
 import { useI18n } from '../i18n';
-import { useFamily, useRepo, useRun } from '../store';
+import { useFamily, useRepo, useRun, useSettings } from '../store';
 import { Icon, Segmented, Toggle, useFeedback } from '../ui';
 
 export type Account =
@@ -64,7 +64,7 @@ export function FamilyPage({ account }: { account: Account }) {
   const { t, lang, setLang, title } = useI18n();
   const { toast, confirm } = useFeedback();
   const run = useRun();
-  const settings = settingsOf(s.family);
+  const settings = useSettings();
   const hiddenRecipes = settings.hiddenRecipes.map((id) => BUILTIN_RECIPES.find((r) => r.id === id)).filter((r) => r != null);
   const me = s.members.find((m) => m.user_id === s.userId);
   const [familyName, setFamilyName] = useState(s.family?.name ?? '');
@@ -82,6 +82,7 @@ export function FamilyPage({ account }: { account: Account }) {
   useEffect(() => setFamilyName(s.family?.name ?? ''), [s.family?.name]);
   useEffect(() => setMyName(me?.display_name ?? ''), [me?.display_name]);
 
+  const setMine = (patch: PersonalSettings) => void (s.userId && run({ t: 'mine.set', user: s.userId, settings: patch }));
   const setSetting = (patch: FamilySettings) => void run({ t: 'family.update', settings: patch });
 
   async function copyInvite() {
@@ -224,16 +225,56 @@ export function FamilyPage({ account }: { account: Account }) {
           ))}
         </ul>
 
+      </section>
+
+      <section className="card">
+        <h4 className="section-title">{t('fam.mine')}</h4>
+        <p className="muted small">{t('fam.mineHint')}</p>
         {account.mode === 'cloud' && (
           <label className="field">
             <span>{t('fam.myName')}</span>
             <input value={myName} maxLength={40} onChange={(e) => setMyName(e.target.value)} onBlur={saveMyName} />
           </label>
         )}
+        <Toggle checked={settings.health} onChange={(v) => setMine({ health: v })} label={`${t('health.title')} · ${t('health.toggle')}`} />
+        {settings.health && (
+          <div className="field hidden-recipes">
+            <span>{t('health.more')}</span>
+            <div className="chips">
+              {EXTRA_NUTRIENTS.map((k) => {
+                const on = settings.healthExtras.includes(k);
+                return (
+                  <button
+                    key={k}
+                    className={`chip day ${on ? 'on' : ''}`}
+                    aria-pressed={on}
+                    onClick={() => setMine({ healthExtras: on ? settings.healthExtras.filter((x) => x !== k) : [...settings.healthExtras, k] })}
+                  >
+                    {on && <Icon name="check" size={12} />}
+                    {t(`health.${k}`)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        <small className="muted">{t('health.hint')}</small>
+        <div className="field">
+          <span>{t('fam.language')}</span>
+          <Segmented
+            value={lang}
+            onChange={setLang}
+            options={[
+              { value: 'zh', label: '中文' },
+              { value: 'en', label: 'English' },
+            ]}
+          />
+        </div>
       </section>
 
       <section className="card">
         <h4 className="section-title">{t('fam.prefs')}</h4>
+        <p className="muted small">{t('fam.prefsHint')}</p>
         <Toggle checked={settings.assumeStaples} onChange={(v) => setSetting({ assumeStaples: v })} label={t('fam.assumeStaples')} />
         <Toggle checked={settings.assumeAromatics} onChange={(v) => setSetting({ assumeAromatics: v })} label={t('fam.assumeAromatics')} />
         <Toggle checked={settings.hideBuiltin} onChange={(v) => setSetting({ hideBuiltin: v })} label={t('fam.hideBuiltin')} />
@@ -256,44 +297,6 @@ export function FamilyPage({ account }: { account: Account }) {
             </ul>
           </div>
         )}
-        <div className="field">
-          <span>{t('fam.language')}</span>
-          <Segmented
-            value={lang}
-            onChange={setLang}
-            options={[
-              { value: 'zh', label: '中文' },
-              { value: 'en', label: 'English' },
-            ]}
-          />
-        </div>
-      </section>
-
-      <section className="card">
-        <h4 className="section-title">{t('health.title')}</h4>
-        <Toggle checked={settings.health} onChange={(v) => setSetting({ health: v })} label={t('health.toggle')} />
-        {settings.health && (
-          <div className="field hidden-recipes">
-            <span>{t('health.more')}</span>
-            <div className="chips">
-              {EXTRA_NUTRIENTS.map((k) => {
-                const on = settings.healthExtras.includes(k);
-                return (
-                  <button
-                    key={k}
-                    className={`chip day ${on ? 'on' : ''}`}
-                    aria-pressed={on}
-                    onClick={() => setSetting({ healthExtras: on ? settings.healthExtras.filter((x) => x !== k) : [...settings.healthExtras, k] })}
-                  >
-                    {on && <Icon name="check" size={12} />}
-                    {t(`health.${k}`)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-        <small className="muted">{t('health.hint')}</small>
       </section>
 
       {account.mode === 'cloud' && (

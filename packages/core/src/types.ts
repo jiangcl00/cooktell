@@ -128,12 +128,18 @@ export interface FamilySettings {
   people?: number;
   /** 某一天人数不一样（请客）：日期 → 人数 */
   dayPeople?: Record<string, number>;
-  /** 健康模式：显示每道菜的营养估算（全家共享） */
+  /** 我家自己填的每 100 克营养数值：食材（见 matchKeyOf）→ 数值；没填的用默认（全家共享） */
+  nutrients?: Record<string, Partial<Record<string, number>>>;
+  /** 每个人自己的偏好：user_id → 偏好 */
+  personal?: Record<string, PersonalSettings>;
+}
+
+/** What each member chooses for themselves; the others see no difference. */
+export interface PersonalSettings {
+  /** 健康模式：显示每道菜的营养估算 */
   health?: boolean;
   /** 健康模式里另外想看的营养成分，见 EXTRA_NUTRIENTS */
   healthExtras?: string[];
-  /** 我家自己填的每 100 克营养数值：食材（见 matchKeyOf）→ 数值；没填的用默认（全家共享） */
-  nutrients?: Record<string, Partial<Record<string, number>>>;
 }
 
 export interface Family {
@@ -177,11 +183,20 @@ export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   dishKinds: {},
   people: 0,
   dayPeople: {},
-  health: false,
-  healthExtras: [],
   nutrients: {},
+  personal: {},
 };
 
-export function settingsOf(f: Family | null | undefined): Required<FamilySettings> {
-  return { ...DEFAULT_SETTINGS, ...(f?.settings ?? {}) };
+export const DEFAULT_PERSONAL: Required<PersonalSettings> = { health: false, healthExtras: [] };
+
+/** The family's settings, with what `userId` chose for themselves. (Health mode was once the family's: that value is not used any more.) */
+export function settingsOf(f: Family | null | undefined, userId?: string | null): Required<FamilySettings & PersonalSettings> {
+  const all = f?.settings?.personal ?? {};
+  const mine = userId && Object.prototype.hasOwnProperty.call(all, userId) ? all[userId] : {};
+  return { ...DEFAULT_SETTINGS, ...(f?.settings ?? {}), ...DEFAULT_PERSONAL, ...mine };
+}
+
+/** a copy of `map` with some of one member's own settings changed */
+export function withPersonal(map: FamilySettings['personal'], userId: string, patch: PersonalSettings): Record<string, PersonalSettings> {
+  return { ...map, [userId]: { ...map?.[userId], ...patch } };
 }

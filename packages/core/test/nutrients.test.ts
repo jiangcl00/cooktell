@@ -69,10 +69,13 @@ describe('nutrients of a dish', () => {
     expect(per100('egg', { egg: { kcal: -5, fat: NaN } })!.kcal).toBe(143); // nonsense is ignored
   });
 
-  it('is off until the family turns it on, and shows the extras it picked', () => {
+  it('is off until someone turns it on, for them alone, and shows the extras they picked', () => {
     let d = { ...emptyData(), family: { id: 'f', name: '', invite_code: '', settings: {}, created_at: '', updated_at: '' } };
-    expect(shownNutrients(settingsOf(d.family))).toEqual([]);
-    d = applyMutation(d, { t: 'family.update', settings: { health: true, healthExtras: ['iron', 'fat', 'bogus'] } }, { now: '', userId: null, familyId: 'f' }) as typeof d;
-    expect(shownNutrients(settingsOf(d.family))).toEqual(['kcal', 'sugar', 'protein', 'starch', 'fat', 'iron']);
+    d.family.settings = { health: true } as object; // from when it was the family's
+    expect(shownNutrients(settingsOf(d.family, 'a'))).toEqual([]);
+    d = applyMutation(d, { t: 'mine.set', user: 'a', settings: { healthExtras: ['iron', 'fat', 'bogus'] } }, { now: '', userId: 'a', familyId: 'f' }) as typeof d;
+    d = applyMutation(d, { t: 'mine.set', user: 'a', settings: { health: true } }, { now: '', userId: null, familyId: 'f' }) as typeof d;
+    expect(shownNutrients(settingsOf(d.family, 'a'))).toEqual(['kcal', 'sugar', 'protein', 'starch', 'fat', 'iron']);
+    expect(shownNutrients(settingsOf(d.family, 'b'))).toEqual([]);
   });
 });

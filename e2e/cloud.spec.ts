@@ -158,14 +158,19 @@ test('plans, recipes and preferences are shared too', async ({ phone }) => {
   await tab(mum, '家庭');
   await expect(mum.getByRole('button', { name: '删除 香菜' })).toBeVisible();
 
-  // and so are health mode and the family's own nutrition values
-  await dad.getByText('显示每道菜的营养').click();
+  // health mode is for each their own; the nutrition values are the family's
+  const health = (p: Page) => p.getByRole('checkbox', { name: /显示每道菜的营养/ });
+  await mum.getByText('显示每道菜的营养').click();
+  await expect(health(mum)).toBeChecked();
   await tab(mum, '库存');
   await add(mum, '神秘酱 2瓶');
   await stock(mum, '神秘酱').locator('.item-main').click();
   await sheet(mum).getByRole('button', { name: /还没有数据，点这里填/ }).click();
   await sheet(mum).getByLabel('热量').fill('321');
   await sheet(mum).getByRole('button', { name: '保存' }).click();
+  await expect(health(dad)).not.toBeChecked();
+  await dad.getByText('显示每道菜的营养').click();
+  await expect(health(dad)).toBeChecked();
   await tab(dad, '库存');
   await stock(dad, '神秘酱').locator('.item-main').click();
   await expect(sheet(dad).getByRole('button', { name: /321 千卡 · 自己填的/ })).toBeVisible();
@@ -211,6 +216,7 @@ test('the copy on the phone is saved when the app is left', async ({ phone }) =>
   const { mum } = await together(phone);
   const saved = () => mum.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('cooktell.snapshot') && v.includes('苹果')));
   await tab(mum, '库存');
+  await mum.waitForTimeout(1200); // a save already under way, on the real clock, would take the apples along
   await mum.clock.install();
   await mum.clock.pauseAt(Date.now() + 60_000); // the timer that saves a little later never gets there
   await add(mum, '苹果 3个');

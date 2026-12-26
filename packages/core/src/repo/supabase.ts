@@ -5,6 +5,7 @@ import { withAlias, withCategory, withNickname } from '../catalog';
 import { withNutrients } from '../nutrients';
 import { withDayPeople, withDishKind } from '../portion';
 import { withAvoid, withHidden } from '../recipes';
+import { withPersonal } from '../types';
 import { applyMutation, type Mutation } from './mutations';
 import { Emitter, uuid, type Connection, type FamilyRepo, type FamilyState, type KV } from './repo';
 
@@ -890,6 +891,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         return this.writeSettings((cur) => ({ ...cur, dayPeople: withDayPeople(cur.dayPeople, m.day, m.n) }));
       case 'avoid.set':
         return this.writeSettings((cur) => ({ ...cur, avoid: withAvoid(cur.avoid, m.name, m.on) }));
+      case 'mine.set':
+        return this.writeSettings((cur) => ({ ...cur, personal: withPersonal(cur.personal, m.user, m.settings) }));
       case 'alias.set':
         return this.writeSettings((cur) => ({ ...cur, aliases: withAlias(cur.aliases, m.key, m.name, m.on) }));
       case 'nutrients.set':

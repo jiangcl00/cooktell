@@ -1,7 +1,7 @@
 import { getIngredient } from './catalog';
 import { matchKeyOf } from './match';
 import { PER_100G } from './nutrients.data';
-import type { FamilySettings, Recipe, RecipeIngredient } from './types';
+import type { FamilySettings, PersonalSettings, Recipe, RecipeIngredient } from './types';
 import { convert } from './units';
 
 /** Health mode: the nutrients in a dish, estimated from the amounts in its recipe. */
@@ -20,7 +20,7 @@ export const NUTRIENT_UNIT: Record<NutrientKey, 'kcal' | 'g' | 'mg'> = {
 };
 
 /** The nutrients to show, or none when health mode is off. */
-export function shownNutrients(settings: Pick<FamilySettings, 'health' | 'healthExtras'>): NutrientKey[] {
+export function shownNutrients(settings: PersonalSettings): NutrientKey[] {
   return settings.health ? [...MAIN_NUTRIENTS, ...EXTRA_NUTRIENTS.filter((k) => settings.healthExtras?.includes(k))] : [];
 }
 

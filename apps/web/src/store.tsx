@@ -27,7 +27,7 @@ export function useFamily(): FamilyState {
 
 export function useSettings() {
   const s = useFamily();
-  return settingsOf(s.family);
+  return settingsOf(s.family, s.userId);
 }
 
 /** Run one or more mutations; errors become a toast. Resolves to true on success. */

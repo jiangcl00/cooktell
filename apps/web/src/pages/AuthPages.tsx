@@ -1,4 +1,4 @@
-import { BUILTIN_RECIPES, createFamily, joinFamily, sendLoginCode, verifyLoginCode, type Family } from '@cooktell/core';
+import { BUILTIN_RECIPES, createFamily, familyLabel, joinFamily, primaryFamily, sendLoginCode, verifyLoginCode, type Family } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
@@ -128,6 +128,7 @@ export function Login({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void
 
 export function FamilySetup({
   sb,
+  userId,
   email,
   families,
   initialCode,
@@ -137,6 +138,7 @@ export function FamilySetup({
   onSignOut,
 }: {
   sb: SupabaseClient;
+  userId: string;
   email: string;
   families: Family[];
   initialCode?: string;
@@ -154,6 +156,8 @@ export function FamilySetup({
   const [code, setCode] = useState(initialCode ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  const primary = primaryFamily(families, userId);
 
   async function submit() {
     if (!mode) return;
@@ -173,7 +177,7 @@ export function FamilySetup({
     <Centered>
       {current && (
         <button className="btn ghost setup-back" onClick={onBack}>
-          <Icon name="back" size={18} /> <span>{t('setup.back', { name: current.name })}</span>
+          <Icon name="back" size={18} /> <span>{t('setup.back', { name: familyLabel(current, userId) })}</span>
         </button>
       )}
       {families.length > 0 && (
@@ -184,9 +188,11 @@ export function FamilySetup({
               <li key={f.id} className="item">
                 <button className="item-main" onClick={() => onDone(f)}>
                   <span className="item-name">
-                    {f.name}
+                    {familyLabel(f, userId)}
                     {f.id === current?.id && <span className="badge soft">{t('setup.current')}</span>}
+                    {f.id === primary?.id && <span className="badge soft">{t('setup.primary')}</span>}
                   </span>
+                  {familyLabel(f, userId) !== f.name && <span className="item-sub muted small">{f.name}</span>}
                 </button>
                 <Icon name="chevron" />
               </li>

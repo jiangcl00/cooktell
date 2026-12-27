@@ -142,6 +142,12 @@ export interface PersonalSettings {
   healthExtras?: string[];
   /** 看过（或跳过）新手引导；跟着账号走，换了手机或浏览器也知道 */
   toured?: boolean;
+  /** 我给这个家起的名字，只有自己看到；空 = 用家庭名称，见 familyLabel */
+  familyNick?: string;
+  /** 打开 App 先进这个家；几个家里最后一次说的算数，见 primaryFamily */
+  primary?: boolean;
+  /** `primary` 是什么时候说的（毫秒） */
+  primaryAt?: number;
 }
 
 export interface Family {
@@ -189,13 +195,28 @@ export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   personal: {},
 };
 
-export const DEFAULT_PERSONAL: Required<PersonalSettings> = { health: false, healthExtras: [], toured: false };
+export const DEFAULT_PERSONAL: Required<PersonalSettings> = { health: false, healthExtras: [], toured: false, familyNick: '', primary: false, primaryAt: 0 };
 
 /** The family's settings, with what `userId` chose for themselves. (Health mode was once the family's: that value is not used any more.) */
 export function settingsOf(f: Family | null | undefined, userId?: string | null): Required<FamilySettings & PersonalSettings> {
   const all = f?.settings?.personal ?? {};
   const mine = userId && Object.prototype.hasOwnProperty.call(all, userId) ? all[userId] : {};
   return { ...DEFAULT_SETTINGS, ...(f?.settings ?? {}), ...DEFAULT_PERSONAL, ...mine };
+}
+
+/** What `userId` calls this family: their own name for it, else the one everybody sees. */
+export function familyLabel(f: Family, userId: string | null | undefined): string {
+  return settingsOf(f, userId).familyNick || f.name;
+}
+
+/**
+ * The family `userId` wants the app to open with, if any. Every family keeps its own answer, so choosing one does not
+ * have to write to the others (they may be out of reach): the latest answer counts, also when it was "no longer".
+ */
+export function primaryFamily(families: readonly Family[], userId: string | null | undefined): Family | null {
+  let last: Family | null = null;
+  for (const f of families) if (settingsOf(f, userId).primaryAt > (last ? settingsOf(last, userId).primaryAt : 0)) last = f;
+  return last && settingsOf(last, userId).primary ? last : null;
 }
 
 /** a copy of `map` with some of one member's own settings changed */

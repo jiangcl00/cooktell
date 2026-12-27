@@ -523,3 +523,77 @@ test('sends feedback with a picture', async ({ phone }) => {
   await p.getByRole('button', { name: '意见反馈' }).click();
   await expect(sheet(p).locator('.fb-list li')).toHaveText([/自动测试的反馈.*已收到/s]);
 });
+
+test('own names for families, and the one the app opens with', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  const nick = (p: Page) => p.getByLabel(/^我给这个家起的名字/);
+  const first = (p: Page) => p.getByRole('checkbox', { name: '打开 App 先进这个家' });
+  const saved = (p: Page) => expect(p.locator('.conn')).toHaveText('实时同步');
+  /** closed and opened again, not just reloaded */
+  const reopen = async (p: Page) => {
+    await p.evaluate(() => sessionStorage.clear());
+    await p.reload();
+  };
+  await tab(mum, '家庭');
+  await expect(first(mum)).toHaveCount(0); // nothing to choose from yet
+  await nick(mum).fill('小家');
+  await nick(mum).blur();
+  await expect(mum.locator('.family-name')).toContainText('小家');
+  await saved(mum);
+  await expect(dad.locator('.family-name')).toContainText('测试之家');
+
+  await mum.getByRole('button', { name: '切换家庭' }).click();
+  await createFamily(mum, '外婆家', '女儿');
+  await tab(mum, '家庭');
+  await mum.getByRole('button', { name: '切换家庭' }).click();
+  await mum.locator('.item-main', { hasText: '小家' }).click();
+  await expect(mum.locator('.family-name')).toContainText('小家');
+  await tab(mum, '家庭');
+  await mum.getByText('打开 App 先进这个家').click();
+  await expect(first(mum)).toBeChecked();
+  await saved(mum);
+
+  // looking into the other family: a reload stays there, the next start does not
+  await mum.getByRole('button', { name: '切换家庭' }).click();
+  await expect(mum.locator('.item', { hasText: '小家' })).toContainText('默认');
+  await mum.locator('.item-main', { hasText: '外婆家' }).click();
+  await expect(mum.locator('.family-name')).toContainText('外婆家');
+  await mum.reload();
+  await expect(mum.locator('.family-name')).toContainText('外婆家');
+  await reopen(mum);
+  await expect(mum.locator('.family-name')).toContainText('小家');
+
+  // the other one instead: the first is no longer it
+  await tab(mum, '家庭');
+  await mum.getByRole('button', { name: '切换家庭' }).click();
+  await mum.locator('.item-main', { hasText: '外婆家' }).click();
+  await tab(mum, '家庭');
+  await expect(first(mum)).not.toBeChecked();
+  await mum.getByText('打开 App 先进这个家').click();
+  await expect(first(mum)).toBeChecked();
+  await saved(mum);
+  await mum.getByRole('button', { name: '切换家庭' }).click();
+  await expect(mum.locator('.item', { hasText: '小家' })).not.toContainText('默认');
+  await mum.locator('.item-main', { hasText: '小家' }).click();
+  await expect(mum.locator('.family-name')).toContainText('小家');
+  await reopen(mum);
+  await expect(mum.locator('.family-name')).toContainText('外婆家');
+});
+
+test('the family to start with follows the account to another phone', async ({ phone }) => {
+  const p = await phone();
+  const email = await signIn(p);
+  await createFamily(p, '甲家', '我');
+  await tab(p, '家庭');
+  await p.getByRole('button', { name: '切换家庭' }).click();
+  await createFamily(p, '乙家', '我');
+  await tab(p, '家庭');
+  await p.getByLabel(/^我给这个家起的名字/).fill('公寓');
+  await p.getByLabel(/^我给这个家起的名字/).blur();
+  await p.getByText('打开 App 先进这个家').click();
+  await expect(p.getByRole('checkbox', { name: '打开 App 先进这个家' })).toBeChecked();
+  await expect(p.locator('.conn')).toHaveText('实时同步');
+  const other = await phone();
+  await signIn(other, email);
+  await expect(other.locator('.family-name')).toContainText('公寓');
+});

@@ -1,4 +1,4 @@
-import { dateLine, expiryState, setAliases, setCategories, setNicknames, settingsOf, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
+import { dateLine, expiryState, familyLabel, setAliases, setCategories, setNicknames, settingsOf, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n';
 import { InstallBanner } from './install';
@@ -124,7 +124,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   useEffect(() => {
     if (account.mode !== 'cloud' || s.error !== 'family-not-found') return;
     // otherwise the family would just vanish from the screen of someone who was removed
-    if (s.family) say.current.toast(say.current.t('fam.gone', { name: s.family.name }));
+    if (s.family) say.current.toast(say.current.t('fam.gone', { name: familyLabel(s.family, s.userId) }));
     account.afterLeave();
   }, [s.error, s.family, account]);
 
@@ -202,7 +202,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
           <div className="brand-text">
             <span className="family-name">
               {dateLine(lang, today)}
-              {s.family && ` · ${s.family.name}`}
+              {s.family && ` · ${familyLabel(s.family, s.userId)}`}
             </span>
             <h1 className="page-title">{t(TITLES[tab])}</h1>
           </div>

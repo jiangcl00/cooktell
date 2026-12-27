@@ -1,7 +1,7 @@
-import { listMyFamilies, LocalFamilyRepo, normFamily, SupabaseFamilyRepo, type Family } from '@cooktell/core';
+import { listMyFamilies, LocalFamilyRepo, normFamily, primaryFamily, SupabaseFamilyRepo, type Family } from '@cooktell/core';
 import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { clearUserCache, familiesKey, getSupabase, safeStorage } from './config';
+import { clearUserCache, familiesKey, getSupabase, openFamily, safeStorage } from './config';
 import { I18nProvider, useI18n } from './i18n';
 import { TimerProvider } from './kitchen';
 import { FamilySetup, Login } from './pages/AuthPages';
@@ -104,13 +104,25 @@ function readJoinCode(): string | null {
   return m ? m[1].toUpperCase() : null;
 }
 
+/** Which family to open: the one open before a reload, else the one they chose to start with, else the last one here. */
+function familyToOpen(list: Family[], userId: string): string | null {
+  const known = (id: string | null) => (list.some((f) => f.id === id) ? id : null);
+  return known(openFamily.now()) ?? primaryFamily(list, userId)?.id ?? known(openFamily.last()) ?? (list.length === 1 ? list[0].id : null);
+}
+
 function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
   const { t } = useI18n();
   const userId = session.user.id;
   const email = session.user.email ?? '';
   // the last known list opens the app at once (also without network); it is refreshed right after
   const [families, setFamilies] = useState<Family[] | null>(() => cachedFamilies(userId));
-  const [current, setCurrent] = useState<string | null>(() => safeStorage.getItem('cooktell.family'));
+  const [current, setCurrent] = useState<string | null>(() => familyToOpen(families ?? [], userId));
+  useEffect(() => {
+    if (current) openFamily.set(current);
+  }, [current]);
+  useEffect(() => {
+    if (families) safeStorage.setItem(familiesKey(userId), JSON.stringify(families));
+  }, [families, userId]);
   const [choosing, setChoosing] = useState(false);
   const [joinCode, setJoinCode] = useState<string | null>(readJoinCode);
   const [err, setErr] = useState<string | null>(null);
@@ -119,8 +131,9 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
     try {
       setErr(null);
       const list = await listMyFamilies(sb);
-      safeStorage.setItem(familiesKey(userId), JSON.stringify(list));
       setFamilies(list);
+      // what is open stays open, also when another phone has just chosen a different one to start with
+      setCurrent((cur) => cur ?? familyToOpen(list, userId));
     } catch (e) {
       // offline: keep going with the cached list; the family itself opens from its offline copy
       if (!cachedFamilies(userId)) setErr((e as Error).message);
@@ -131,7 +144,6 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
   const pick = useCallback(
     (f: Family, kind?: WelcomeKind) => {
       if (kind) markWelcome(f.id, kind);
-      safeStorage.setItem('cooktell.family', f.id);
       setFamilies((prev) => (prev && !prev.some((x) => x.id === f.id) ? [...prev, f] : prev));
       setCurrent(f.id);
       setChoosing(false);
@@ -141,6 +153,8 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
     },
     [load],
   );
+  // own names and the family to start with are kept in the families: the list follows what changes in the open one
+  const follow = useCallback((f: Family) => setFamilies((prev) => prev?.map((x) => (x.id === f.id ? f : x)) ?? null), []);
 
   // opened an invite link for a family we already belong to → just switch to it
   useEffect(() => {
@@ -167,6 +181,7 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
     return (
       <FamilySetup
         sb={sb}
+        userId={userId}
         email={email}
         families={choosing || !active ? families : []}
         initialCode={joinCode ?? undefined}
@@ -191,11 +206,14 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
       userId={userId}
       email={email}
       family={active}
+      families={families}
+      onFamily={follow}
       onSwitch={() => setChoosing(true)}
       onLeft={() => {
-        safeStorage.removeItem('cooktell.family');
-        setCurrent(null);
-        setFamilies((prev) => prev?.filter((f) => f.id !== active.id) ?? null);
+        openFamily.forget();
+        const rest = families.filter((f) => f.id !== active.id);
+        setFamilies(rest);
+        setCurrent(familyToOpen(rest, userId));
         void load();
       }}
     />
@@ -217,6 +235,8 @@ function CloudFamily({
   userId,
   email,
   family,
+  families,
+  onFamily,
   onSwitch,
   onLeft,
 }: {
@@ -224,6 +244,8 @@ function CloudFamily({
   userId: string;
   email: string;
   family: Family;
+  families: Family[];
+  onFamily(f: Family): void;
   onSwitch(): void;
   onLeft(): void;
 }) {
@@ -239,6 +261,12 @@ function CloudFamily({
       onRejected: (_m, msg) => say.current.toast(say.current.t('sync.rejected', { msg }), { tone: 'error' }),
     });
     setRepo(r);
+    let seen = r.getState().family;
+    const unfollow = r.subscribe(() => {
+      const f = r.getState().family;
+      if (f && f !== seen) onFamily(f);
+      seen = f;
+    });
     // phones suspend background tabs: catch up (and send the queue) whenever the app or the network comes back
     const wake = () => {
       if (document.visibilityState === 'visible') void r.refresh();
@@ -250,13 +278,14 @@ function CloudFamily({
     window.addEventListener('online', wake);
     window.addEventListener('offline', wake);
     return () => {
+      unfollow();
       r.dispose();
       window.removeEventListener('pagehide', leave);
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
       window.removeEventListener('offline', wake);
     };
-  }, [sb, family.id, userId]);
+  }, [sb, family.id, userId, onFamily]);
   if (!repo) return <Splash />;
   const signOut = () => {
     // remove this user's offline copies from the device; unsent changes stay queued for the next sign-in
@@ -264,5 +293,5 @@ function CloudFamily({
     clearUserCache(userId);
     void sb.auth.signOut({ scope: 'local' });
   };
-  return <Shell repo={repo} account={{ mode: 'cloud', sb, email, userId, switchFamily: onSwitch, signOut, afterLeave: onLeft }} />;
+  return <Shell repo={repo} account={{ mode: 'cloud', sb, email, userId, families, switchFamily: onSwitch, signOut, afterLeave: onLeft }} />;
 }

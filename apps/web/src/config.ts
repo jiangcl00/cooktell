@@ -45,6 +45,36 @@ export const safeStorage = {
   },
 };
 
+const OPEN_FAMILY = 'cooktell.family';
+
+/** The family open here: `now` until the app is closed (a reload keeps it), `last` for good on this device. */
+export const openFamily = {
+  now(): string | null {
+    try {
+      return window.sessionStorage.getItem(OPEN_FAMILY);
+    } catch {
+      return null;
+    }
+  },
+  last: (): string | null => safeStorage.getItem(OPEN_FAMILY),
+  set(id: string): void {
+    safeStorage.setItem(OPEN_FAMILY, id);
+    try {
+      window.sessionStorage.setItem(OPEN_FAMILY, id);
+    } catch {
+      /* ignore */
+    }
+  },
+  forget(): void {
+    safeStorage.removeItem(OPEN_FAMILY);
+    try {
+      window.sessionStorage.removeItem(OPEN_FAMILY);
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
 export const familiesKey = (userId: string) => `cooktell.families.${userId}`;
 
 /** Forget what this device cached for a user (signing out): family list and offline copies. Queued changes are kept. */

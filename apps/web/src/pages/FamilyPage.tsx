@@ -1,4 +1,4 @@
-import { BUILTIN_RECIPES, EXTRA_NUTRIENTS, leaveFamily, removeMember, rotateInviteCode, setDisplayName, type FamilySettings, type Member, type PersonalSettings } from '@cooktell/core';
+import { BUILTIN_RECIPES, EXTRA_NUTRIENTS, familyLabel, leaveFamily, primaryFamily, removeMember, rotateInviteCode, setDisplayName, type Family, type FamilySettings, type Member, type PersonalSettings } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { APP_VERSION, safeStorage } from '../config';
@@ -9,7 +9,7 @@ import { Empty, Icon, Segmented, Sheet, Toggle, useFeedback } from '../ui';
 
 export type Account =
   | { mode: 'local'; reset(): void; signIn?: () => void }
-  | { mode: 'cloud'; sb: SupabaseClient; email: string; userId: string; switchFamily(): void; signOut(): void; afterLeave(): void };
+  | { mode: 'cloud'; sb: SupabaseClient; email: string; userId: string; families: Family[]; switchFamily(): void; signOut(): void; afterLeave(): void };
 
 /** whether this device last left the invitation open or closed */
 const INVITE_KEY = 'cooktell.invite';
@@ -90,6 +90,10 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
   const me = s.members.find((m) => m.user_id === s.userId);
   const [familyName, setFamilyName] = useState(s.family?.name ?? '');
   const [myName, setMyName] = useState(me?.display_name ?? '');
+  const [nick, setNick] = useState(settings.familyNick);
+  // the open family as it is on this phone, which may be ahead of the list
+  const families = account.mode === 'cloud' ? account.families.map((f) => (f.id === s.family?.id ? s.family : f)) : [];
+  const isPrimary = !!s.family && primaryFamily(families, s.userId)?.id === s.family.id;
   // open while there is nobody else yet; afterwards the invitation is rarely needed
   const [inviting, setInviting] = useState(() => {
     const saved = safeStorage.getItem(INVITE_KEY);
@@ -102,6 +106,8 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
 
   useEffect(() => setFamilyName(s.family?.name ?? ''), [s.family?.name]);
   useEffect(() => setMyName(me?.display_name ?? ''), [me?.display_name]);
+
+  useEffect(() => setNick(settings.familyNick), [settings.familyNick]);
 
   const setMine = (patch: PersonalSettings) => void (s.userId && run({ t: 'mine.set', user: s.userId, settings: patch }));
   const setSetting = (patch: FamilySettings) => void run({ t: 'family.update', settings: patch });
@@ -168,7 +174,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
 
   async function leave() {
     if (account.mode !== 'cloud' || !s.family) return;
-    if (!(await confirm(t('fam.leaveConfirm', { name: s.family.name }), { danger: true, ok: t('fam.leave') }))) return;
+    if (!(await confirm(t('fam.leaveConfirm', { name: familyLabel(s.family, s.userId) }), { danger: true, ok: t('fam.leave') }))) return;
     try {
       await leaveFamily(account.sb, s.family.id, account.userId);
       account.afterLeave();
@@ -274,6 +280,20 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
             <input value={myName} maxLength={40} onChange={(e) => setMyName(e.target.value)} onBlur={saveMyName} />
           </label>
         )}
+        {account.mode === 'cloud' && s.family && (
+          <label className="field">
+            <span>{t('fam.nick')}</span>
+            <input
+              value={nick}
+              maxLength={60}
+              placeholder={s.family.name}
+              onChange={(e) => setNick(e.target.value)}
+              onBlur={() => nick.trim() !== settings.familyNick && setMine({ familyNick: nick.trim() })}
+            />
+            <small className="muted">{t('fam.nickHint', { name: s.family.name })}</small>
+          </label>
+        )}
+        {families.length > 1 && <Toggle checked={isPrimary} onChange={(v) => setMine({ primary: v, primaryAt: Date.now() })} label={t('fam.primary')} />}
         <Toggle checked={settings.health} onChange={(v) => setMine({ health: v })} label={`${t('health.title')} · ${t('health.toggle')}`} />
         {settings.health && (
           <div className="field hidden-recipes">

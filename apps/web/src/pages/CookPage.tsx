@@ -1,4 +1,5 @@
 import {
+  courseOf,
   dayLabel,
   dishKinds,
   dishNutrients,
@@ -328,8 +329,9 @@ function RecipeCard({
           )}
           {lastCooked && <span>{t('cook.lastCooked', { when: ago(lastCooked) })}</span>}
           {[
+            t(`course.${courseOf(m.recipe)}`),
             ...(kinds.includes('main') ? [t('kind.main')] : []),
-            ...m.recipe.tags.filter((tag) => !isMakesTag(tag)).filter((tag) => tag !== 'home' || kinds.includes('home')).map((tag) => t(`tag.${tag}` as 'tag.quick')),
+            ...m.recipe.tags.filter((tag) => !isMakesTag(tag) && !['staple', 'meat', 'veg'].includes(tag)).filter((tag) => tag !== 'home' || kinds.includes('home')).map((tag) => t(`tag.${tag}` as 'tag.quick')),
           ]
             .slice(0, 2)
             .map((label) => (

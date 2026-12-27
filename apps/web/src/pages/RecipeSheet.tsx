@@ -1,5 +1,6 @@
 import {
   addDays,
+  courseOf,
   dayLabel,
   DISH_KINDS,
   dishKinds,
@@ -251,6 +252,7 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
     >
       <div className="row between wrap gap">
         <div className="meta">
+          <span className="chip">{t(`course.${courseOf(recipe)}`)}</span>
           {recipe.minutes != null && (
             <span>
               <Icon name="clock" size={14} /> {t('cook.minutes', { n: recipe.minutes })}

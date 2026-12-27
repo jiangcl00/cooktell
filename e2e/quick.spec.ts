@@ -2,7 +2,6 @@ import { add, amountOf, expect, sheet, stock, tab, test } from './helpers';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
-const SHOTS = process.env.SHOTS;
 
 test('a list said in one go becomes separate foods', async ({ app }) => {
   await tab(app, '库存');
@@ -12,7 +11,6 @@ test('a list said in one go becomes separate foods', async ({ app }) => {
   await expect(amountOf(app, '酸奶')).toContainText('2');
   await app.getByRole('button', { name: /^一次加很多/ }).click();
   await expect(sheet(app)).toContainText('点键盘上的话筒');
-  if (SHOTS) await app.waitForTimeout(500).then(() => app.screenshot({ path: `${SHOTS}/many.png` }));
   await sheet(app).getByRole('textbox').fill('六个皮蛋三根茄子');
   await sheet(app).getByRole('button', { name: '下一步：核对' }).click();
   await expect(sheet(app).locator('.many-rows li')).toHaveCount(2);
@@ -21,7 +19,6 @@ test('a list said in one go becomes separate foods', async ({ app }) => {
 test('the welcome points at the microphone and says what it understood', async ({ app }) => {
   await tab(app, '家庭');
   await app.getByRole('button', { name: '重看新手引导' }).click();
-  if (SHOTS) await app.waitForTimeout(500).then(() => app.screenshot({ path: `${SHOTS}/welcome.png` }));
   await app.getByRole('button', { name: '不想一个个点？说出来更快' }).click();
   const box = app.locator('.addbar input');
   await expect(box).toBeFocused();
@@ -29,7 +26,6 @@ test('the welcome points at the microphone and says what it understood', async (
   await box.press('Enter');
   await expect(app.getByText('记下了：冬瓜、三文鱼')).toBeVisible();
   await expect(app.locator('.welcome-typed li')).toHaveCount(2);
-  if (SHOTS) await app.waitForTimeout(500).then(() => app.screenshot({ path: `${SHOTS}/said.png` }));
 });
 
 test('"we do have it" on a missing food puts it in stock, and can be undone', async ({ app }) => {
@@ -39,11 +35,9 @@ test('"we do have it" on a missing food puts it in stock, and can be undone', as
   const line = sheet(app).locator('.line', { hasText: '牛腩' });
   const have = line.getByRole('button', { name: '其实家里有牛腩，记进库存' });
   await expect(have).toBeVisible();
-  if (SHOTS) await app.waitForTimeout(500).then(() => app.screenshot({ path: `${SHOTS}/recipe.png` }));
   await have.click();
   await expect(line).toHaveClass(/ok/);
   await expect(app.getByText(/牛腩 .* 已进库存/)).toBeVisible();
-  if (SHOTS) await app.waitForTimeout(500).then(() => app.screenshot({ path: `${SHOTS}/recipe2.png` }));
   await app.getByRole('button', { name: '撤销' }).click();
   await expect(have).toBeVisible();
   await have.click();
@@ -57,11 +51,9 @@ test.describe('on an iPhone', () => {
   test.use({ userAgent: IPHONE });
   test('says how to put it on the home screen, until it is closed', async ({ app }) => {
     const banner = app.getByRole('region', { name: '放到手机桌面' });
-    if (SHOTS) await app.screenshot({ path: `${SHOTS}/banner.png` });
     await banner.getByRole('button', { name: '看怎么放' }).click();
     await expect(sheet(app).getByRole('listitem')).toHaveCount(3);
     await expect(sheet(app)).toContainText('添加到主屏幕');
-    if (SHOTS) await app.waitForTimeout(500).then(() => app.screenshot({ path: `${SHOTS}/install.png` }));
     await app.keyboard.press('Escape');
     await banner.getByRole('button', { name: '不用了' }).click();
     await expect(banner).toHaveCount(0);
@@ -111,4 +103,45 @@ test.describe('on Android', () => {
 
 test('on a computer there is nothing about a home screen', async ({ app }) => {
   await expect(app.getByRole('region', { name: '放到手机桌面' })).toHaveCount(0);
+});
+
+test('after shopping: tick by category, change an amount, put it all in stock', async ({ app }) => {
+  await tab(app, '购物');
+  await add(app, '芒果 2个');
+  await tab(app, '库存');
+  const open = () => app.getByRole('button', { name: /^快速入库/ }).click();
+  await open();
+  const s = sheet(app);
+  const food = (n: string) => s.getByRole('button', { name: n, exact: true });
+  await food('芒果').click(); // the shopping list opens first, with its own amount
+  await expect(food('芒果')).toContainText('2个');
+  await s.getByRole('button', { name: /^蔬菜/ }).click();
+  await food('菠菜').click();
+  await expect(food('菠菜')).toContainText('300克');
+  await s.getByRole('button', { name: '+', exact: true }).click();
+  await expect(food('菠菜')).toContainText('350克');
+  await food('莲藕').click();
+  await food('莲藕').click(); // changed their mind
+  await s.getByRole('button', { name: /^下一类：水果/ }).click();
+  await food('草莓').click();
+  await s.getByRole('button', { name: /^肉类/ }).click();
+  await food('牛腱').click();
+  await s.getByLabel('单位').selectOption('lb');
+  await expect(food('牛腱')).toContainText('1磅');
+  await s.locator('.addbar input').fill('火龙果 2个');
+  await s.locator('.addbar input').press('Enter');
+  // closed by mistake: nothing is lost
+  await app.keyboard.press('Escape');
+  await expect(app.locator('.sheet')).toHaveCount(0);
+  await open();
+  await sheet(app).getByRole('button', { name: '放进库存（5 样）' }).click();
+  await expect(app.getByText('已添加 5 样')).toBeVisible();
+  await expect(amountOf(app, '菠菜')).toContainText('350');
+  await expect(stock(app, '莲藕')).toHaveCount(0);
+  await expect(stock(app, '火龙果')).toBeVisible();
+  await tab(app, '购物');
+  await expect(app.locator('.item.shop', { hasText: '芒果' })).toHaveCount(0); // off the list
+  await tab(app, '库存');
+  await open();
+  await expect(sheet(app).getByRole('button', { name: '买了什么，点一下' })).toBeDisabled();
 });

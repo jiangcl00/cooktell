@@ -9,6 +9,7 @@ export * from './recipes';
 export * from './pool';
 export * from './explore';
 export * from './athome';
+export * from './bought';
 export * from './match';
 export * from './makes';
 export * from './nutrition';

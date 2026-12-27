@@ -8,7 +8,6 @@ import {
   planIntake,
   rankRecipes,
   settingsOf,
-  stepFor,
   uuid,
   visibleRecipes,
   foodAtHome,
@@ -28,9 +27,9 @@ import { useI18n } from '../i18n';
 import { haptic } from '../interact';
 import { Plate } from '../plate';
 import { useFamily, useRun, useSettings, useToday } from '../store';
-import { FoodTile } from '../tile';
 import { Icon, useFeedback } from '../ui';
 import { AddBar, SayHint } from './AddBar';
+import { FoodPick, HowMuch } from './FoodPick';
 import { inviteLink } from './FamilyPage';
 
 /*
@@ -330,23 +329,16 @@ function FoodStep({ frame, next }: { frame: FrameProps; next(): void }) {
               const pick = picked.get(key);
               const on = there || !!pick;
               return (
-                <button
+                <FoodPick
                   key={key}
-                  className={`food-pick${on ? ' on' : ''}${pick && asking === key ? ' asking' : ''}`}
-                  aria-pressed={on}
-                  aria-label={label}
+                  label={label}
+                  foodKey={key}
+                  note={there ? t('welcome.food.there') : pick ? amount(pick.qty, pick.unit) : ''}
+                  on={on}
+                  asking={!!pick && asking === key}
                   disabled={there}
-                  onClick={(e) => tap(key, { name: getIngredient(key)![lang], key, qty, unit }, e.currentTarget)}
-                >
-                  <FoodTile item={{ name: label, ingredient_key: key }} label={label} />
-                  <span className="food-pick-name">{label}</span>
-                  <small>{there ? t('welcome.food.there') : pick ? amount(pick.qty, pick.unit) : ' '}</small>
-                  {on && (
-                    <span className="food-pick-tick">
-                      <Icon name="check" size={12} />
-                    </span>
-                  )}
-                </button>
+                  onTap={(e) => tap(key, { name: getIngredient(key)![lang], key, qty, unit }, e.currentTarget)}
+                />
               );
             })}
           </div>
@@ -369,49 +361,6 @@ function FoodStep({ frame, next }: { frame: FrameProps; next(): void }) {
         )}
       </section>
     </Frame>
-  );
-}
-
-/** 鸡蛋 − 4 个 +: the amount of what was just ticked, next to the thumb. Down to nothing takes the tick away. */
-function HowMuch({ entry, label, onChange }: { entry: IntakeEntry; label: string; onChange(qty: number): void }) {
-  const { t, amount } = useI18n();
-  const [text, setText] = useState<string | null>(null); // null = not being typed in
-  const unit = entry.unit ?? 'pcs';
-  const qty = entry.qty ?? 0;
-  const step = (d: number) => {
-    haptic('tick');
-    setText(null);
-    onChange(Math.max(0, Math.round((qty + d) * 1000) / 1000));
-  };
-  return (
-    <div className="how-much">
-      <span className="how-much-name">{t('welcome.food.amount', { name: label })}</span>
-      <div className="qty-stepper">
-        <button aria-label="-" onClick={() => step(-stepFor(unit))}>
-          <Icon name="minus" size={16} />
-        </button>
-        <label className="qty">
-          <input
-            inputMode="decimal"
-            enterKeyHint="done"
-            value={text ?? String(qty)}
-            aria-label={t('inv.typeAmount', { name: label })}
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => {
-              setText(e.target.value);
-              const n = parseFloat(e.target.value.replace(',', '.'));
-              if (n > 0) onChange(n); // empty or 0 on the way to another number is not an answer yet
-            }}
-            onBlur={() => setText(null)}
-            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          />
-          <span>{amount(null, unit)}</span>
-        </label>
-        <button aria-label="+" onClick={() => step(stepFor(unit))}>
-          <Icon name="plus" size={16} />
-        </button>
-      </div>
-    </div>
   );
 }
 

@@ -30,6 +30,7 @@ import { AddBar, SayHint } from './AddBar';
 import { AddManySheet } from './AddManySheet';
 import { categoryColor, FoodTile } from '../tile';
 import { ItemSheet } from './ItemSheet';
+import { QuickAddSheet } from './QuickAddSheet';
 
 type LocFilter = 'all' | Location;
 type SortMode = 'expiry' | 'category' | 'nutrition';
@@ -58,6 +59,7 @@ export function InventoryPage() {
   const [sort, setSort] = useState<SortMode>('expiry');
   const [editId, setEditId] = useState<string | null>(null);
   const [addingMany, setAddingMany] = useState(false);
+  const [quick, setQuick] = useState(false);
   /** rows that were just added: lit up for a moment, and scrolled to when they are out of sight */
   const [fresh, setFresh] = useState<string[]>([]);
 
@@ -164,6 +166,15 @@ export function InventoryPage() {
     <div className="page">
       <AddBar placeholder={t('inv.addPlaceholder')} button={t('inv.add')} onSubmit={add} />
       {inStock.length < STARTER_UNTIL && <SayHint />}
+      <button className="pick-me quick-entry" onClick={() => setQuick(true)}>
+        <Icon name="box" size={20} />
+        <span>
+          {t('quick.title')}
+          <small>{t('quick.text')}</small>
+        </span>
+        <Icon name="chevron" size={16} />
+      </button>
+      {quick && <QuickAddSheet location={place} onAdd={intake} onClose={() => setQuick(false)} />}
       <button className="btn ghost add-many" onClick={() => setAddingMany(true)}>
         <Icon name="plus" size={18} /> {t('many.open')}
       </button>

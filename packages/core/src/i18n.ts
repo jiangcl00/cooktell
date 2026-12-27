@@ -575,7 +575,7 @@ const zh = {
   'explore.find': '去探索里找',
 
   'unwritten.title': '还没写过菜谱的食材',
-  'unwritten.hint': '家里有、但你家自己的菜谱都没用到的（内置菜谱和调味料不算）。点一样，看看能做什么，或者自己写一道。',
+  'unwritten.hint': '家里有、但你家自己的菜谱都没用到的（内置菜谱不算；调味料、牛奶和主食不列）。点一样，看看能做什么，或者自己写一道。',
   'unwritten.none': '家里的食材都写过菜谱了。',
   'pot.button': '火锅、麻辣烫、烧烤：有什么放什么',
   'pot.title': '有什么放什么',
@@ -1175,7 +1175,7 @@ const en: Record<MessageKey, string> = {
   'explore.find': 'Look in Explore',
 
   'unwritten.title': 'No recipe of ours yet',
-  'unwritten.hint': 'At home, but in none of your own recipes (built-in dishes and seasonings do not count). Tap one to see what to make with it, or write a recipe.',
+  'unwritten.hint': 'At home, but in none of your own recipes (built-in dishes do not count; seasonings, milk and staples are left out). Tap one to see what to make with it, or write a recipe.',
   'unwritten.none': 'Everything at home is in one of your recipes.',
   'pot.button': 'Hot pot, malatang, barbecue: use what is at home',
   'pot.title': 'Whatever is at home',

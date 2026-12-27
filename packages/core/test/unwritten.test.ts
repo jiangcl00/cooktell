@@ -17,4 +17,8 @@ describe('food no recipe uses', () => {
     const inv = [item('盐', 'salt'), item('里脊', 'pork_tenderloin'), item('鸡翅', 'chicken_wing')];
     expect(names(inv, recipe(['猪肉', 'pork']))).toEqual(['鸡翅']);
   });
+  it('leaves out what is eaten as it is: milk and staples', () => {
+    const inv = [item('牛奶', 'milk'), item('红薯', 'sweet_potato'), item('面条', 'noodles'), item('紫薯', null), item('馒头', null), item('鲜牛奶', null), item('土豆', 'potato')];
+    expect(names(inv)).toEqual(['土豆']);
+  });
 });

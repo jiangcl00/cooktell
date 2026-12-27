@@ -1,4 +1,4 @@
-import { BUILTIN_RECIPES, EXTRA_NUTRIENTS, leaveFamily, rotateInviteCode, setDisplayName, type FamilySettings, type PersonalSettings } from '@cooktell/core';
+import { BUILTIN_RECIPES, EXTRA_NUTRIENTS, leaveFamily, removeMember, rotateInviteCode, setDisplayName, type FamilySettings, type Member, type PersonalSettings } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { APP_VERSION, safeStorage } from '../config';
@@ -143,6 +143,18 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
     }
   }
 
+  async function remove(m: Member) {
+    if (account.mode !== 'cloud' || !s.family) return;
+    if (!(await confirm(t('fam.removeConfirm', { name: m.display_name || '—' }), { danger: true, ok: t('fam.remove') }))) return;
+    try {
+      await removeMember(account.sb, s.family.id, m.user_id);
+      await repo.refresh();
+      toast(t('fam.removeDone'));
+    } catch (e) {
+      toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
+    }
+  }
+
   async function saveMyName() {
     if (account.mode !== 'cloud' || !s.family || myName.trim() === (me?.display_name ?? '')) return;
     try {
@@ -241,6 +253,11 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
                 {m.user_id === s.userId && <span className="muted small"> · {t('fam.me')}</span>}
               </span>
               {m.role === 'owner' && <span className="badge soft">{t('fam.owner')}</span>}
+              {account.mode === 'cloud' && me?.role === 'owner' && m.user_id !== s.userId && (
+                <button className="btn tiny ghost danger-text" aria-label={t('fam.removeName', { name: m.display_name || '—' })} onClick={() => void remove(m)}>
+                  {t('fam.remove')}
+                </button>
+              )}
             </li>
           ))}
         </ul>

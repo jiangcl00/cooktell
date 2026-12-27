@@ -402,6 +402,31 @@ test('nobody else gets in', async ({ phone }) => {
   await expect(mum.locator('.members li')).toHaveCount(1);
 });
 
+test('whoever created the family can remove someone', async ({ phone }) => {
+  const { mum, dad, code } = await together(phone);
+  await tab(dad, '家庭');
+  await expect(dad.locator('.members li')).toHaveCount(2);
+  await expect(dad.getByRole('button', { name: /^移除/ })).toHaveCount(0); // not dad's to do
+  await tab(dad, '库存');
+
+  await tab(mum, '家庭');
+  await expect(mum.getByRole('button', { name: /^移除/ })).toHaveCount(1); // and not herself
+  await mum.getByRole('button', { name: '移除 爸爸' }).click();
+  await mum.getByRole('alertdialog').getByRole('button', { name: '移除' }).click();
+  await expect(mum.locator('.members li')).toHaveCount(1);
+
+  // the other phone notices by itself, says so, and the old link is no way back
+  await expect(dad.getByText('你已经不在「测试之家」里了')).toBeVisible();
+  await expect(dad.getByRole('heading', { name: '加入或创建家庭' })).toBeVisible();
+  await dad.goto(`./#join=${code}`);
+  await dad.reload();
+  await dad.getByRole('button', { name: /加入这个家庭/ }).click();
+  await dad.getByRole('button', { name: '加入', exact: true }).click();
+  await expect(dad.locator('.banner.bad')).toContainText('invalid invite code');
+  await dad.getByRole('button', { name: /建我自己的家庭/ }).click();
+  await createFamily(dad, '爸爸家', '爸爸');
+});
+
 test('sends feedback with a picture', async ({ phone }) => {
   const p = await phone();
   await signIn(p);

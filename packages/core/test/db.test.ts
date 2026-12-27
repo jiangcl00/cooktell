@@ -311,3 +311,35 @@ describe('portions (0007)', () => {
     expect([Number(left.quantity), Number(left.pack)]).toEqual([400, 50]);
   });
 });
+
+describe('removing a member (0008)', () => {
+  it('only the owner can, the old code stops working, and there is no way back in', async () => {
+    const [fam] = await as<{ id: string; invite_code: string }>(U1, `select * from public.create_family('四', '甲')`);
+    const roles = async (u: string) => (await as<{ who: string; role: string }>(u, `select display_name as who, role from public.family_members where family_id = $1 order by joined_at`, [fam.id])).map((m) => `${m.who} ${m.role}`);
+    await as(U2, `select * from public.join_family($1, '乙')`, [fam.invite_code]);
+    await as(U3, `select * from public.join_family($1, '丙')`, [fam.invite_code]);
+
+    const remove = (by: string | null, whom: string) => as<{ code: string }>(by, `select public.remove_member($1, $2) as code`, [fam.id, whom]);
+    await expect(remove(U2, U3)).rejects.toThrow(/only the owner/);
+    await expect(remove(null, U3)).rejects.toThrow(/permission denied/);
+    await expect(remove(U1, U1)).rejects.toThrow(/leave/);
+    // nobody makes themselves the owner; their name is still theirs
+    await expect(as(U2, `update public.family_members set role = 'owner' where user_id = $1`, [U2])).rejects.toThrow(/permission denied/);
+    await as(U2, `update public.family_members set display_name = '小乙' where family_id = $1 and user_id = $2`, [fam.id, U2]);
+    expect(await roles(U1)).toEqual(['甲 owner', '小乙 member', '丙 member']);
+
+    const [{ code }] = await remove(U1, U2);
+    expect(code).not.toBe(fam.invite_code);
+    expect(await roles(U1)).toEqual(['甲 owner', '丙 member']);
+    expect(await as(U2, `select * from public.families where id = $1`, [fam.id])).toHaveLength(0);
+    await expect(as(U2, `select * from public.join_family($1, '乙')`, [fam.invite_code])).rejects.toThrow(/invalid invite code/);
+    // moving a row of another family over does not work either
+    await as(U2, `select * from public.create_family('五', '乙')`);
+    await expect(as(U2, `update public.family_members set family_id = $1 where user_id = $2`, [fam.id, U2])).rejects.toThrow(/permission denied/);
+
+    // the owner leaves: the family is not left without one
+    await as(U1, `delete from public.family_members where family_id = $1 and user_id = $2`, [fam.id, U1]);
+    expect(await roles(U3)).toEqual(['丙 owner']);
+    await as(U3, `delete from public.family_members where family_id = $1 and user_id = $2`, [fam.id, U3]); // the last one out
+  });
+});

@@ -65,6 +65,9 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   setAliases(settingsOf(s.family).aliases);
   setCategories(settingsOf(s.family).categories);
   const { t, lang } = useI18n();
+  const { toast } = useFeedback();
+  const say = useRef({ t, toast });
+  say.current = { t, toast };
   const today = useToday();
   const [tab, setTabState] = useState<Tab>(readTab);
   const [writing, setWriting] = useState(false);
@@ -86,8 +89,11 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   };
 
   useEffect(() => {
-    if (account.mode === 'cloud' && s.error === 'family-not-found') account.afterLeave();
-  }, [s.error, account]);
+    if (account.mode !== 'cloud' || s.error !== 'family-not-found') return;
+    // otherwise the family would just vanish from the screen of someone who was removed
+    if (s.family) say.current.toast(say.current.t('fam.gone', { name: s.family.name }));
+    account.afterLeave();
+  }, [s.error, s.family, account]);
 
   // keyboard: 1–5 switch pages, / jumps to the page's search or add field
   const setTabRef = useRef(setTab);

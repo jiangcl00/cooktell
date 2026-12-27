@@ -35,6 +35,11 @@ export async function leaveFamily(sb: SupabaseClient, familyId: string, userId: 
   must(await sb.from('family_members').delete().eq('family_id', familyId).eq('user_id', userId));
 }
 
+/** Only for whoever has the role "owner". The invitation code changes with it: the removed member knows the old one. */
+export async function removeMember(sb: SupabaseClient, familyId: string, userId: string): Promise<void> {
+  must(await sb.rpc('remove_member', { p_family: familyId, p_user: userId }));
+}
+
 export async function setDisplayName(sb: SupabaseClient, familyId: string, userId: string, name: string): Promise<void> {
   must(await sb.from('family_members').update({ display_name: name }).eq('family_id', familyId).eq('user_id', userId));
 }

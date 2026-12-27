@@ -472,6 +472,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
   private async reloadMembers() {
     const { data, error } = await this.sb.from('family_members').select('*').eq('family_id', this.familyId).order('joined_at');
     if (!error && data && !this.disposed) {
+      // no longer one of them: the full refresh finds out for certain and clears this device
+      if (!data.some((m) => m.user_id === this.userId)) return void this.refresh();
       this.members = data as Member[];
       this.changed();
     }

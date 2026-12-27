@@ -31,7 +31,7 @@ export const UNITS: Record<UnitCode, UnitDef> = {
   tbsp: { zh: '勺', en: 'tbsp', dim: 'volume', f: 15, alias: ['勺', '大勺', '汤匙', 'tbsp'] },
   tsp: { zh: '小勺', en: 'tsp', dim: 'volume', f: 5, alias: ['小勺', '茶匙', 'tsp'] },
   pcs: { zh: '个', en: 'pcs', dim: 'count', alias: ['个', '枚', 'pcs', 'pc'] },
-  stalk: { zh: '根', en: 'stalk', dim: 'count', alias: ['根', 'stalk', 'stalks'] },
+  stalk: { zh: '根', en: 'stalk', dim: 'count', alias: ['根', '支', '枝', 'stalk', 'stalks'] },
   head: { zh: '颗', en: 'head', dim: 'count', alias: ['颗', '棵', '头', 'head', 'heads'] },
   whole: { zh: '只', en: 'whole', dim: 'count', alias: ['只', 'whole'] },
   strip: { zh: '条', en: 'whole', dim: 'count', alias: ['条'] },
@@ -42,7 +42,7 @@ export const UNITS: Record<UnitCode, UnitDef> = {
   box: { zh: '盒', en: 'box', dim: 'count', alias: ['盒', 'box', 'boxes'] },
   bag: { zh: '袋', en: 'bag', dim: 'count', alias: ['袋', 'bag', 'bags'] },
   pack: { zh: '包', en: 'pack', dim: 'count', alias: ['包', 'pack', 'packs'] },
-  bottle: { zh: '瓶', en: 'bottle', dim: 'count', alias: ['瓶', 'bottle', 'bottles'] },
+  bottle: { zh: '瓶', en: 'bottle', dim: 'count', alias: ['瓶', '桶', 'bottle', 'bottles', 'jug', 'jugs'] },
   can: { zh: '罐', en: 'can', dim: 'count', alias: ['罐', '听', 'can', 'cans'] },
   bowl: { zh: '碗', en: 'bowl', dim: 'count', alias: ['碗', 'bowl', 'bowls'] },
   // "enough for so many meals": for leftovers and cooked dishes; it converts to nothing else

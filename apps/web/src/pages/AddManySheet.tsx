@@ -14,6 +14,7 @@ import { useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { Icon, Segmented, Sheet, useFeedback } from '../ui';
 import { readReceipt, type OcrStage } from '../ocr';
+import { SayHint } from './AddBar';
 import { UnitOptions } from './ItemSheet';
 
 interface Row {
@@ -197,6 +198,7 @@ export function AddManySheet({
             <Icon name="camera" size={18} /> {stage ? t(`many.photo.${stage}`) : t('many.photo')}
           </button>
           <p className="muted small">{t('many.photoHint')}</p>
+          <SayHint />
           <label className="field">
             <span>{t('many.label')}</span>
             <textarea rows={8} maxLength={6000} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('many.placeholder')} />

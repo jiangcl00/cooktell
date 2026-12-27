@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import './install';
 import '@fontsource-variable/fraunces/opsz.css';
 import './styles.css';
 

@@ -1,13 +1,14 @@
 import { dateLine, expiryState, setAliases, setCategories, setNicknames, settingsOf, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n';
+import { InstallBanner } from './install';
 import { CookPage } from './pages/CookPage';
 import { FamilyPage, type Account } from './pages/FamilyPage';
 import { FeedbackSheet } from './pages/FeedbackSheet';
 import { InventoryPage } from './pages/InventoryPage';
 import { outlookOf, PlanPage } from './pages/PlanPage';
 import { ShoppingPage } from './pages/ShoppingPage';
-import { clearWelcome, pendingWelcome, Welcome } from './pages/Welcome';
+import { clearWelcome, markWelcome, neverStarted, pendingWelcome, Welcome } from './pages/Welcome';
 import { RepoProvider, useFamilyState, useToday } from './store';
 import { startTips, stopTips, Tips } from './tips';
 import { Icon, layerOpen, useFeedback } from './ui';
@@ -48,6 +49,26 @@ function ConnectionPill({ s }: { s: FamilyState }) {
   );
 }
 
+/** For people who have not had the welcome and have a filled kitchen already, so it must not get in their way. */
+function GuideBanner({ onStart, onClose }: { onStart(): void; onClose(): void }) {
+  const { t } = useI18n();
+  return (
+    <section className="install-banner" aria-label={t('guide.title')}>
+      <Icon name="sparkle" size={22} />
+      <div>
+        <strong>{t('guide.title')}</strong>
+        <small>{t('guide.text')}</small>
+        <button className="btn tiny soft" onClick={onStart}>
+          {t('guide.go')}
+        </button>
+      </div>
+      <button className="icon-btn" aria-label={t('guide.close')} onClick={onClose}>
+        <Icon name="x" size={18} />
+      </button>
+    </section>
+  );
+}
+
 export function Splash({ children }: { children?: ReactNode }) {
   const { t } = useI18n();
   return (
@@ -73,6 +94,18 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   const [writing, setWriting] = useState(false);
   const [welcome, setWelcome] = useState(pendingWelcome);
   const welcoming = !!welcome && welcome.id === s.family?.id;
+  // The device that made the family knows a welcome is due. Any other one (signed up inside WeChat, opened in Safari;
+  // the home screen of an iPhone) goes by the account: a family of theirs with nothing in it has not been welcomed.
+  const [looked, setLooked] = useState(false);
+  if (s.ready && s.family && !looked) {
+    setLooked(true);
+    if (account.mode === 'cloud' && !welcoming && neverStarted(s)) {
+      markWelcome(s.family.id, 'create');
+      setWelcome({ id: s.family.id, kind: 'create' });
+    }
+  }
+  const toured = () => void (account.mode === 'cloud' && s.userId && repo.mutate({ t: 'mine.set', user: s.userId, settings: { toured: true } }).catch(() => undefined));
+  const newHere = account.mode === 'cloud' && !!s.userId && !settingsOf(s.family, s.userId).toured;
   const welcomingRef = useRef(welcoming);
   welcomingRef.current = welcoming;
 
@@ -146,6 +179,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
           invite={account.mode === 'cloud'}
           onDone={(to, skipped) => {
             clearWelcome();
+            toured();
             if (skipped) stopTips();
             else startTips();
             setWelcome(null);
@@ -183,6 +217,8 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
         </header>
         {writing && <FeedbackSheet sb={account.mode === 'cloud' ? account.sb : null} page={tab} onClose={() => setWriting(false)} />}
         <main>
+          {newHere && tab !== 'family' && <GuideBanner onStart={() => s.family && setWelcome({ id: s.family.id, kind: 'create' })} onClose={toured} />}
+          {!newHere && tab === 'cook' && s.inventory.length > 0 && <InstallBanner account={account.mode === 'cloud'} />}
           {tab === 'cook' && <CookPage goPantry={() => setTab('inventory')} />}
           {tab === 'plan' && <PlanPage goShopping={() => setTab('shopping')} />}
           {tab === 'inventory' && <InventoryPage />}

@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { APP_VERSION, safeStorage } from '../config';
 import { useI18n } from '../i18n';
+import { InstallButton } from '../install';
 import { useFamily, useRepo, useRun, useSettings } from '../store';
 import { Empty, Icon, Segmented, Sheet, Toggle, useFeedback } from '../ui';
 
@@ -382,6 +383,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
           </button>
         </div>
         <small className="muted">{t('welcome.videoHint', { mb: VIDEO_MB })}</small>
+        <InstallButton account={account.mode === 'cloud'} />
       </section>
       {watching && <VideoSheet onClose={() => setWatching(false)} />}
 

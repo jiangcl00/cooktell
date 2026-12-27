@@ -394,6 +394,49 @@ test('someone new can plan a dish from the pool right away', async ({ phone }) =
   await expect(sheet(mum).getByRole('button', { name: '编辑' })).toBeVisible(); // it is their own by now
 });
 
+test('signed up in one browser, opened in another: the welcome is still there, until it was seen', async ({ phone }) => {
+  const first = await phone();
+  const email = await signIn(first);
+  await first.getByLabel(/^家庭名称/).fill('新家');
+  await first.getByRole('button', { name: '创建', exact: true }).click();
+  const question = (p: Page) => p.getByRole('heading', { name: '厨房里现在有什么？' });
+  await expect(question(first)).toBeVisible(); // and closed right there
+
+  const second = await phone();
+  await signIn(second, email);
+  await expect(question(second)).toBeVisible();
+  await second.getByRole('button', { name: '跳过引导' }).click();
+  await expect(second.locator('.conn')).toHaveText('实时同步');
+  await expect(second.getByRole('region', { name: /^第一次用/ })).toHaveCount(0);
+
+  const third = await phone();
+  await signIn(third, email);
+  await expect(third.locator('.conn')).toHaveText('实时同步');
+  await expect(question(third)).toHaveCount(0);
+  await expect(third.getByRole('region', { name: /^第一次用/ })).toHaveCount(0);
+});
+
+test('someone who never had the welcome is offered it, without being stopped', async ({ phone }) => {
+  const first = await phone();
+  const email = await signIn(first);
+  await createFamily(first, '老家', '妈妈', false);
+  await first.locator('.addbar input').fill('鸡蛋 6个');
+  await first.locator('.addbar input').press('Enter');
+  await first.locator('.welcome').getByRole('button', { name: /下一步$/ }).click(); // in stock now; then the app is closed
+  await expect(first.getByRole('heading', { name: '家里有什么不吃的？' })).toBeVisible();
+
+  const second = await phone();
+  await signIn(second, email);
+  const offer = second.getByRole('region', { name: /^第一次用/ });
+  await expect(offer).toBeVisible();
+  if (process.env.SHOTS) await second.screenshot({ path: `${process.env.SHOTS}/guide.png` });
+  await offer.getByRole('button', { name: '开始' }).click();
+  await expect(second.getByRole('heading', { name: '厨房里现在有什么？' })).toBeVisible();
+  await second.getByRole('button', { name: '跳过引导' }).click();
+  await expect(second.locator('.conn')).toBeVisible();
+  await expect(offer).toHaveCount(0);
+});
+
 test('a friend who got the invitation can start a family of their own', async ({ phone }) => {
   const mum = await phone();
   await signIn(mum);

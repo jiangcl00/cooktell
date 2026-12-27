@@ -3,6 +3,16 @@ import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { Icon } from '../ui';
 
+/** Nobody finds the microphone on the keyboard by themselves, or knows it can all be said at once. */
+export function SayHint() {
+  const { t } = useI18n();
+  return (
+    <p className="say-hint">
+      <Icon name="mic" size={15} /> <span>{t('say.hint')}</span>
+    </p>
+  );
+}
+
 const SEP = /[,，、;；\n]/;
 
 /** One text box that accepts several items at once ("鸡蛋 6个、番茄 3个") with catalog suggestions for the last one. */

@@ -80,6 +80,18 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 10v3.5l2 1.5M10 3h4M12 3v3.5" />
     </>
   ),
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+    </>
+  ),
+  phoneDown: (
+    <>
+      <path d="M17 10v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="M17.5 3v0M14 6.5h7M17.5 3v7M9.5 17.5h3" />
+    </>
+  ),
   camera: (
     <>
       <path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 4 8z" />

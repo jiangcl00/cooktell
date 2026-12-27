@@ -15,6 +15,8 @@ import {
   planShoppingAdd,
   restorePlans,
   roundNutrient,
+  stockLine,
+  undoIntake,
   shownNutrients,
   undoCooking,
   uuid,
@@ -131,6 +133,13 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
     ).then((ok) => ok && toast(t('inv.addedToList', { name: want.name })));
   }
 
+  async function atHome(l: LineMatch) {
+    const ops = stockLine(l, lineName(l), s.inventory, today, uuid);
+    haptic('tick');
+    if (!(await run({ t: 'intake', ops }))) return;
+    undo(t('recipe.atHomeDone', { name: lineName(l), amt: amount(ops[0].add, ops[0].item.unit) }), undoIntake(ops));
+  }
+
   async function remove() {
     if (!(await confirm(t('recipe.deleteConfirm', { title: dishTitle }), { danger: true, ok: t('common.delete') }))) return;
     if (await run({ t: 'recipe.delete', id: recipe.id })) onClose();
@@ -144,6 +153,11 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
       <span className="grow">
         {lineName(l)}
         {l.state === 'ok' && portionsFor(l) && <small className="take-portions">{portionsFor(l)}</small>}
+        {m.missing.includes(l) && (
+          <button className="at-home" onClick={() => void atHome(l)} aria-label={t('recipe.atHomeName', { name: lineName(l) })}>
+            {t('recipe.atHome')}
+          </button>
+        )}
         {l.ing.optional && (
           <span className="muted small"> · {isAvoided(l.ing, settings.avoid) ? t('avoid.leaveOut') : t('recipe.optional')}</span>
         )}

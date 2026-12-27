@@ -7,6 +7,7 @@ import {
   parseItemList,
   planIntake,
   rankRecipes,
+  settingsOf,
   stepFor,
   uuid,
   visibleRecipes,
@@ -15,6 +16,7 @@ import {
   POOL_PREFIX,
   POOL_RECIPES,
   usesAvoided,
+  type FamilyState,
   type IntakeEntry,
   type Mutation,
   type Recipe,
@@ -28,7 +30,7 @@ import { Plate } from '../plate';
 import { useFamily, useRun, useSettings, useToday } from '../store';
 import { FoodTile } from '../tile';
 import { Icon, useFeedback } from '../ui';
-import { AddBar } from './AddBar';
+import { AddBar, SayHint } from './AddBar';
 import { inviteLink } from './FamilyPage';
 
 /*
@@ -53,6 +55,12 @@ export function pendingWelcome(): { id: string; kind: WelcomeKind } | null {
   } catch {
     return null;
   }
+}
+
+/** Someone's own family with nothing in it yet, and no word of a welcome from any of their devices. */
+export function neverStarted(s: FamilyState): boolean {
+  const mine = s.members.some((m) => m.user_id === s.userId && m.role === 'owner');
+  return mine && !settingsOf(s.family, s.userId).toured && ![s.inventory, s.recipes, s.shopping, s.plans, s.cooked].some((x) => x.length > 0);
 }
 
 export function clearWelcome(): void {
@@ -222,6 +230,8 @@ function FoodStep({ frame, next }: { frame: FrameProps; next(): void }) {
   /** the one whose amount is being asked about */
   const [asking, setAsking] = useState<string | null>(null);
   const asked = asking ? picked.get(asking) : undefined;
+  const other = useRef<HTMLElement>(null);
+  const { toast } = useFeedback();
 
   const have = new Set(s.inventory.filter((i) => i.quantity > 0).map((i) => matchKeyOf(i.name, i.ingredient_key)));
   const offered = new Set(FOODS.flatMap((g) => g.items.map(([k]) => k)));
@@ -257,6 +267,8 @@ function FoodStep({ frame, next }: { frame: FrameProps; next(): void }) {
       const { quantity, unit } = planIntake([entry], [], today, uuid)[0].item; // without an amount: the usual one
       put(matchKeyOf(p.name, p.key), { ...entry, qty: quantity, unit });
     }
+    // most of them are ticked further up, out of sight
+    if (lines.length > 1) toast(t('welcome.food.heard', { names: list(lines.map((p) => name({ name: p.name, key: p.key }))) }));
     return true;
   }
 
@@ -299,6 +311,15 @@ function FoodStep({ frame, next }: { frame: FrameProps; next(): void }) {
         </>
       }
     >
+      <button
+        className="btn soft say-open"
+        onClick={() => {
+          other.current?.scrollIntoView({ block: 'center' });
+          other.current?.querySelector('input')?.focus({ preventScroll: true }); // right in the tap, or an iPhone keeps its keyboard down
+        }}
+      >
+        <Icon name="mic" size={16} /> {t('say.open')}
+      </button>
       {FOODS.map((g) => (
         <section key={g.group} className="welcome-group">
           <h2>{t(`welcome.food.${g.group}`)}</h2>
@@ -331,8 +352,9 @@ function FoodStep({ frame, next }: { frame: FrameProps; next(): void }) {
           </div>
         </section>
       ))}
-      <section className="welcome-group">
+      <section className="welcome-group" ref={other}>
         <h2>{t('welcome.food.other')}</h2>
+        <SayHint />
         <AddBar placeholder={t('welcome.food.otherHint')} button={t('inv.add')} onSubmit={addTyped} />
         {typed.length > 0 && (
           <ul className="chips welcome-typed">

@@ -26,7 +26,7 @@ import { useI18n } from '../i18n';
 import { useFamily, useRun, useToday, useUndo } from '../store';
 import { animated, haptic, SwipeRow, useHoldStep, vt } from '../interact';
 import { Empty, Icon, Segmented, useFeedback } from '../ui';
-import { AddBar } from './AddBar';
+import { AddBar, SayHint } from './AddBar';
 import { AddManySheet } from './AddManySheet';
 import { categoryColor, FoodTile } from '../tile';
 import { ItemSheet } from './ItemSheet';
@@ -163,6 +163,7 @@ export function InventoryPage() {
   return (
     <div className="page">
       <AddBar placeholder={t('inv.addPlaceholder')} button={t('inv.add')} onSubmit={add} />
+      {inStock.length < STARTER_UNTIL && <SayHint />}
       <button className="btn ghost add-many" onClick={() => setAddingMany(true)}>
         <Icon name="plus" size={18} /> {t('many.open')}
       </button>

@@ -140,6 +140,8 @@ export interface PersonalSettings {
   health?: boolean;
   /** 健康模式里另外想看的营养成分，见 EXTRA_NUTRIENTS */
   healthExtras?: string[];
+  /** 看过（或跳过）新手引导；跟着账号走，换了手机或浏览器也知道 */
+  toured?: boolean;
 }
 
 export interface Family {
@@ -187,7 +189,7 @@ export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   personal: {},
 };
 
-export const DEFAULT_PERSONAL: Required<PersonalSettings> = { health: false, healthExtras: [] };
+export const DEFAULT_PERSONAL: Required<PersonalSettings> = { health: false, healthExtras: [], toured: false };
 
 /** The family's settings, with what `userId` chose for themselves. (Health mode was once the family's: that value is not used any more.) */
 export function settingsOf(f: Family | null | undefined, userId?: string | null): Required<FamilySettings & PersonalSettings> {

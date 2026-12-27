@@ -41,6 +41,9 @@ function unseen(): string[] {
   }
 }
 
+/** still some to show: anything else that wants attention waits */
+export const tipsLeft = (): boolean => unseen().length > 0;
+
 function keep(ids: string[]): void {
   if (ids.length) safeStorage.setItem(KEY, JSON.stringify(ids));
   else safeStorage.removeItem(KEY);

@@ -94,7 +94,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
   const [nick, setNick] = useState(settings.familyNick);
   // the open family as it is on this phone, which may be ahead of the list
   const families = account.mode === 'cloud' ? account.families.map((f) => (f.id === s.family?.id ? s.family : f)) : [];
-  const isPrimary = !!s.family && primaryFamily(families, s.userId)?.id === s.family.id;
+  const primary = primaryFamily(families, s.userId);
   // open while there is nobody else yet; afterwards the invitation is rarely needed
   const [inviting, setInviting] = useState(() => {
     const saved = safeStorage.getItem(INVITE_KEY);
@@ -295,7 +295,20 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
             <small className="muted">{t('fam.nickHint', { name: s.family.name })}</small>
           </label>
         )}
-        {families.length > 1 && <Toggle checked={isPrimary} onChange={(v) => setMine({ primary: v, primaryAt: Date.now() })} label={t('fam.primary')} />}
+        {families.length > 1 && primary && s.family && (
+          <div className="field">
+            <span>{t('fam.primary')}</span>
+            <div className="row gap primary-family">
+              <b>{familyLabel(primary, s.userId)}</b>
+              {primary.id !== s.family.id && (
+                <button className="btn tiny soft" onClick={() => setMine({ primary: true, primaryAt: Date.now() })}>
+                  {t('fam.primarySet', { name: familyLabel(s.family, s.userId) })}
+                </button>
+              )}
+            </div>
+            <small className="muted">{t(primary.id === s.family.id ? 'fam.primaryHere' : 'fam.primaryHint')}</small>
+          </div>
+        )}
         <Toggle checked={settings.health} onChange={(v) => setMine({ health: v })} label={`${t('health.title')} · ${t('health.toggle')}`} />
         {settings.health && (
           <div className="field hidden-recipes">

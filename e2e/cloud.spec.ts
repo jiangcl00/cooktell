@@ -527,7 +527,7 @@ test('sends feedback with a picture', async ({ phone }) => {
 test('own names for families, and the one the app opens with', async ({ phone }) => {
   const { mum, dad } = await together(phone);
   const nick = (p: Page) => p.getByLabel(/^我给这个家起的名字/);
-  const first = (p: Page) => p.getByRole('checkbox', { name: '打开 App 先进这个家' });
+  const first = (p: Page) => p.locator('.primary-family');
   const saved = (p: Page) => expect(p.locator('.conn')).toHaveText('实时同步');
   /** closed and opened again, not just reloaded */
   const reopen = async (p: Page) => {
@@ -549,9 +549,7 @@ test('own names for families, and the one the app opens with', async ({ phone })
   await mum.locator('.item-main', { hasText: '小家' }).click();
   await expect(mum.locator('.family-name')).toContainText('小家');
   await tab(mum, '家庭');
-  await mum.getByText('打开 App 先进这个家').click();
-  await expect(first(mum)).toBeChecked();
-  await saved(mum);
+  await expect(first(mum)).toHaveText('小家'); // of the two she created the first one, without choosing
 
   // looking into the other family: a reload stays there, the next start does not
   await mum.getByRole('button', { name: '切换家庭' }).click();
@@ -568,9 +566,10 @@ test('own names for families, and the one the app opens with', async ({ phone })
   await mum.getByRole('button', { name: '切换家庭' }).click();
   await mum.locator('.item-main', { hasText: '外婆家' }).click();
   await tab(mum, '家庭');
-  await expect(first(mum)).not.toBeChecked();
-  await mum.getByText('打开 App 先进这个家').click();
-  await expect(first(mum)).toBeChecked();
+  await expect(first(mum)).toContainText('小家');
+  if (process.env.SHOTS) await first(mum).scrollIntoViewIfNeeded().then(() => mum.screenshot({ path: `${process.env.SHOTS}/p1.png` }));
+  await mum.getByRole('button', { name: '改成「外婆家」' }).click();
+  await expect(first(mum)).toHaveText('外婆家'); // and there is no way to have none
   await saved(mum);
   await mum.getByRole('button', { name: '切换家庭' }).click();
   await expect(mum.locator('.item', { hasText: '小家' })).not.toContainText('默认');
@@ -590,10 +589,31 @@ test('the family to start with follows the account to another phone', async ({ p
   await tab(p, '家庭');
   await p.getByLabel(/^我给这个家起的名字/).fill('公寓');
   await p.getByLabel(/^我给这个家起的名字/).blur();
-  await p.getByText('打开 App 先进这个家').click();
-  await expect(p.getByRole('checkbox', { name: '打开 App 先进这个家' })).toBeChecked();
+  await p.getByRole('button', { name: '改成「公寓」' }).click();
+  await expect(p.locator('.primary-family')).toHaveText('公寓');
   await expect(p.locator('.conn')).toHaveText('实时同步');
   const other = await phone();
   await signIn(other, email);
   await expect(other.locator('.family-name')).toContainText('公寓');
+});
+
+test('someone in another family still starts with the one they created', async ({ phone }) => {
+  const mum = await phone();
+  await signIn(mum);
+  await createFamily(mum, '妈妈家', '妈妈');
+  await tab(mum, '家庭');
+  const code = (await mum.locator('.invite-code').innerText()).trim();
+  const kid = await phone();
+  const email = await signIn(kid);
+  await createFamily(kid, '自己家', '孩子');
+  await kid.goto(`./#join=${code}`);
+  await kid.reload();
+  await kid.getByRole('button', { name: /加入这个家庭/ }).click();
+  await kid.getByRole('button', { name: '加入', exact: true }).click();
+  await kid.getByRole('button', { name: '开始用' }).click();
+  await expect(kid.locator('.family-name')).toContainText('妈妈家');
+  // on a new phone nothing asks which one
+  const other = await phone();
+  await signIn(other, email);
+  await expect(other.locator('.family-name')).toContainText('自己家');
 });

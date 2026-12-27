@@ -155,6 +155,8 @@ export interface Family {
   name: string;
   invite_code: string;
   settings: FamilySettings;
+  /** who created it (null once that account is gone) */
+  created_by?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -210,13 +212,16 @@ export function familyLabel(f: Family, userId: string | null | undefined): strin
 }
 
 /**
- * The family `userId` wants the app to open with, if any. Every family keeps its own answer, so choosing one does not
- * have to write to the others (they may be out of reach): the latest answer counts, also when it was "no longer".
+ * The family the app opens with for `userId`. Whoever is in a family always has one: what they chose, else the one they
+ * created, else the oldest. Every family keeps its own answer, so choosing one does not have to write to the others
+ * (they may be out of reach): the latest counts. "No longer", which earlier versions could say, is no choice.
  */
 export function primaryFamily(families: readonly Family[], userId: string | null | undefined): Family | null {
   let last: Family | null = null;
   for (const f of families) if (settingsOf(f, userId).primaryAt > (last ? settingsOf(last, userId).primaryAt : 0)) last = f;
-  return last && settingsOf(last, userId).primary ? last : null;
+  if (last && settingsOf(last, userId).primary) return last;
+  const oldest = [...families].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  return oldest.find((f) => !!userId && f.created_by === userId) ?? oldest[0] ?? null;
 }
 
 /** a copy of `map` with some of one member's own settings changed */

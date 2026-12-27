@@ -4861,3 +4861,9 @@ body:has(.pick-bar) .toast {
 .place-all {
   font-weight: 600;
 }
+
+.primary-family {
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 36px;
+}

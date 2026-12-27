@@ -104,10 +104,10 @@ function readJoinCode(): string | null {
   return m ? m[1].toUpperCase() : null;
 }
 
-/** Which family to open: the one open before a reload, else the one they chose to start with, else the last one here. */
+/** Which family to open: the one open before a reload, else the one they start with. */
 function familyToOpen(list: Family[], userId: string): string | null {
-  const known = (id: string | null) => (list.some((f) => f.id === id) ? id : null);
-  return known(openFamily.now()) ?? primaryFamily(list, userId)?.id ?? known(openFamily.last()) ?? (list.length === 1 ? list[0].id : null);
+  const now = openFamily.now();
+  return list.some((f) => f.id === now) ? now : (primaryFamily(list, userId)?.id ?? null);
 }
 
 function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {

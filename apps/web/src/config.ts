@@ -47,7 +47,7 @@ export const safeStorage = {
 
 const OPEN_FAMILY = 'cooktell.family';
 
-/** The family open here: `now` until the app is closed (a reload keeps it), `last` for good on this device. */
+/** The family open here until the app is closed; a reload keeps it. */
 export const openFamily = {
   now(): string | null {
     try {
@@ -56,9 +56,7 @@ export const openFamily = {
       return null;
     }
   },
-  last: (): string | null => safeStorage.getItem(OPEN_FAMILY),
   set(id: string): void {
-    safeStorage.setItem(OPEN_FAMILY, id);
     try {
       window.sessionStorage.setItem(OPEN_FAMILY, id);
     } catch {
@@ -66,7 +64,6 @@ export const openFamily = {
     }
   },
   forget(): void {
-    safeStorage.removeItem(OPEN_FAMILY);
     try {
       window.sessionStorage.removeItem(OPEN_FAMILY);
     } catch {

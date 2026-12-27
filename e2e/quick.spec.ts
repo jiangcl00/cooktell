@@ -134,11 +134,21 @@ test('after shopping: tick by category, change an amount, put it all in stock', 
   await app.keyboard.press('Escape');
   await expect(app.locator('.sheet')).toHaveCount(0);
   await open();
+  await sheet(app).getByRole('button', { name: '下一步：放哪里（5 样）' }).click();
+  // each has its usual place, and can go elsewhere
+  const place = (n: string, where: string) => sheet(app).getByRole('group', { name: `${n}放哪里` }).getByRole('tab', { name: where });
+  await expect(place('菠菜', '冷藏')).toHaveAttribute('aria-selected', 'true');
+  await place('牛腱', '冷冻').click();
+  await expect(place('牛腱', '冷冻')).toHaveAttribute('aria-selected', 'true');
+  await sheet(app).getByRole('button', { name: '上一步' }).click();
+  await sheet(app).getByRole('button', { name: '下一步：放哪里（5 样）' }).click();
+  await expect(place('牛腱', '冷冻')).toHaveAttribute('aria-selected', 'true'); // remembered
   await sheet(app).getByRole('button', { name: '放进库存（5 样）' }).click();
   await expect(app.getByText('已添加 5 样')).toBeVisible();
   await expect(amountOf(app, '菠菜')).toContainText('350');
   await expect(stock(app, '莲藕')).toHaveCount(0);
   await expect(stock(app, '火龙果')).toBeVisible();
+  await expect(stock(app, '牛腱')).toContainText('冷冻');
   await tab(app, '购物');
   await expect(app.locator('.item.shop', { hasText: '芒果' })).toHaveCount(0); // off the list
   await tab(app, '库存');
@@ -163,4 +173,24 @@ test('quick add stays where it is, whichever category is open', async ({ app }) 
     await expect(s.locator('.how-much .qty')).toBeVisible();
     expect(await place()).toBe(at);
   }
+});
+
+test('several things change their place at once, and back', async ({ app }) => {
+  await tab(app, '库存');
+  await add(app, '牛腱 1斤');
+  await add(app, '三文鱼 300克');
+  await expect(stock(app, '牛腱')).toContainText('冷藏');
+  await app.getByRole('button', { name: '多选' }).click();
+  const bar = app.getByRole('region', { name: '多选' });
+  await expect(bar.getByRole('button', { name: '冷冻' })).toBeDisabled();
+  await app.getByRole('checkbox', { name: '牛腱', exact: true }).click();
+  await app.getByRole('checkbox', { name: '三文鱼', exact: true }).click();
+  await expect(bar).toContainText('已选 2 样');
+  await bar.getByRole('button', { name: '冷冻' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(stock(app, '牛腱')).toContainText('冷冻');
+  await expect(stock(app, '三文鱼')).toContainText('冷冻');
+  await app.getByRole('button', { name: '撤销' }).click();
+  await expect(stock(app, '牛腱')).toContainText('冷藏');
+  await expect(stock(app, '三文鱼')).toContainText('冷藏');
 });

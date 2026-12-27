@@ -5,6 +5,7 @@ import {
   expiryState,
   getIngredient,
   matchKeyOf,
+  moveInventory,
   NUTRIENT_ORDER,
   nutrientOf,
   packsOf,
@@ -60,6 +61,8 @@ export function InventoryPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [addingMany, setAddingMany] = useState(false);
   const [quick, setQuick] = useState(false);
+  /** ids ticked to be moved together; null = not selecting */
+  const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
   /** rows that were just added: lit up for a moment, and scrolled to when they are out of sight */
   const [fresh, setFresh] = useState<string[]>([]);
 
@@ -128,6 +131,28 @@ export function InventoryPage() {
     } else toast(t('recipe.alreadyOnList'));
   }
 
+  // someone in the family may have used one up meanwhile
+  const picked = chosen ? visible.filter((i) => chosen.has(i.id)) : [];
+
+  function toggle(id: string) {
+    haptic('tick');
+    setChosen((cur) => {
+      const next = new Set(cur);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  async function moveTo(to: Location) {
+    const { move, undo: back } = moveInventory(picked, to, today);
+    const where = t(`inv.loc.${to}`);
+    if (!move.length) return toast(t('pick.there', { to: where }));
+    if (!(await run(...move))) return;
+    haptic('success');
+    setChosen(null);
+    undo(t('pick.moved', { n: move.length, to: where }), back);
+  }
+
   const editing = editId ? s.inventory.find((i) => i.id === editId) : undefined;
 
   /** how long it still keeps; the last days have a badge of their own */
@@ -156,9 +181,24 @@ export function InventoryPage() {
 
   const rows = (items: InventoryItem[]) => (
     <ul className="list">
-      {items.map((i) => (
+      {items.map((i) =>
+        chosen ? (
+          <li key={i.id}>
+            <button className="item pick-row" role="checkbox" aria-checked={chosen.has(i.id)} aria-label={name(i)} onClick={() => toggle(i.id)}>
+              <span className="pick-box">{chosen.has(i.id) && <Icon name="check" size={16} />}</span>
+              <span className="item-main with-tile">
+                <FoodTile item={i} label={name(i)} />
+                <span className="item-name">
+                  {name(i)} <ExpiryBadge item={i} />
+                </span>
+                <span className="item-sub muted small">{[t(`inv.loc.${i.location}`), amount(i.quantity, i.unit), keeps(i)].filter(Boolean).join(' · ')}</span>
+              </span>
+            </button>
+          </li>
+        ) : (
         <InventoryRow key={i.id} item={i} sub={subOf(i)} fresh={fresh.includes(i.id)} onOpen={() => setEditId(i.id)} hint={i.id === visible[0]?.id} />
-      ))}
+        ),
+      )}
     </ul>
   );
 
@@ -174,7 +214,11 @@ export function InventoryPage() {
         </span>
         <Icon name="chevron" size={16} />
       </button>
-      {quick && <QuickAddSheet location={place} onAdd={intake} onClose={() => setQuick(false)} />}
+      {quick && <QuickAddSheet location={place} onAdd={async (entries) => {
+        // the new rows must be on the page that is showing
+        if (place && entries.some((e) => e.location !== place)) setLoc('all');
+        return intake(entries);
+      }} onClose={() => setQuick(false)} />}
       <button className="btn ghost add-many" onClick={() => setAddingMany(true)}>
         <Icon name="plus" size={18} /> {t('many.open')}
       </button>
@@ -184,15 +228,30 @@ export function InventoryPage() {
       <Segmented<LocFilter>
         tabs
         value={loc}
-        onChange={setLoc}
+        onChange={(v) => {
+          setLoc(v);
+          if (chosen) setChosen(new Set()); // nothing out of sight stays ticked
+        }}
         options={(['all', 'fridge', 'freezer', 'pantry'] as LocFilter[]).map((v) => ({
           value: v,
           label: t(`inv.loc.${v}` as 'inv.loc.all'),
           count: counts[v],
         }))}
       />
-      <div className="row between">
-        <span className="muted small">{t('inv.count', { n: visible.length })}</span>
+      <div className="row between wrap gap">
+        <span className="pick-lead">
+          <span className="muted small">{t('inv.count', { n: visible.length })}</span>
+          {visible.length > 0 && (
+            <button className="btn tiny ghost" aria-pressed={!!chosen} onClick={() => setChosen(chosen ? null : new Set())}>
+              {chosen ? t('common.cancel') : t('pick.many')}
+            </button>
+          )}
+          {chosen && visible.length > 0 && (
+            <button className="btn tiny ghost" onClick={() => setChosen(new Set(picked.length === visible.length ? [] : visible.map((i) => i.id)))}>
+              {picked.length === visible.length ? t('pick.none') : t('pick.all')}
+            </button>
+          )}
+        </span>
         <Segmented<SortMode>
           small
           value={sort}
@@ -276,6 +335,18 @@ export function InventoryPage() {
           }}
           onClose={() => setAddingMany(false)}
         />
+      )}
+      {chosen && (
+        <div className="pick-bar" role="region" aria-label={t('pick.many')}>
+          <span>{picked.length ? t('pick.n', { n: picked.length }) : t('pick.start')}</span>
+          <div className="row gap">
+            {(['fridge', 'freezer', 'pantry'] as const).map((v) => (
+              <button key={v} className="btn soft grow" disabled={!picked.length} onClick={() => void moveTo(v)}>
+                {t(`inv.loc.${v}`)}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {editing && <ItemSheet key={editing.id} item={editing} onClose={() => setEditId(null)} />}
     </div>

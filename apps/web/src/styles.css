@@ -4766,3 +4766,98 @@ button.chip:active,
   font-size: 11px;
   font-weight: 600;
 }
+
+/* ---------- several at once: moving stock, and where new things go ---------- */
+
+.pick-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.list > li > .pick-row {
+  width: 100%;
+  text-align: left;
+}
+
+.list > li + li > .pick-row {
+  background: linear-gradient(var(--line), var(--line)) no-repeat 16px 0 / calc(100% - 16px) 1px;
+}
+
+.pick-box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--faint);
+  border-radius: 50%;
+  color: var(--brand-ink);
+}
+
+.pick-row[aria-checked='true'] .pick-box {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+/* takes the place of the tab bar while things are being ticked */
+.pick-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 21;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+}
+
+.page:has(.pick-bar) {
+  padding-bottom: 60px;
+}
+
+body:has(.pick-bar) .toast {
+  bottom: calc(env(safe-area-inset-bottom) + 130px);
+}
+
+.quick-places {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 18px 20px;
+}
+
+.place-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  border-bottom: 1px solid var(--line);
+}
+
+.place-row .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.place-row .grow small {
+  display: block;
+}
+
+.place-row .segmented.small button {
+  min-height: 38px;
+  font-size: 14px;
+}
+
+.place-all {
+  font-weight: 600;
+}

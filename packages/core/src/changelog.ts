@@ -21,6 +21,8 @@ export const CHANGELOG: ChangeDay[] = [
   {
     day: '2026-12-27',
     items: [
+      { zh: ['一次给好多样换地方', '库存页点「多选」，勾几样，一起改成冷藏、冷冻或常温。'], en: ['Move many at once', 'Tap Select on the Pantry page, tick a few things and move them to the fridge, freezer or pantry together.'] },
+      { zh: ['快速入库能选放哪里', '勾好以后多一步，每样都可以选冷藏、冷冻或常温。'], en: ['Quick add asks where it goes', 'After ticking, choose fridge, freezer or pantry for each thing.'] },
       { zh: ['常吃的主食', '白米饭、紫米饭、素面、水煮饺子（一人份 10 个），在「主食」里，可以直接排进菜单。'], en: ['Plain staples', 'White rice, purple rice, plain noodles and boiled dumplings (10 a serving) are under Staple, ready for the menu.'] },
     ],
   },

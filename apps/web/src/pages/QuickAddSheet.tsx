@@ -5,7 +5,8 @@ import { useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { haptic } from '../interact';
 import { useFamily, useToday } from '../store';
-import { Icon, Sheet } from '../ui';
+import { FoodTile } from '../tile';
+import { Icon, Segmented, Sheet } from '../ui';
 import { AddBar } from './AddBar';
 import { FoodPick, HowMuch } from './FoodPick';
 
@@ -21,6 +22,8 @@ export function QuickAddSheet({ location, onAdd, onClose }: { location: Location
   const [picked, setPicked] = useState<ReadonlyMap<string, IntakeEntry>>(() => (kept?.family === family ? kept.picked : new Map()));
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** the second step: where each of them goes */
+  const [placing, setPlacing] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   // the order and the shelves stay as they were when it opened, whatever the family changes meanwhile
   const [byShelf] = useState(() => shelves(s.inventory));
@@ -88,6 +91,55 @@ export function QuickAddSheet({ location, onAdd, onClose }: { location: Location
     onClose();
   }
 
+  /** chosen here, else where it would go by itself */
+  const placeOf = (e: IntakeEntry): Location => planIntake([{ ...e, location: e.location ?? location }], s.inventory, today, uuid)[0].item.location;
+  const places = placing ? [...picked].map(([key, e]) => ({ key, e, at: placeOf(e) })) : [];
+  const spots = (['fridge', 'freezer', 'pantry'] as const).map((v) => ({ value: v, label: t(`inv.loc.${v}`) }));
+  const together = places.length > 0 && places.every((p) => p.at === places[0].at) ? places[0].at : '';
+
+  if (placing)
+    return (
+      <Sheet
+        key="place"
+        full
+        title={t('quick.placeTitle')}
+        onClose={onClose}
+        footer={
+          <div className="row gap">
+            <button className="btn ghost" onClick={() => setPlacing(false)}>
+              {t('quick.back')}
+            </button>
+            <button className="btn primary grow" disabled={busy} onClick={() => void add()}>
+              {t('many.add', { n: picked.size })}
+            </button>
+          </div>
+        }
+      >
+        <div className="quick-places">
+          <p className="muted small">{t('quick.placeHint')}</p>
+          {places.length > 1 && (
+            <div className="place-row place-all" role="group" aria-label={t('quick.placeAll')}>
+              <span className="grow">{t('quick.placeAll')}</span>
+              <Segmented<Location | ''> small value={together} options={spots} onChange={(v) => v && update((m) => m.forEach((e, k) => m.set(k, { ...e, location: v })))} />
+            </div>
+          )}
+          {places.map(({ key, e, at }) => {
+            const label = name({ name: e.name, key: e.key });
+            return (
+              <div key={key} className="place-row" role="group" aria-label={t('quick.placeOf', { name: label })}>
+                <FoodTile item={{ name: e.name, ingredient_key: e.key }} label={label} />
+                <span className="grow">
+                  {label}
+                  <small className="muted">{formatAmount(e.qty, e.unit, lang)}</small>
+                </span>
+                <Segmented<Location> small value={at} options={spots} onChange={(v) => update((m) => m.set(key, { ...e, location: v }))} />
+              </div>
+            );
+          })}
+        </div>
+      </Sheet>
+    );
+
   const foods = shelf === 'list' ? onList : byShelf[shelf];
   const known = new Set([...onList, ...SHELVES.flatMap((x) => byShelf[x])].map((f) => f.key));
   const extra = [...picked].filter(([k]) => !known.has(k));
@@ -120,8 +172,8 @@ export function QuickAddSheet({ location, onAdd, onClose }: { location: Location
             // holds the place of the amount, so nothing moves when it comes and goes
             <p className="how-much quick-hint">{t('quick.hint')}</p>
           )}
-          <button className="btn primary wide" disabled={busy || !picked.size} onClick={() => void add()}>
-            {picked.size ? t('many.add', { n: picked.size }) : t('quick.none')}
+          <button className="btn primary wide" disabled={!picked.size} onClick={() => setPlacing(true)}>
+            {picked.size ? t('quick.toPlace', { n: picked.size }) : t('quick.none')}
           </button>
         </>
       }

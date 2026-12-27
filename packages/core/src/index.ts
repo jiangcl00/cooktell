@@ -20,6 +20,7 @@ export * from './packs';
 export * from './plan';
 export * from './portion';
 export * from './undo';
+export * from './move';
 export * from './timers';
 export * from './i18n';
 export * from './repo/repo';

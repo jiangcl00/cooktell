@@ -602,7 +602,7 @@ const zh = {
   'portion.much.animal': '{n} 人吃，肉鱼蛋每人约 {g} 克，有点多',
   'portion.much.total': '{n} 人吃，每人约 {g} 克食材，可能吃不完',
   'portion.advice': '可以少做一道、把份数调小，或者留一些下一天吃。',
-  'portion.basis': '按当天菜单上所有的菜估算。《中国居民膳食指南》建议肉鱼蛋每人每天 {from}–{to} 克。',
+  'portion.basis': '按当天菜单上的菜估算，做成食材存起来的不算。《中国居民膳食指南》建议肉鱼蛋每人每天 {from}–{to} 克。',
   'portion.unknown': '有 {n} 道菜没写用量，没算进去。',
 
   'cat.veg': '蔬菜',
@@ -1283,7 +1283,7 @@ const en: Record<MessageKey, string> = {
   'portion.much.animal': 'For {n}: about {g} g of meat, fish and egg each, rather a lot',
   'portion.much.total': 'For {n}: about {g} g of food each, may be too much to finish',
   'portion.advice': 'Cook one dish less, lower the servings, or keep some for the next day.',
-  'portion.basis': 'Estimated from every dish planned that day. The Chinese dietary guidelines advise {from}–{to} g of meat, fish and egg per person a day.',
+  'portion.basis': 'Estimated from the dishes planned that day, without those made to be kept. The Chinese dietary guidelines advise {from}–{to} g of meat, fish and egg per person a day.',
   'portion.unknown': '{n} dish(es) have no amounts and are left out.',
 
   'cat.veg': 'Vegetables',

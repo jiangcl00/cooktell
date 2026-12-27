@@ -56,3 +56,19 @@ test('undo takes the new food out again', async ({ app }) => {
   await expect(stock(app, '猪肉').first()).toBeVisible();
   await expect(stock(app, '自制肉丸')).toHaveCount(0);
 });
+
+test('what is made to be kept does not count as eaten that day', async ({ app }) => {
+  await app.getByRole('button', { name: '添加我的菜谱' }).click();
+  await sheet(app).getByLabel('菜名').fill('自制肉丸');
+  await sheet(app).getByLabel(/^食材（/).fill('猪肉 3000克');
+  await sheet(app).getByText('做出来的是食材，放进库存').click();
+  await sheet(app).getByLabel('一次做出多少').fill('60');
+  await sheet(app).getByRole('button', { name: '保存菜谱' }).click();
+  await sheet(app).getByRole('button', { name: '今天', exact: true }).click();
+  await sheet(app).getByRole('button', { name: '关闭' }).click();
+  await tab(app, '菜单');
+  await expect(app.locator('.agenda-day.today')).toContainText('自制肉丸');
+  await expect(app.locator('.day-much')).toHaveCount(0);
+  await app.locator('.agenda-day.today .agenda-people').click();
+  await expect(sheet(app)).toContainText('做成食材存起来的不算');
+});

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  applyMutation, emptyData, madeBy, makesOf, stockMade, undoMade, withCourse, withMakes, withoutRecipe, type FamilyData, type InventoryItem, type Mutation, type Recipe,
+  applyMutation, dayPortion, emptyData, lackingGroups, madeBy, makesOf, stockMade, undoMade, withCourse, withMakes, withoutRecipe, type FamilyData, type InventoryItem, type Mutation, type PlanItem, type Recipe,
 } from '../src';
 
 const TODAY = '2026-12-26';
@@ -49,4 +49,17 @@ it('is not listed as food without a recipe: we have just made it', () => {
   const inv = [{ id: 'x', name: '鸡腿玉米丸', ingredient_key: null, quantity: 3, unit: 'pcs', location: 'freezer', expires_on: null }] as InventoryItem[];
   expect(withoutRecipe(inv, [{ ...balls, tags: [] }])).toHaveLength(1);
   expect(withoutRecipe(inv, [balls])).toEqual([]);
+});
+
+it('is not part of what is eaten that day', () => {
+  const pork = [{ key: 'pork', name: '猪肉', qty: 1000, unit: 'g' }];
+  const dish = { ...balls, id: 'd', title: '炒肉', tags: ['meat'], ingredients: [{ ...pork[0], qty: 200 }] } as Recipe;
+  const recipes = [{ ...balls, ingredients: pork }, dish] as Recipe[];
+  const plan = (recipe_id: string, done = false) => ({ id: recipe_id, recipe_id, servings: 2, day: TODAY, done }) as PlanItem;
+  for (const done of [false, true]) {
+    expect(dayPortion([plan('r', done), plan('d')], recipes, 2)).toEqual(dayPortion([plan('d')], recipes, 2));
+    expect(lackingGroups([plan('r', done), plan('d')], recipes, 2)).toEqual(['fiber', 'carb']);
+  }
+  expect(dayPortion([plan('r')], recipes, 2)).toMatchObject({ animal: 0, total: 0, much: null, unknown: 0 });
+  expect(lackingGroups([plan('r')], recipes, 2)).toEqual([]); // no meal yet, so nothing missing from it
 });

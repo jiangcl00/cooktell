@@ -1,5 +1,6 @@
 import { categoryOfItem, getIngredient, normalizeName } from './catalog';
 import { guessCategory } from './guess';
+import { makesOf } from './makes';
 import { matchKeyOf, type RecipeMatch } from './match';
 import { nutrientOf, type Nutrient } from './nutrition';
 import type { PlanItem, Recipe, RecipeIngredient } from './types';
@@ -72,6 +73,7 @@ export function lackingGroups(plans: readonly PlanItem[], recipes: readonly Reci
   for (const p of plans) {
     const r = recipes.find((x) => x.id === p.recipe_id);
     if (!r) return []; // a dish we know nothing about: say nothing
+    if (makesOf(r)) continue; // goes into the freezer, not onto the table
     const g = groupsIn(r, p.servings / (r.servings || 1));
     for (const k of GROUPS) sum[k] += g[k];
     servings = Math.max(servings, p.servings);
@@ -90,7 +92,7 @@ const COURSE_FOR: Record<FoodGroup, (c: Course) => boolean> = {
 /** Dishes that bring what is lacking, taking turns between the groups. `ranked` is best first, as rankRecipes returns it. */
 export function suggestDishes(lacking: readonly FoodGroup[], ranked: readonly RecipeMatch[], skip: ReadonlySet<string>, limit = 3): RecipeMatch[] {
   const lists = lacking.map((g) =>
-    ranked.filter(({ recipe: r }) => !skip.has(r.id) && COURSE_FOR[g](courseOf(r)) && groupsIn(r, 1)[g] / (r.servings || 1) >= ENOUGH[g]),
+    ranked.filter(({ recipe: r }) => !skip.has(r.id) && !makesOf(r) && COURSE_FOR[g](courseOf(r)) && groupsIn(r, 1)[g] / (r.servings || 1) >= ENOUGH[g]),
   );
   const out: RecipeMatch[] = [];
   for (let i = 0; out.length < limit && lists.some((l) => i < l.length); i++) {

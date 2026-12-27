@@ -1,5 +1,6 @@
 import { getIngredient } from './catalog';
 import { addDays } from './dates';
+import { makesOf } from './makes';
 import { matchKeyOf } from './match';
 import type { DishKind, FamilySettings, PlanItem, Recipe } from './types';
 import { convert } from './units';
@@ -93,13 +94,14 @@ export function eatersOn(day: string, settings: Pick<FamilySettings, 'people' | 
   return settings.dayPeople?.[day] || settings.people || Math.max(2, members);
 }
 
-/** Everything planned for a day, done or not, per person. */
+/** Everything planned for a day, done or not, per person. What is made to be kept is not eaten that day. */
 export function dayPortion(plans: readonly PlanItem[], recipes: readonly Recipe[], people: number): DayPortion {
   let animal = 0;
   let total = 0;
   let unknown = 0;
   for (const p of plans) {
     const r = recipes.find((x) => x.id === p.recipe_id);
+    if (r && makesOf(r)) continue;
     const w = r && weigh(r, p.servings / (r.servings || 1));
     if (!w || w.unknown) unknown++;
     else {

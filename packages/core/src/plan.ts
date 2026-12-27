@@ -1,4 +1,4 @@
-import { canStandIn, getIngredient, type IngredientDef } from './catalog';
+import { canStandIn, categoryOfItem, getIngredient, type IngredientDef } from './catalog';
 import { addDays, todayStr, tsMs } from './dates';
 import { isStapleAssumed, matchKeyOf, type WantItem } from './match';
 import type { CookEntry, InventoryItem, PlanItem, Recipe, RecipeIngredient, ShoppingItem } from './types';
@@ -28,6 +28,8 @@ export interface PlanLine {
   state: PlanLineState;
   /** still to buy, in ing.unit (null = some, amount unknown) */
   deficit: number | null;
+  /** what it takes from the stock at home, in the item's own unit (null = some) */
+  from: Array<{ item: InventoryItem; qty: number | null }>;
 }
 
 export type MealStatus =
@@ -72,12 +74,14 @@ interface Stock {
   /** shopping entry without an amount: covers any need */
   open: boolean;
   expires: string | null;
+  /** the row at home; not there for the shopping list */
+  item?: InventoryItem;
 }
 
 function stockOf(inventory: InventoryItem[], shopping: ShoppingItem[]): Stock[] {
   const home: Stock[] = inventory
     .filter((i) => i.quantity > 0)
-    .map((i) => ({ mkey: matchKeyOf(i.name, i.ingredient_key), qty: i.quantity, unit: i.unit, listed: false, open: false, expires: i.expires_on }))
+    .map((i) => ({ mkey: matchKeyOf(i.name, i.ingredient_key), qty: i.quantity, unit: i.unit, listed: false, open: false, expires: i.expires_on, item: i }))
     .sort((a, b) => (a.expires ?? '9999').localeCompare(b.expires ?? '9999'));
   const coming: Stock[] = shopping.map((s) => ({
     mkey: matchKeyOf(s.name, s.ingredient_key),
@@ -99,13 +103,20 @@ function takeLine(ing: RecipeIngredient, scale: number, stock: Stock[], opts: Pl
   const need = ing.qty == null || ing.unit === 'some' ? null : ing.qty * scale;
   const assumed = isStapleAssumed(def, opts);
   const cands = stock.filter((s) => canStandIn(mkey, s.mkey) && (s.open || s.qty > EPS));
-  const base = { ing, mkey, def, need };
+  const from: PlanLine['from'] = [];
+  const use = (c: Stock, qty: number | null) => {
+    if (c.item) from.push({ item: c.item, qty });
+  };
+  const base = { ing, mkey, def, need, from };
   const fail = (deficit: number | null): PlanLine =>
     assumed ? { ...base, state: 'assumed', deficit: null } : ing.optional ? { ...base, state: 'skip', deficit: null } : { ...base, state: 'missing', deficit };
 
   if (need == null) {
     // "适量": having any is enough and nothing is used up
-    if (cands.length) return { ...base, state: cands[0].listed ? 'listed' : 'ok', deficit: null };
+    if (cands.length) {
+      use(cands[0], null);
+      return { ...base, state: cands[0].listed ? 'listed' : 'ok', deficit: null };
+    }
     return fail(null);
   }
 
@@ -122,13 +133,16 @@ function takeLine(ing: RecipeIngredient, scale: number, stock: Stock[], opts: Pl
     const avail = convert(c.qty, c.unit, ing.unit, own);
     if (avail == null) {
       // amounts not comparable (e.g. 1 bag vs 300 g): assume it is enough, like the cook page does
+      use(c, null);
       listed = listed || c.listed;
       remaining = 0;
       break;
     }
     const take = Math.min(avail, remaining);
     if (take <= EPS) continue;
-    c.qty = Math.max(0, c.qty - convert(take, ing.unit, c.unit, own)!);
+    const taken = convert(take, ing.unit, c.unit, own)!;
+    use(c, taken);
+    c.qty = Math.max(0, c.qty - taken);
     remaining -= take;
     listed = listed || c.listed;
   }
@@ -193,6 +207,28 @@ export function planOutlook(
     }
   }
   return { meals, wants };
+}
+
+export interface Thaw {
+  item: InventoryItem;
+  /** how much to take out, in the item's unit; null = amount unknown */
+  qty: number | null;
+}
+
+/** thin slices and balls go into the pot frozen */
+const FROM_FROZEN = /(肥牛|肉卷|丸|丸子|rolls|balls?)$/i;
+
+/** Meat and fish in the freezer that the meals of `day` will use, each item once. */
+export function thawFor(outlook: Pick<PlanOutlook, 'meals'>, day: string): Thaw[] {
+  const out = new Map<string, Thaw>();
+  for (const { item, qty } of outlook.meals.filter((m) => m.plan.day === day).flatMap((m) => m.lines.flatMap((l) => l.from))) {
+    if (item.location !== 'freezer' || !['meat', 'seafood'].includes(categoryOfItem(item))) continue;
+    if (['beef_rolls', 'lamb_rolls'].includes(matchKeyOf(item.name, item.ingredient_key)) || FROM_FROZEN.test(item.name.trim())) continue;
+    const t = out.get(item.id);
+    if (!t) out.set(item.id, { item, qty });
+    else t.qty = t.qty == null || qty == null ? null : t.qty + qty;
+  }
+  return [...out.values()];
 }
 
 /** Planned meals whose day has passed without being cooked (newest first). */

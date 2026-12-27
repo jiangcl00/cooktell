@@ -17,6 +17,8 @@ import {
   restorePlans,
   uuid,
   settingsOf,
+  roundQty,
+  thawFor,
   visibleRecipes,
   type DayPortion,
   type DishKind,
@@ -69,7 +71,7 @@ export function usePlanOutlook(): PlanOutlook {
 
 export function PlanPage({ goShopping }: { goShopping(): void }) {
   const s = useFamily();
-  const { t, lang, title, list } = useI18n();
+  const { t, lang, title, list, name, amount } = useI18n();
   const { toast } = useFeedback();
   const run = useRun();
   const undo = useUndo();
@@ -97,6 +99,9 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
   const open = openId ? s.plans.find((p) => p.id === openId) : undefined;
   const openRecipe = open ? recipeOf(open.recipe_id) : null;
   const wants = outlook.wants;
+  const thaw = (['today', 'tomorrow'] as const)
+    .map((when, i) => ({ when, items: thawFor(outlook, addDays(today, i)) }))
+    .filter((x) => x.items.length > 0);
   const moving = movingId ? s.plans.find((p) => p.id === movingId && !p.done) : undefined;
   const cooking = cookingId ? s.plans.find((p) => p.id === cookingId && !p.done) : undefined;
   const cookingRecipe = cooking ? recipeOf(cooking.recipe_id) : null;
@@ -154,6 +159,20 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
             <span>{outlook.meals.some((m) => m.status === 'listed') ? t('plan.allListed') : t('plan.allSet')}</span>
           </div>
         ))}
+
+      {thaw.length > 0 && (
+        <div className="banner thaw">
+          <Icon name="snow" size={18} />
+          <div>
+            {thaw.map(({ when, items }) => (
+              <p key={when}>
+                <span className="small muted">{t(`plan.thaw.${when}`)}</span>
+                <strong>{list(items.map((x) => [name(x.item), x.qty != null && amount(roundQty(x.qty), x.item.unit)].filter(Boolean).join(' ')))}</strong>
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
 
       {s.plans.length === 0 && <Empty icon="calendar">{t('plan.empty')}</Empty>}
 

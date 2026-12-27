@@ -3435,6 +3435,16 @@ button.chip:active,
   color: var(--muted);
 }
 
+.banner.thaw p {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.banner.thaw p + p {
+  margin-top: 6px;
+}
+
 .day-much {
   display: flex;
   align-items: center;

@@ -78,6 +78,7 @@ const COLOR: Record<string, string> = {
   tofu_skin: '#e5d3a2',
   yuba: '#e0c98f',
   rice: '#eee8da',
+  black_rice: '#5b3f58',
   cooked_rice: '#efe9dd',
   noodles: '#e6cf92',
   flour: '#efe9de',

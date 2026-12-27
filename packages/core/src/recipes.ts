@@ -182,7 +182,33 @@ export const BUILTIN_RECIPES: Recipe[] = [
     'napa_cabbage 0.5 head; garlic 3 clove; dried_chili; vinegar; sugar; soy_sauce; starch; salt; oil',
     ['白菜帮斜刀切片，菜叶撕块。', '调汁：醋、糖、生抽、淀粉和少许水。', '爆香蒜和干辣椒，先炒菜帮再下菜叶。', '倒入碗汁快速翻匀，加盐出锅。'],
     ['Slice the cabbage stems on the bias and tear the leaves.', 'Mix the sauce: vinegar, sugar, soy sauce, starch and a little water.', 'Fry garlic and dried chilies, then the stems, then the leaves.', 'Pour in the sauce, toss quickly and season with salt.']),
+
+  // plain staples, to go with the dishes
+  r('plain-rice', '白米饭', 'Steamed white rice', 2, 35, ['staple'],
+    'rice 200 g',
+    ['大米淘洗两遍，沥干。', '放进电饭锅，加米的1.2倍左右的水（也可以按锅内刻度）。', '按煮饭键，跳到保温后再焖10分钟，打松。'],
+    ['Rinse the rice twice and drain.', 'Put it in the rice cooker with about 1.2 times its volume of water (or up to the mark in the pot).', 'Start the cooker; when it is done, rest for 10 minutes and fluff.']),
+
+  r('purple-rice', '紫米饭', 'Purple rice', 2, 50, ['staple'],
+    'black_rice 60 g; rice 140 g',
+    ['紫米快速冲洗，用水泡2小时以上（天热放冰箱）。', '大米淘洗后和紫米一起放进电饭锅，加米的1.3倍左右的水，泡米水也可以用。', '按煮饭键，跳到保温后再焖10分钟，拌匀。'],
+    ['Rinse the black rice briefly and soak for at least 2 hours (in the fridge when it is warm).', 'Rinse the white rice and put both in the rice cooker with about 1.3 times their volume of water; the soaking water can be used.', 'Start the cooker; when it is done, rest for 10 minutes and mix.']),
+
+  r('plain-noodles', '素面', 'Plain noodle soup', 1, 10, ['quick', 'staple'],
+    'noodles 100 g; bok_choy 50 g?; scallion 1 stalk?; soy_sauce; salt; sesame_oil',
+    ['碗里放生抽、少许盐、香油和葱花。', '水烧开下面条，按包装时间煮熟，最后1分钟放青菜。', '舀一勺面汤冲开调料，捞入面条和青菜。'],
+    ['Put soy sauce, a little salt, sesame oil and scallion in a bowl.', 'Boil the noodles for the time on the packet; add the greens for the last minute.', 'Pour some of the noodle water over the seasonings, then add the noodles and greens.']),
+
+  r('boiled-dumplings', '水煮饺子', 'Boiled dumplings', 1, 15, ['quick', 'staple'],
+    'dumplings 10 pcs; vinegar; soy_sauce; chili_oil?',
+    ['水烧开，饺子不用解冻直接下锅，轻推几下防粘。', '再次煮开后加半碗冷水，重复两次，煮到饺子浮起、馅熟透，按包装时间为准。', '醋和生抽调成蘸汁（喜辣加辣椒油）。'],
+    ['Drop the frozen dumplings into boiling water and stir gently so they do not stick.', 'When it boils again add half a bowl of cold water; do this twice, until they float and the filling is cooked through. Follow the time on the packet.', 'Mix vinegar and soy sauce for dipping (with chili oil if you like).']),
 ];
+
+const PLAIN_STAPLES = new Set(['plain-rice', 'purple-rice', 'plain-noodles', 'boiled-dumplings'].map((id) => `builtin:${id}`));
+
+/** Rice, noodles, dumplings as they are: they go with a meal, so they are never put forward as the dish to cook. */
+export const isPlainStaple = (r: Pick<Recipe, 'id'>): boolean => PLAIN_STAPLES.has(r.id);
 
 export function recipeTitle(r: Recipe, lang: 'zh' | 'en'): string {
   return lang === 'en' && r.title_en ? r.title_en : r.title;

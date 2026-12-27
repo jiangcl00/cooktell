@@ -19,6 +19,12 @@ export interface ChangeDay {
  */
 export const CHANGELOG: ChangeDay[] = [
   {
+    day: '2026-12-27',
+    items: [
+      { zh: ['常吃的主食', '白米饭、紫米饭、素面、水煮饺子（一人份 10 个），在「主食」里，可以直接排进菜单。'], en: ['Plain staples', 'White rice, purple rice, plain noodles and boiled dumplings (10 a serving) are under Staple, ready for the menu.'] },
+    ],
+  },
+  {
     day: '2026-12-26',
     items: [
       { zh: ['更新日志', '新功能都会写在这里，更新之前也能先看到加了什么。'], en: ["What's new", 'New features are listed here, and you can see them before you update.'] },

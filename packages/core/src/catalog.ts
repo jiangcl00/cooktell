@@ -147,6 +147,7 @@ export const INGREDIENTS: IngredientDef[] = [
 
   // 主食 grain & staple food
   d('rice', '大米', 'Rice', 'grain', 'kg', { alias: ['米', '东北大米', '泰国香米', 'raw rice', 'uncooked rice'], per: { bag: 5000, bowl: 100 } }),
+  d('black_rice', '紫米', 'Black rice', 'grain', 'g', { alias: ['黑米', '血糯米', '黑糯米', 'purple rice', 'forbidden rice'], per: { bag: 1000, bowl: 100 } }),
   d('cooked_rice', '米饭', 'Cooked rice', 'grain', 'bowl', { alias: ['剩饭', '隔夜饭', '白米饭', 'leftover rice'], per: { bowl: 200 }, shelf: 2, loc: 'fridge' }),
   d('noodles', '面条', 'Noodles', 'grain', 'g', { alias: ['挂面', '面', '鲜面条', '拉面', 'noodle'], per: { pack: 500, bag: 500, bowl: 150 } }),
   d('flour', '面粉', 'Flour', 'grain', 'kg', { alias: ['中筋面粉', '普通面粉', '高筋面粉', '低筋面粉', 'all-purpose flour'], per: { bag: 2500 } }),

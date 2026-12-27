@@ -2,6 +2,7 @@ import { canStandIn, CATEGORY_ORDER, categoryOfItem, defaultLocation, foodKey, g
 import { addDays, daysBetween } from './dates';
 import { isMadeBy } from './makes';
 import { takePortions } from './packs';
+import { isPlainStaple } from './recipes';
 import { convert, roundQty, roundUpForShopping, unitDim } from './units';
 import type { InventoryItem, Location, Recipe, RecipeIngredient, ShoppingItem } from './types';
 
@@ -174,6 +175,8 @@ export function rankRecipes(recipes: Recipe[], inventory: InventoryItem[], opts:
   const out = recipes.map((r) => matchRecipe(r, idx, opts));
   out.sort((a, b) => {
     if (a.canMake !== b.canMake) return a.canMake ? -1 : 1;
+    const plain = Number(isPlainStaple(a.recipe)) - Number(isPlainStaple(b.recipe));
+    if (a.canMake && plain) return plain;
     if (a.missing.length !== b.missing.length) return a.missing.length - b.missing.length;
     const ae = a.expiring.length ? 0 : 1;
     const be = b.expiring.length ? 0 : 1;

@@ -38,3 +38,13 @@ test('a dish of our own can be moved between staple, meat and vegetables', async
   await expect(app.locator('.card.recipe').filter({ hasText: '鸡腿玉米丸' })).toBeVisible();
   await expect(app.locator('.card.recipe').filter({ hasText: '番茄炒蛋' })).toHaveCount(0);
 });
+
+test('a dish says whether it is a staple, meat or vegetables, on its card and when opened', async ({ app }) => {
+  await app.getByRole('tab', { name: /^全部/ }).click();
+  await app.getByPlaceholder('搜菜名或食材').fill('水煮饺子');
+  const card = app.locator('.card.recipe').first();
+  await expect(card.locator('.tag').first()).toHaveText('主食');
+  await card.click();
+  await expect(sheet(app).locator('.meta')).toContainText('主食');
+  await expect(sheet(app).locator('.line', { hasText: '饺子' }).first()).toContainText('10个');
+});

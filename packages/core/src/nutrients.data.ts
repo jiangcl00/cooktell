@@ -142,6 +142,7 @@ export const PER_100G: Readonly<Record<string, readonly number[]>> = {
 
   sausage: [584, 22, 48.3, 15.3, 15.3, 0, 0, 88, 24, 3.2], // CFCT 臘腸; its carbohydrate is mostly added sugar
   tofu_skin: [262, 24.5, 16, 5.5, 0, 0, 1, 0, 313, 6.4], // CFCT 千張
+  black_rice: [341, 7.8, 3.2, 72, 0, 66.4, 5.6, 0, 15, 0.9], // MEXT 01182 黒米
   dumplings: [209, 6.9, 11.3, 22.3, 0, 19.7, 1.5, 19, 22, 0.6], // MEXT 18002 ぎょうざ
   rice_cake: [156, 3.3, 0.6, 34.7, 0, 33.9, 0.8, 0, 31, 1.6], // CFCT 年糕
   nori: [250, 26.7, 1.1, 44.1, 0, 0, 21.6, 0, 264, 54.9], // CFCT 紫菜(乾)

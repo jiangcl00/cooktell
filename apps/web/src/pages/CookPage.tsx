@@ -5,6 +5,7 @@ import {
   dishNutrients,
   expiryState,
   isMakesTag,
+  isPlainStaple,
   lacks,
   lastCooked,
   foodKey,
@@ -100,8 +101,10 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
 
   // "pick one for me": what you can make (or nearly), anything cooked in the last two days last
   const pickPool = useMemo(() => {
-    const can = ranked.filter((m) => m.canMake);
-    const base = can.length >= 2 ? can : ranked.filter((m) => m.canMake || m.missing.length <= 2);
+    // nobody needs a draw to end up with plain rice
+    const dishes = ranked.filter((m) => !isPlainStaple(m.recipe));
+    const can = dishes.filter((m) => m.canMake);
+    const base = can.length >= 2 ? can : dishes.filter((m) => m.canMake || m.missing.length <= 2);
     const recent = (id: string) => {
       const at = last.get(id);
       return !!at && Date.now() - Date.parse(at) < 2 * 86_400_000;

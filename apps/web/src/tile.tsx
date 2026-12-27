@@ -11,7 +11,7 @@ const PICTURE: Record<string, string> = {
   sweet_potato: '🍠', cilantro: '🌿', apple: '🍎', banana: '🍌', lemon: '🍋', orange: '🍊', pork: '🥩', pork_belly: '🥓', minced_pork: '🥩',
   pork_ribs: '🍖', beef: '🥩', beef_brisket: '🥩', lamb: '🍖', chicken: '🍗', chicken_breast: '🍗', chicken_thigh: '🍗', chicken_wing: '🍗',
   sausage: '🌭', ham: '🍖', bacon: '🥓', shrimp: '🦐', fish: '🐟', fish_fillet: '🐟', salmon: '🐟', clam: '🐚', squid: '🦑', egg: '🥚',
-  milk: '🥛', butter: '🧈', cheese: '🧀', rice: '🍚', cooked_rice: '🍚', noodles: '🍜', dumplings: '🥟', bread: '🍞', peanut: '🥜',
+  milk: '🥛', butter: '🧈', cheese: '🧀', rice: '🍚', black_rice: '🍚', cooked_rice: '🍚', noodles: '🍜', dumplings: '🥟', bread: '🍞', peanut: '🥜',
   pork_tenderloin: '🥩', pork_shoulder: '🥩', pork_leg: '🥩', pork_trotter: '🍖', beef_shank: '🥩', beef_tenderloin: '🥩', beef_steak: '🥩',
   beef_rolls: '🥓', beef_ribs: '🍖', lamb_rolls: '🥓', lamb_chop: '🍖', lamb_leg: '🍖', chicken_feet: '🍗',
   salt: '🧂', beer: '🍺', cola: '🥤',

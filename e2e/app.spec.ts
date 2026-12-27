@@ -120,3 +120,52 @@ test('opens without a connection', async ({ app, context }) => {
   await expect(amountOf(app, '鸡蛋')).toHaveText('8个');
   await context.setOffline(false);
 });
+
+test('the welcome can be seen again, and skipped', async ({ app }) => {
+  await tab(app, '家庭');
+  await app.getByRole('button', { name: '重看新手引导' }).click();
+  const egg = app.locator('.food-pick').filter({ hasText: '鸡蛋' });
+  await expect(egg).toContainText('已有');
+  await app.getByRole('button', { name: '下一步' }).click();
+  await app.getByRole('button', { name: '都吃，下一步' }).click();
+  await app.getByRole('button', { name: '先不选，开始用' }).click(); // nobody to invite in the demo
+  await expect(app.getByRole('heading', { name: '现在能做什么' })).toBeVisible();
+
+  // then each page shows what matters on it, the first time it is opened
+  const tips = async (...titles: string[]) => {
+    for (const title of titles) {
+      const tip = app.getByRole('dialog', { name: title });
+      await expect(tip).toBeVisible();
+      // what it is about is on the screen, and the explanation does not cover it
+      await expect
+        .poll(() =>
+          app.evaluate(() => {
+            const [ring, card] = ['.tour-ring', '.tour-card'].map((q) => document.querySelector(q)!.getBoundingClientRect());
+            return ring.top >= -8 && ring.bottom <= innerHeight + 8 && card.top >= 0 && card.bottom <= innerHeight && (card.top >= ring.bottom || card.bottom <= ring.top);
+          }),
+        )
+        .toBe(true);
+      await tip.getByRole('button', { name: /^(下一个|知道了)$/ }).click();
+    }
+    await expect(app.locator('.tour')).toHaveCount(0);
+  };
+  await tips('能做的菜，都在这里', '点开一道菜看看', '五个页面，在这里切换');
+  await tab(app, '菜单');
+  await tips('做好了，点「扣食材」', '哪天吃什么，先排上');
+  await tab(app, '库存');
+  await tips('买了东西，写在这里', '用掉一点，点一下 −');
+  await tab(app, '做菜'); // seen already
+  await app.waitForTimeout(900);
+  await expect(app.locator('.tour')).toHaveCount(0);
+  await tab(app, '购物');
+  await app.getByRole('button', { name: '不用提示了' }).click();
+  await tab(app, '家庭');
+  await app.waitForTimeout(900);
+  await expect(app.locator('.tour')).toHaveCount(0);
+
+  await app.getByRole('button', { name: '重看新手引导' }).click();
+  await app.getByRole('button', { name: '跳过引导' }).click();
+  await expect(app.locator('.tabbar')).toBeVisible();
+  await app.waitForTimeout(900);
+  await expect(app.locator('.tour')).toHaveCount(0);
+});

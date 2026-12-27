@@ -3690,3 +3690,578 @@ button.chip:active,
   font-size: 13px;
   color: var(--muted);
 }
+
+/* ---------- welcome: one question a screen ---------- */
+
+.auth-plates {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 6px 0 4px;
+}
+
+.auth-plates .plate + .plate {
+  margin-left: -10px;
+}
+
+.auth-plates .plate:nth-child(2) {
+  z-index: 1;
+}
+
+.welcome {
+  max-width: 600px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.welcome-top {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: calc(14px + env(safe-area-inset-top)) 20px 0;
+}
+
+.welcome-steps {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+}
+
+.welcome-steps span {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.welcome-steps span.on {
+  background: var(--brand);
+}
+
+.welcome-skip {
+  min-height: 40px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.welcome-body {
+  flex: 1;
+  padding: 22px 20px 28px;
+  animation: welcome-in 0.4s var(--ease) both;
+}
+
+.welcome > .welcome-body:first-child {
+  padding-top: calc(56px + env(safe-area-inset-top));
+}
+
+@keyframes welcome-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+
+.welcome h1,
+.auth h1,
+.auth h2 {
+  font-family: var(--font-title);
+}
+
+.auth > p {
+  text-wrap: balance;
+}
+
+.welcome h1 {
+  font-size: 28px;
+  outline: none;
+}
+
+.welcome-hint {
+  margin: 8px 0 22px;
+  font-size: 15px;
+}
+
+.welcome-group {
+  margin-bottom: 22px;
+}
+
+.welcome-group h2 {
+  margin-bottom: 10px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.food-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.food-pick {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  text-align: center;
+  transition: transform 0.15s var(--ease), border-color 0.2s ease, background 0.2s ease;
+}
+
+.food-pick:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.food-pick:disabled {
+  opacity: 1;
+}
+
+.food-pick-name {
+  margin-top: 7px;
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+
+.food-pick small {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--brand);
+  white-space: pre;
+}
+
+.food-pick.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.food-pick {
+  scroll-margin: 20px 0 230px;
+}
+
+.food-pick.asking {
+  box-shadow: 0 0 0 2px var(--brand);
+}
+
+.how-much {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.how-much-name {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.how-much .qty-stepper {
+  flex: none;
+}
+
+.how-much .qty-stepper button {
+  width: 44px;
+  height: 42px;
+}
+
+.how-much .qty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 92px;
+  font-size: 16px;
+}
+
+.how-much .qty input {
+  width: 52px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--card);
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  outline: none;
+}
+
+.how-much .qty input:focus {
+  box-shadow: 0 0 0 2px var(--brand);
+}
+
+.food-pick-tick {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: var(--brand-ink);
+  animation: welcome-pop 0.25s var(--ease);
+}
+
+@keyframes welcome-pop {
+  from {
+    transform: scale(0.3);
+  }
+}
+
+.welcome .addbar {
+  margin: 0;
+}
+
+.welcome-typed {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.welcome-typed .chip {
+  min-height: 34px;
+}
+
+.welcome-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 20px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.can-cook {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.can-plates {
+  flex: none;
+  display: flex;
+}
+
+.can-plate {
+  display: flex;
+  animation: welcome-pop 0.3s var(--ease);
+}
+
+.can-plate + .can-plate {
+  margin-left: -12px;
+}
+
+.can-text {
+  min-width: 0;
+}
+
+.can-text strong {
+  display: block;
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.can-text small {
+  display: block;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avoid-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.avoid-pick {
+  min-height: 46px;
+  padding: 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 23px;
+  background: var(--card);
+  font-size: 15.5px;
+}
+
+.avoid-pick.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ink-text);
+  text-decoration: line-through;
+}
+
+.welcome-form {
+  margin-bottom: 14px;
+}
+
+.welcome-form input {
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  font-size: 16px;
+  outline: none;
+}
+
+.welcome-form input:focus {
+  border-color: var(--brand);
+}
+
+.tonight,
+.joined,
+.welcome-points {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tonight {
+  display: grid;
+  gap: 10px;
+}
+
+.tonight-dish {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: left;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.tonight-dish.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.tonight-name {
+  display: block;
+  font-size: 16.5px;
+  font-weight: 600;
+}
+
+.tonight-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tonight-meta .ok {
+  color: var(--ok);
+}
+
+.tonight-meta .warn {
+  color: var(--warn);
+}
+
+.tonight-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--faint);
+  border-radius: 50%;
+}
+
+.tonight-dish.on .tonight-tick {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+.welcome-invite {
+  margin-bottom: 24px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: center;
+}
+
+.welcome-invite .invite-code {
+  margin: 2px 0 14px;
+  padding-left: 0.28em; /* the last letter's spacing would push it off centre */
+}
+
+.welcome-invite .btn {
+  padding: 0 10px;
+}
+
+.welcome-points {
+  display: grid;
+  gap: 14px;
+}
+
+.welcome-points li,
+.joined li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.point-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.joined {
+  margin-bottom: 18px;
+}
+
+.joined li {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.joined li strong,
+.joined li .small {
+  display: block;
+}
+
+.joined-n {
+  flex: none;
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-body,
+  .food-pick-tick,
+  .can-plate {
+    animation: none;
+  }
+}
+
+/* ---------- tips: the page dims, one thing stays lit ---------- */
+
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  overflow: hidden;
+  touch-action: none;
+  animation: tour-in 0.25s ease both;
+}
+
+@keyframes tour-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.tour-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 20px;
+  /* the shadow is what darkens everything else */
+  box-shadow: 0 0 0 2px #fffdf9, 0 0 0 200vmax rgba(24, 17, 10, 0.66);
+  transition: transform 0.35s var(--ease), width 0.35s var(--ease), height 0.35s var(--ease);
+}
+
+.tour-card {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 18px 18px 14px;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: var(--shadow-lg);
+  animation: tour-card-in 0.35s var(--ease) both;
+}
+
+@keyframes tour-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.tour-card h2 {
+  font-size: 19px;
+}
+
+.tour-card p {
+  margin: 6px 0 14px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.tour-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tour-stop {
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tour-dots {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.tour-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--track-off);
+}
+
+.tour-dots span.on {
+  background: var(--brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour,
+  .tour-card {
+    animation: none;
+  }
+
+  .tour-ring {
+    transition: none;
+  }
+}

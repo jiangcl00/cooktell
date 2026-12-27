@@ -39,10 +39,13 @@ async function mailedCodeOnceSent(p: Page, email: string) {
   return mailedCode(email);
 }
 
-async function createFamily(p: Page, family: string, me: string) {
+async function createFamily(p: Page, family: string, me: string, skipWelcome = true) {
   await p.getByLabel(/^家庭名称/).fill(family);
   await p.getByLabel(/^你的称呼/).fill(me);
   await p.getByRole('button', { name: '创建', exact: true }).click();
+  await expect(p.getByRole('heading', { name: '厨房里现在有什么？' })).toBeVisible();
+  if (!skipWelcome) return;
+  await p.getByRole('button', { name: '跳过引导' }).click();
   await expect(p.locator('.family-name')).toContainText(family);
   await expect(p.locator('.conn')).toHaveText('实时同步');
 }
@@ -59,6 +62,8 @@ async function together(phone: (hash?: string) => Promise<Page>) {
   await expect(dad.getByLabel('邀请码')).toHaveValue(code); // the link filled it in
   await dad.getByLabel(/^你的称呼/).fill('爸爸');
   await dad.getByRole('button', { name: '加入', exact: true }).click();
+  await dad.getByRole('button', { name: '开始用' }).click();
+  await dad.getByRole('button', { name: '不用提示了' }).click();
   await expect(dad.locator('.family-name')).toContainText('测试之家');
   await expect(dad.locator('.conn')).toHaveText('实时同步');
   return { mum, dad, code };
@@ -83,7 +88,7 @@ test('signs in with the e-mailed code and stays signed in', async ({ phone }) =>
 
   await tab(p, '家庭');
   await p.getByRole('button', { name: '退出登录' }).click();
-  await expect(p.getByRole('heading', { name: '登录 Cooktell' })).toBeVisible();
+  await expect(p.getByRole('heading', { name: '看看家里能做什么菜' })).toBeVisible();
   expect(await p.evaluate(() => Object.keys(localStorage).filter((k) => /snapshot|families|auth/.test(k)))).toEqual([]);
   await signIn(p, email);
   await tab(p, '库存');
@@ -115,6 +120,84 @@ test('an invitation brings two phones together', async ({ phone }) => {
   await expect(toBuy(dad, '牛奶')).toHaveCount(0);
   await tab(dad, '库存');
   await expect(amountOf(dad, '牛奶')).toHaveText('2瓶');
+});
+
+const food = (p: Page, name: string) => p.locator('.food-pick').filter({ hasText: name });
+
+test('the first minutes: foods, dislikes, a dish for today, the family', async ({ phone }) => {
+  const mum = await phone();
+  await signIn(mum);
+  await createFamily(mum, '新家', '妈妈', false);
+  await expect(mum.getByText('点几样，马上告诉你能做什么')).toBeVisible();
+  for (const f of ['番茄', '鸡蛋', '土豆', '蒜', '猪肉']) await food(mum, f).first().click();
+  await expect(mum.locator('.can-cook')).toContainText(/现在能做 \d+ 道菜/);
+  await food(mum, '猪肉').first().click(); // changed her mind
+  await expect(food(mum, '猪肉').first()).toHaveAttribute('aria-pressed', 'false');
+  // how much: back to the eggs, two more; the tomatoes typed; one potato less, then none
+  await food(mum, '鸡蛋').click();
+  await expect(mum.locator('.how-much')).toContainText('鸡蛋有多少？');
+  for (let i = 0; i < 2; i++) await mum.locator('.how-much').getByRole('button', { name: '+' }).click();
+  await expect(food(mum, '鸡蛋')).toContainText('6个');
+  await food(mum, '番茄').click();
+  await mum.getByLabel('直接输入番茄的数量').fill('5');
+  await expect(food(mum, '番茄')).toContainText('5个');
+  await food(mum, '土豆').click();
+  for (let i = 0; i < 2; i++) await mum.locator('.how-much').getByRole('button', { name: '-', exact: true }).click();
+  await expect(food(mum, '土豆')).toHaveAttribute('aria-pressed', 'false');
+  await food(mum, '土豆').click();
+  await mum.locator('.addbar input').fill('冬瓜 1个');
+  await mum.locator('.addbar input').press('Enter');
+  await expect(mum.getByRole('button', { name: '删除 冬瓜' })).toBeVisible();
+
+  // closed halfway: it is still there, and nothing was lost of what was answered
+  await mum.getByRole('button', { name: '下一步' }).click();
+  await expect(mum.getByRole('heading', { name: '家里有什么不吃的？' })).toBeVisible();
+  await expect.poll(() => mum.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cooktell.queue')).length)).toBe(0);
+  await mum.reload();
+  await expect(food(mum, '番茄').first()).toContainText('已有');
+  await mum.getByRole('button', { name: '下一步' }).click();
+
+  await mum.getByRole('button', { name: '海鲜' }).click();
+  await mum.getByRole('textbox', { name: /^别的/ }).fill('香菇'); // typed but not added: counts too
+  await mum.getByRole('button', { name: '下一步' }).click();
+  await mum.getByRole('radio', { name: /番茄炒蛋/ }).click();
+  await mum.getByRole('button', { name: '放进今天的菜单' }).click();
+
+  await expect(mum.getByRole('heading', { name: '叫上家里人一起用' })).toBeVisible();
+  const code = (await mum.locator('.invite-code').innerText()).trim();
+  await mum.getByRole('button', { name: '以后再叫' }).click();
+  await expect(mum.locator('.agenda-day').first().locator('.meal', { hasText: '番茄炒蛋' })).toBeVisible();
+  await expect(mum.getByRole('dialog', { name: '做好了，点「扣食材」' })).toBeVisible(); // the pages explain themselves next
+  await mum.getByRole('button', { name: '不用提示了' }).click();
+  await tab(mum, '库存');
+  await expect(amountOf(mum, '鸡蛋')).toHaveText('6个');
+  await expect(amountOf(mum, '番茄')).toHaveText('5个');
+  await expect(amountOf(mum, '冬瓜')).toHaveText('1个');
+  await expect(stock(mum, '猪肉')).toHaveCount(0);
+  await tab(mum, '家庭');
+  for (const n of ['海鲜', '香菇']) await expect(mum.getByRole('button', { name: `删除 ${n}` })).toBeVisible();
+
+  // whoever is invited is told so, has nothing to choose, and sees what is there
+  const dad = await phone(`#join=${code}`);
+  await expect(dad.getByRole('heading', { name: '家人请你一起用' })).toBeVisible();
+  await signIn(dad);
+  await expect(dad.getByRole('tab', { name: '创建新家庭' })).toHaveCount(0);
+  await dad.getByLabel(/^你的称呼/).fill('爸爸');
+  await dad.getByRole('button', { name: '加入', exact: true }).click();
+  await expect(dad.getByRole('heading', { name: '欢迎加入' })).toBeVisible();
+  await expect(dad.getByText('妈妈也在「新家」')).toBeVisible();
+  await expect(dad.locator('.joined-n').first()).toHaveText('5');
+  await dad.getByRole('button', { name: '开始用' }).click();
+  await expect(dad.getByRole('heading', { name: '现在能做什么' })).toBeVisible();
+
+  await dad.getByRole('button', { name: '不用提示了' }).click();
+
+  // once only
+  for (const p of [mum, dad]) {
+    await p.reload();
+    await expect(p.locator('.tabbar')).toBeVisible();
+    await expect(p.locator('.welcome')).toHaveCount(0);
+  }
 });
 
 test('portions arrive on the other phone', async ({ phone }) => {

@@ -115,6 +115,8 @@ export function SwipeRow({
     if (!nudge || reducedMotion() || !matchMedia('(pointer: coarse)').matches) return;
     const timer = window.setTimeout(() => {
       try {
+        // the tips (tips.tsx) are about to explain this row; the nudge can come another day
+        if (/stockRow|buyTick/.test(localStorage.getItem('cooktell.tips') ?? '')) return;
         if (localStorage.getItem(HINT_KEY)) return;
         localStorage.setItem(HINT_KEY, '1');
       } catch {

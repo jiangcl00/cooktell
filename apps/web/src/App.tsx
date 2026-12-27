@@ -5,7 +5,9 @@ import { clearUserCache, familiesKey, getSupabase, safeStorage } from './config'
 import { I18nProvider, useI18n } from './i18n';
 import { TimerProvider } from './kitchen';
 import { FamilySetup, Login } from './pages/AuthPages';
+import { markWelcome, type WelcomeKind } from './pages/Welcome';
 import { Shell, Splash } from './Shell';
+import { startTips } from './tips';
 import { FeedbackProvider, useFeedback } from './ui';
 import { UpdateBar } from './update';
 
@@ -44,6 +46,7 @@ function Root() {
       sb={sb}
       onTryDemo={() => {
         safeStorage.setItem('cooktell.mode', 'demo');
+        startTips();
         setDemo(true);
       }}
     />
@@ -126,7 +129,8 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
   useEffect(() => void load(), [load]);
 
   const pick = useCallback(
-    (f: Family) => {
+    (f: Family, kind?: WelcomeKind) => {
+      if (kind) markWelcome(f.id, kind);
       safeStorage.setItem('cooktell.family', f.id);
       setFamilies((prev) => (prev && !prev.some((x) => x.id === f.id) ? [...prev, f] : prev));
       setCurrent(f.id);

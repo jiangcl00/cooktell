@@ -7,7 +7,9 @@ import { FeedbackSheet } from './pages/FeedbackSheet';
 import { InventoryPage } from './pages/InventoryPage';
 import { outlookOf, PlanPage } from './pages/PlanPage';
 import { ShoppingPage } from './pages/ShoppingPage';
+import { clearWelcome, pendingWelcome, Welcome } from './pages/Welcome';
 import { RepoProvider, useFamilyState, useToday } from './store';
+import { startTips, stopTips, Tips } from './tips';
 import { Icon, layerOpen, useFeedback } from './ui';
 
 const TABS = ['cook', 'plan', 'inventory', 'shopping', 'family'] as const;
@@ -66,6 +68,10 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   const today = useToday();
   const [tab, setTabState] = useState<Tab>(readTab);
   const [writing, setWriting] = useState(false);
+  const [welcome, setWelcome] = useState(pendingWelcome);
+  const welcoming = !!welcome && welcome.id === s.family?.id;
+  const welcomingRef = useRef(welcoming);
+  welcomingRef.current = welcoming;
 
   useEffect(() => {
     const on = () => setTabState(readTab());
@@ -88,7 +94,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   setTabRef.current = setTab;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || layerOpen()) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || layerOpen() || welcomingRef.current) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
       const n = Number(e.key);
@@ -126,6 +132,24 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
     );
   }
 
+  if (welcoming) {
+    return (
+      <RepoProvider repo={repo}>
+        <Welcome
+          kind={welcome.kind}
+          invite={account.mode === 'cloud'}
+          onDone={(to, skipped) => {
+            clearWelcome();
+            if (skipped) stopTips();
+            else startTips();
+            setWelcome(null);
+            setTab(to);
+          }}
+        />
+      </RepoProvider>
+    );
+  }
+
   const toBuy = s.shopping.filter((i) => !i.checked).length;
   const expiring = s.inventory.filter((i) => i.quantity > 0 && ['expired', 'today', 'soon'].includes(expiryState(i, today, 2).state)).length;
   const planMissing = outlookOf(s, today).meals.filter((m) => m.status === 'missing').length;
@@ -157,7 +181,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
           {tab === 'plan' && <PlanPage goShopping={() => setTab('shopping')} />}
           {tab === 'inventory' && <InventoryPage />}
           {tab === 'shopping' && <ShoppingPage goCook={() => setTab('cook')} />}
-          {tab === 'family' && <FamilyPage account={account} />}
+          {tab === 'family' && <FamilyPage account={account} replayWelcome={() => s.family && setWelcome({ id: s.family.id, kind: 'create' })} />}
         </main>
         <nav className="tabbar" aria-label="main" style={{ ['--n' as string]: TABS.length, ['--i' as string]: TABS.indexOf(tab) }}>
           <span className="tab-indicator" aria-hidden="true" />
@@ -178,6 +202,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
             </button>
           ))}
         </nav>
+        <Tips key={tab} page={tab} />
       </div>
     </RepoProvider>
   );

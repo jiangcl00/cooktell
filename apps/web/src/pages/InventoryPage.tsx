@@ -379,21 +379,21 @@ function InventoryRow({ item, sub, fresh, onOpen, hint }: { item: InventoryItem;
   );
 }
 
-/** A nearly empty pantry offers the usual staples, each in a typical household amount. */
+/** A nearly empty pantry offers the usual staples, each in a small amount that is easily raised. */
 const STARTERS: Array<{ key: string; qty: number; unit: string }> = [
-  { key: 'egg', qty: 10, unit: 'pcs' },
-  { key: 'tomato', qty: 4, unit: 'pcs' },
-  { key: 'scallion', qty: 5, unit: 'stalk' },
+  { key: 'egg', qty: 4, unit: 'pcs' },
+  { key: 'tomato', qty: 2, unit: 'pcs' },
+  { key: 'scallion', qty: 2, unit: 'stalk' },
   { key: 'ginger', qty: 1, unit: 'piece' },
   { key: 'garlic', qty: 1, unit: 'head' },
-  { key: 'potato', qty: 3, unit: 'pcs' },
-  { key: 'onion', qty: 2, unit: 'pcs' },
-  { key: 'bok_choy', qty: 300, unit: 'g' },
-  { key: 'pork', qty: 500, unit: 'g' },
+  { key: 'potato', qty: 2, unit: 'pcs' },
+  { key: 'onion', qty: 1, unit: 'pcs' },
+  { key: 'bok_choy', qty: 200, unit: 'g' },
+  { key: 'pork', qty: 250, unit: 'g' },
   { key: 'tofu', qty: 1, unit: 'box' },
   { key: 'milk', qty: 1, unit: 'bottle' },
-  { key: 'rice', qty: 5, unit: 'kg' },
-  { key: 'noodles', qty: 500, unit: 'g' },
+  { key: 'rice', qty: 1, unit: 'kg' },
+  { key: 'noodles', qty: 300, unit: 'g' },
 ];
 /** the picks step aside once the pantry has this many things in it */
 const STARTER_UNTIL = 6;

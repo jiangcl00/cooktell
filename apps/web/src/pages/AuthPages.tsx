@@ -1,8 +1,13 @@
-import { createFamily, joinFamily, sendLoginCode, verifyLoginCode, type Family } from '@cooktell/core';
+import { BUILTIN_RECIPES, createFamily, joinFamily, sendLoginCode, verifyLoginCode, type Family } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
+import { Plate } from '../plate';
 import { Icon, Segmented } from '../ui';
+import type { WelcomeKind } from './Welcome';
+
+/** three dishes most people know, as the app draws them */
+const PLATES = ['pepper-pork', 'tomato-egg', 'mapo-tofu'].map((id) => BUILTIN_RECIPES.find((r) => r.id === `builtin:${id}`)).filter((r) => r != null);
 
 function Centered({ children }: { children: ReactNode }) {
   const { lang, setLang } = useI18n();
@@ -35,6 +40,7 @@ export function Login({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const invited = location.hash.startsWith('#join=');
 
   async function send() {
     setBusy(true);
@@ -63,8 +69,13 @@ export function Login({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void
 
   return (
     <Centered>
-      <h1>{t('auth.title')}</h1>
-      <p className="muted">{t('auth.subtitle')}</p>
+      <span className="auth-plates" aria-hidden="true">
+        {PLATES.map((r, i) => (
+          <Plate key={r.id} recipe={r} size={i === 1 ? 92 : 68} />
+        ))}
+      </span>
+      <h1>{t(invited ? 'auth.invitedTitle' : 'auth.title')}</h1>
+      <p className="muted">{t(invited ? 'auth.invitedSubtitle' : 'auth.subtitle')}</p>
       {!sent ? (
         <form
           className="stack"
@@ -132,7 +143,8 @@ export function FamilySetup({
   /** the family that was open before coming here, to go back to */
   current?: Family | null;
   onBack(): void;
-  onDone(f: Family): void;
+  /** `kind` when the family is new to this person, not one picked from the list */
+  onDone(f: Family, kind?: WelcomeKind): void;
   onSignOut(): void;
 }) {
   const { t } = useI18n();
@@ -148,7 +160,7 @@ export function FamilySetup({
     setErr(null);
     try {
       const f = mode === 'create' ? await createFamily(sb, familyName.trim(), myName.trim()) : await joinFamily(sb, code, myName.trim());
-      onDone(f);
+      onDone(f, mode);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -181,15 +193,18 @@ export function FamilySetup({
           </ul>
         </>
       )}
-      <h2>{t('setup.title')}</h2>
-      <Segmented<'join' | 'create'>
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: 'create', label: t('setup.create') },
-          { value: 'join', label: t('setup.join') },
-        ]}
-      />
+      <h2>{t(initialCode ? 'setup.invited' : 'setup.title')}</h2>
+      {/* with an invitation there is nothing to choose, unless it turns out not to work */}
+      {(!initialCode || err) && (
+        <Segmented<'join' | 'create'>
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'create', label: t('setup.create') },
+            { value: 'join', label: t('setup.join') },
+          ]}
+        />
+      )}
       <form
         className="stack"
         onSubmit={(e) => {

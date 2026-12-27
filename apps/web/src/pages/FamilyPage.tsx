@@ -58,7 +58,7 @@ function AvoidField({ avoid }: { avoid: string[] }) {
   );
 }
 
-export function FamilyPage({ account }: { account: Account }) {
+export function FamilyPage({ account, replayWelcome }: { account: Account; replayWelcome(): void }) {
   const s = useFamily();
   const repo = useRepo();
   const { t, lang, setLang, title } = useI18n();
@@ -316,6 +316,10 @@ export function FamilyPage({ account }: { account: Account }) {
           </div>
         </section>
       )}
+
+      <button className="btn ghost wide" onClick={replayWelcome}>
+        {t('welcome.replay')}
+      </button>
 
       <p className="muted small center">
         Cooktell {APP_VERSION} · {t('fam.aboutBody')}

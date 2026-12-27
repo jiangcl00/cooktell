@@ -148,7 +148,7 @@ export function FamilySetup({
   onSignOut(): void;
 }) {
   const { t } = useI18n();
-  const [mode, setMode] = useState<'join' | 'create'>(initialCode ? 'join' : 'create');
+  const [mode, setMode] = useState<'join' | 'create' | null>(initialCode ? null : 'create');
   const [familyName, setFamilyName] = useState(t('setup.defaultFamily'));
   const [myName, setMyName] = useState(email.split('@')[0] ?? '');
   const [code, setCode] = useState(initialCode ?? '');
@@ -156,6 +156,7 @@ export function FamilySetup({
   const [err, setErr] = useState<string | null>(null);
 
   async function submit() {
+    if (!mode) return;
     setBusy(true);
     setErr(null);
     try {
@@ -194,10 +195,27 @@ export function FamilySetup({
         </>
       )}
       <h2>{t(initialCode ? 'setup.invited' : 'setup.title')}</h2>
-      {/* with an invitation there is nothing to choose, unless it turns out not to work */}
-      {(!initialCode || err) && (
+      {initialCode ? (
+        // an invitation link gets passed on to friends too: say what joining means, and preselect nothing
+        <div className="setup-options" role="group" aria-label={t('setup.invited')}>
+          {(['join', 'create'] as const).map((m) => (
+            <button
+              key={m}
+              className={mode === m ? 'on' : ''}
+              aria-pressed={mode === m}
+              onClick={() => {
+                setMode(m);
+                setErr(null);
+              }}
+            >
+              <strong>{t(m === 'join' ? 'setup.optJoin' : 'setup.optCreate')}</strong>
+              <small>{t(m === 'join' ? 'setup.optJoinHint' : 'setup.optCreateHint')}</small>
+            </button>
+          ))}
+        </div>
+      ) : (
         <Segmented<'join' | 'create'>
-          value={mode}
+          value={mode ?? 'create'}
           onChange={setMode}
           options={[
             { value: 'create', label: t('setup.create') },
@@ -205,32 +223,34 @@ export function FamilySetup({
           ]}
         />
       )}
-      <form
-        className="stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        {mode === 'create' ? (
+      {mode && (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          {mode === 'create' ? (
+            <label className="field">
+              <span>{t('setup.familyName')}</span>
+              <input value={familyName} maxLength={60} onChange={(e) => setFamilyName(e.target.value)} />
+            </label>
+          ) : (
+            <label className="field">
+              <span>{t('setup.code')}</span>
+              <input className="code-input" value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase())} autoCapitalize="characters" />
+            </label>
+          )}
           <label className="field">
-            <span>{t('setup.familyName')}</span>
-            <input value={familyName} maxLength={60} onChange={(e) => setFamilyName(e.target.value)} />
+            <span>{t('setup.myName')}</span>
+            <input value={myName} maxLength={40} onChange={(e) => setMyName(e.target.value)} />
           </label>
-        ) : (
-          <label className="field">
-            <span>{t('setup.code')}</span>
-            <input className="code-input" value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase())} autoCapitalize="characters" />
-          </label>
-        )}
-        <label className="field">
-          <span>{t('setup.myName')}</span>
-          <input value={myName} maxLength={40} onChange={(e) => setMyName(e.target.value)} />
-        </label>
-        <button className="btn primary wide" disabled={busy || (mode === 'join' ? code.trim().length !== 6 : !familyName.trim())}>
-          {mode === 'create' ? t('setup.createBtn') : t('setup.joinBtn')}
-        </button>
-      </form>
+          <button className="btn primary wide" disabled={busy || (mode === 'join' ? code.trim().length !== 6 : !familyName.trim())}>
+            {mode === 'create' ? t('setup.createBtn') : t('setup.joinBtn')}
+          </button>
+        </form>
+      )}
       {err && <p className="banner bad">{t('common.error', { msg: err })}</p>}
       <button className="link" onClick={onSignOut}>
         {t('fam.signOut')}

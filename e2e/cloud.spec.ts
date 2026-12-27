@@ -59,6 +59,7 @@ async function together(phone: (hash?: string) => Promise<Page>) {
   const code = (await mum.locator('.invite-code').innerText()).trim();
   const dad = await phone(`#join=${code}`);
   await signIn(dad);
+  await dad.getByRole('button', { name: /加入这个家庭/ }).click();
   await expect(dad.getByLabel('邀请码')).toHaveValue(code); // the link filled it in
   await dad.getByLabel(/^你的称呼/).fill('爸爸');
   await dad.getByRole('button', { name: '加入', exact: true }).click();
@@ -177,11 +178,12 @@ test('the first minutes: foods, dislikes, a dish for today, the family', async (
   await tab(mum, '家庭');
   for (const n of ['海鲜', '香菇']) await expect(mum.getByRole('button', { name: `删除 ${n}` })).toBeVisible();
 
-  // whoever is invited is told so, has nothing to choose, and sees what is there
+  // whoever is invited is told what joining means, chooses, and sees what is there
   const dad = await phone(`#join=${code}`);
   await expect(dad.getByRole('heading', { name: '家人请你一起用' })).toBeVisible();
   await signIn(dad);
-  await expect(dad.getByRole('tab', { name: '创建新家庭' })).toHaveCount(0);
+  await expect(dad.getByRole('button', { name: '加入', exact: true })).toHaveCount(0); // nothing is chosen for them
+  await dad.getByRole('button', { name: /加入这个家庭/ }).click();
   await dad.getByLabel(/^你的称呼/).fill('爸爸');
   await dad.getByRole('button', { name: '加入', exact: true }).click();
   await expect(dad.getByRole('heading', { name: '欢迎加入' })).toBeVisible();
@@ -352,20 +354,41 @@ test('the copy on the phone is saved when the app is left', async ({ phone }) =>
   expect(await saved()).toBe(true);
 });
 
+test('a friend who got the invitation can start a family of their own', async ({ phone }) => {
+  const mum = await phone();
+  await signIn(mum);
+  await createFamily(mum, '测试之家', '妈妈');
+  await tab(mum, '家庭');
+  const code = (await mum.locator('.invite-code').innerText()).trim();
+  // the address for friends does not carry the code
+  await mum.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (x: string) => void ((window as unknown as { copied: string }).copied = x) } }));
+  await mum.getByRole('button', { name: '复制网址' }).click();
+  expect(await mum.evaluate(() => (window as unknown as { copied: string }).copied)).toBe(await mum.evaluate(() => location.origin + location.pathname));
+
+  const friend = await phone(`#join=${code}`);
+  await signIn(friend);
+  await friend.getByRole('button', { name: /建我自己的家庭/ }).click();
+  await createFamily(friend, '朋友家', '朋友');
+  await expect(mum.locator('.members li')).toHaveCount(1);
+  await friend.reload(); // and the invitation does not come back
+  await expect(friend.locator('.family-name')).toContainText('朋友家');
+});
+
 test('nobody else gets in', async ({ phone }) => {
   const { mum, dad, code } = await together(phone);
   await tab(mum, '库存');
   await add(mum, '苹果 3个');
   await tab(mum, '家庭');
-  await mum.getByRole('button', { name: '邀请家人' }).click(); // folded once there are two of you
+  await mum.getByRole('button', { name: '邀请同住的家人' }).click(); // folded once there are two of you
   await mum.getByRole('button', { name: '换一个邀请码' }).click();
   await expect(mum.locator('.invite-code')).not.toHaveText(code);
 
   const stranger = await phone(`#join=${code}`);
   await signIn(stranger);
+  await stranger.getByRole('button', { name: /加入这个家庭/ }).click();
   await stranger.getByRole('button', { name: '加入', exact: true }).click();
   await expect(stranger.locator('.banner.bad')).toContainText('invalid invite code');
-  await stranger.getByRole('tab', { name: '创建新家庭' }).click();
+  await stranger.getByRole('button', { name: /建我自己的家庭/ }).click();
   await createFamily(stranger, '别人家', '路人');
   await tab(stranger, '库存');
   await expect(stranger.getByText('库存是空的')).toBeVisible();

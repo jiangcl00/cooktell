@@ -558,7 +558,7 @@ function InviteStep({ frame, next }: { frame: FrameProps; next(): void }) {
   }
   async function share() {
     try {
-      await navigator.share({ title: 'Cooktell', text: `${s.family?.name} · ${t('fam.invite')}`, url: link });
+      await navigator.share({ title: 'Cooktell', text: t('fam.inviteText', { name: s.family?.name ?? '' }), url: link });
       setSent(true);
     } catch {
       /* cancelled */

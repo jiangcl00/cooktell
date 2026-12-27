@@ -105,9 +105,11 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
   const setMine = (patch: PersonalSettings) => void (s.userId && run({ t: 'mine.set', user: s.userId, settings: patch }));
   const setSetting = (patch: FamilySettings) => void run({ t: 'family.update', settings: patch });
 
-  async function copyInvite() {
-    if (!s.family) return;
-    const link = inviteLink(s.family.invite_code);
+  const invitation = s.family ? inviteLink(s.family.invite_code) : '';
+  /** the app's address without the invitation code: whoever opens it starts a family of their own */
+  const address = `${location.origin}${location.pathname}`;
+
+  async function copy(link: string) {
     try {
       await navigator.clipboard.writeText(link);
       toast(t('fam.copied'));
@@ -116,11 +118,9 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
     }
   }
 
-  async function share() {
-    if (!s.family) return;
-    const link = inviteLink(s.family.invite_code);
+  async function share(url: string, text: string) {
     try {
-      await navigator.share({ title: 'Cooktell', text: `${s.family.name} · ${t('fam.invite')}`, url: link });
+      await navigator.share({ title: 'Cooktell', text, url });
     } catch {
       /* cancelled */
     }
@@ -212,11 +212,11 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
                 </div>
                 <p className="muted small">{t('fam.inviteHint')}</p>
                 <div className="row gap wrap">
-                  <button className="btn primary" onClick={copyInvite}>
+                  <button className="btn primary" onClick={() => void copy(invitation)}>
                     <Icon name="copy" size={16} /> {t('fam.copyLink')}
                   </button>
                   {'share' in navigator && (
-                    <button className="btn ghost" onClick={share}>
+                    <button className="btn ghost" onClick={() => void share(invitation, t('fam.inviteText', { name: s.family?.name ?? '' }))}>
                       <Icon name="share" size={16} /> {t('fam.share')}
                     </button>
                   )}
@@ -332,6 +332,23 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
             </button>
             <button className="btn ghost danger-text" onClick={leave}>
               {t('fam.leave')}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {account.mode === 'cloud' && (
+        <section className="card">
+          <h4 className="section-title">{t('fam.friend')}</h4>
+          <p className="muted small">{t('fam.friendHint')}</p>
+          <div className="row gap wrap">
+            {'share' in navigator && (
+              <button className="btn ghost" onClick={() => void share(address, t('fam.friendText'))}>
+                <Icon name="share" size={16} /> {t('fam.share')}
+              </button>
+            )}
+            <button className="btn ghost" onClick={() => void copy(address)}>
+              <Icon name="copy" size={16} /> {t('fam.friendCopy')}
             </button>
           </div>
         </section>

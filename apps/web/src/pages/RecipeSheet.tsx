@@ -7,6 +7,7 @@ import {
   indexInventory,
   isAvoided,
   isSeasoningLine,
+  madeBy,
   matchRecipe,
   missingAsWants,
   netOfList,
@@ -18,10 +19,13 @@ import {
   stockLine,
   undoIntake,
   shownNutrients,
+  stockMade,
   undoCooking,
+  undoMade,
   uuid,
   type CookLine,
   type LineMatch,
+  type Makes,
   type PlanItem,
   type NutrientKey,
   type Recipe,
@@ -65,6 +69,7 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
   const lineName = (l: LineMatch) => name(l.ing);
   const dishTitle = title(recipe);
   const kinds = dishKinds(recipe, settings);
+  const made = madeBy(recipe, servings);
   const history = s.cooked.filter((c) => c.recipe_id === recipe.id);
   const hidden = !recipe.family_id && settings.hiddenRecipes.includes(recipe.id);
 
@@ -282,6 +287,12 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
         </p>
       )}
 
+      {made && (
+        <p className="muted small history-line">
+          <Icon name="home" size={14} /> {t('makes.goes', { amt: amount(made.qty, made.unit), loc: t(`inv.loc.${made.location}`) })}
+        </p>
+      )}
+
       {onAdd && <p className="muted small">{t('explore.hint')}</p>}
 
       {!onAdd && (
@@ -455,11 +466,11 @@ export function useCookLines() {
 /** Take the amounts from the stock, tick the dish off the plan and offer to undo it. Resolves to true on success. */
 export function useCookNow() {
   const s = useFamily();
-  const { t, name, amount, list } = useI18n();
+  const { t, name, amount, list, title } = useI18n();
   const { toast } = useFeedback();
   const run = useRun();
   const today = useToday();
-  return async (recipe: Recipe, servings: number, taken: { line: CookLine; amount: number }[], plan?: PlanItem, tell?: boolean): Promise<boolean> => {
+  return async (recipe: Recipe, servings: number, taken: { line: CookLine; amount: number }[], plan?: PlanItem, tell?: boolean, made?: Makes | null): Promise<boolean> => {
     const used = taken.filter((x) => x.amount > 0);
     const deductions = used.map((x) => ({ inventory_id: x.line.inventory_id, amount: x.amount }));
     // the meal this cooking fulfils: the one it was opened from, else the earliest one due by today
@@ -467,7 +478,9 @@ export function useCookNow() {
       (plan && !plan.done ? plan : undefined) ??
       s.plans.filter((p) => p.recipe_id === recipe.id && !p.done && p.day <= today).sort((a, b) => a.day.localeCompare(b.day))[0];
     const cook = { t: 'cook' as const, recipe_id: recipe.id, title: recipe.title, servings, deductions, log_id: uuid() };
-    if (!(await run(cook, meal && { t: 'plan.update', id: meal.id, patch: { done: true } }))) return false;
+    const before = s.inventory;
+    const stocked = made ? stockMade(recipe, made, before, today, uuid) : [];
+    if (!(await run(cook, meal && { t: 'plan.update', id: meal.id, patch: { done: true } }, stocked.length > 0 && { t: 'intake', ops: stocked }))) return false;
     const usedUp = used.filter((x) => x.amount >= x.line.item.quantity - 1e-9).map((x) => x.line.item);
     const restock = planShoppingAdd(
       usedUp.map((i) => ({ name: i.name, key: i.ingredient_key, qty: null, unit: null })),
@@ -476,9 +489,11 @@ export function useCookNow() {
       uuid,
     );
     const what = used.map((x) => `${name(x.line.item)} ${amount(x.amount, x.line.item.unit)}`);
-    const done = tell ? t('cookSheet.took', { what: list(what) }) : t('cookSheet.done');
+    const done = made && stocked.length
+      ? t('makes.stocked', { what: `${title(recipe)} ${amount(made.qty, made.unit)}` })
+      : tell ? t('cookSheet.took', { what: list(what) }) : t('cookSheet.done');
     // cooked the wrong dish, or tapped too soon: one tap puts everything back
-    const takeBack = { label: t('common.undo'), run: () => void run(...undoCooking(cook, meal?.id)).then((ok) => ok && toast(t('cookSheet.undone'))) };
+    const takeBack = { label: t('common.undo'), run: () => void run(...undoCooking(cook, meal?.id), ...undoMade(stocked, before)).then((ok) => ok && toast(t('cookSheet.undone'))) };
     if (restock.inserts.length) {
       toast(`${done} ${t('cookSheet.usedUp', { names: list(usedUp.map((i) => name(i))) })}`, {
         action: [{ label: t('cookSheet.addUsedUp'), run: () => void run({ t: 'shop.add', items: restock.inserts }) }, takeBack],
@@ -509,10 +524,12 @@ export function CookSheet({
   // plan once when the sheet opens; amounts are then the user's to edit
   const [lines] = useState(() => cookLines(recipe, servings).lines);
   const [amounts, setAmounts] = useState(() => lines.map((l) => String(l.amount)));
+  const [makes] = useState(() => madeBy(recipe, servings));
+  const [out, setOut] = useState(() => String(makes?.qty ?? ''));
 
   async function confirmCook() {
     setBusy(true);
-    const ok = await cookNow(recipe, servings, lines.map((line, i) => ({ line, amount: Math.max(0, Number(amounts[i]) || 0) })), plan);
+    const ok = await cookNow(recipe, servings, lines.map((line, i) => ({ line, amount: Math.max(0, Number(amounts[i]) || 0) })), plan, false, makes && { ...makes, qty: Math.max(0, Number(out) || 0) });
     setBusy(false);
     if (!ok) return;
     onClose();
@@ -525,7 +542,7 @@ export function CookSheet({
       onClose={onClose}
       footer={
         <button className="btn primary wide" disabled={busy} onClick={confirmCook}>
-          <Icon name="check" size={18} /> {t('cookSheet.confirm')}
+          <Icon name="check" size={18} /> {t(makes ? 'makes.confirm' : 'cookSheet.confirm')}
         </button>
       }
     >
@@ -558,6 +575,25 @@ export function CookSheet({
             ))}
           </ul>
         </>
+      )}
+      {makes && (
+        <section aria-label={t('makes.heading')}>
+          <h4 className="section-title">{t('makes.heading')}</h4>
+          <ul className="lines deduct">
+            <li className="line">
+              <span className="grow">
+                {title(recipe)}
+                <span className="muted small"> · {t(`inv.loc.${makes.location}`)}</span>
+              </span>
+              <span className="qty-input">
+                <span>+</span>
+                <input inputMode="decimal" value={out} onChange={(e) => setOut(e.target.value)} aria-label={title(recipe)} />
+                <span className="unit">{amount(null, makes.unit)}</span>
+              </span>
+            </li>
+          </ul>
+          <p className="muted small">{t('makes.cookHint')}</p>
+        </section>
       )}
     </Sheet>
   );

@@ -1,5 +1,6 @@
 import { canStandIn, CATEGORY_ORDER, categoryOfItem, defaultLocation, foodKey, getIngredient, isFrozenName, normalizeName, shelfDays, type IngredientDef } from './catalog';
 import { addDays, daysBetween } from './dates';
+import { isMadeBy } from './makes';
 import { takePortions } from './packs';
 import { convert, roundQty, roundUpForShopping, unitDim } from './units';
 import type { InventoryItem, Location, Recipe, RecipeIngredient, ShoppingItem } from './types';
@@ -503,7 +504,7 @@ export function withoutRecipe(inventory: InventoryItem[], recipes: Recipe[]): In
   const seen = new Set<string>();
   return sortInventory(inventory, 'category').filter((it) => {
     const k = matchKeyOf(it.name, it.ingredient_key);
-    if (!(it.quantity > 0) || seen.has(k) || categoryOfItem(it) === 'seasoning' || eatenAsIs(it, k)) return false;
+    if (!(it.quantity > 0) || seen.has(k) || categoryOfItem(it) === 'seasoning' || eatenAsIs(it, k) || isMadeBy(it, recipes)) return false;
     seen.add(k);
     return ![...used].some((u) => canStandIn(u, k));
   });

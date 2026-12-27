@@ -3,6 +3,7 @@ import {
   dishKinds,
   dishNutrients,
   expiryState,
+  isMakesTag,
   lacks,
   lastCooked,
   foodKey,
@@ -328,7 +329,7 @@ function RecipeCard({
           {lastCooked && <span>{t('cook.lastCooked', { when: ago(lastCooked) })}</span>}
           {[
             ...(kinds.includes('main') ? [t('kind.main')] : []),
-            ...m.recipe.tags.filter((tag) => tag !== 'home' || kinds.includes('home')).map((tag) => t(`tag.${tag}` as 'tag.quick')),
+            ...m.recipe.tags.filter((tag) => !isMakesTag(tag)).filter((tag) => tag !== 'home' || kinds.includes('home')).map((tag) => t(`tag.${tag}` as 'tag.quick')),
           ]
             .slice(0, 2)
             .map((label) => (

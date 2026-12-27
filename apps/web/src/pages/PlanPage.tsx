@@ -7,6 +7,7 @@ import {
   dayPortion,
   dayShort,
   lackingGroups,
+  makesOf,
   suggestDishes,
   eatersOn,
   foodKey,
@@ -123,7 +124,8 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
     const recipe = recipeOf(p.recipe_id);
     if (!recipe || busy) return;
     const { lines, canMake } = cookLines(recipe, p.servings);
-    if (!canMake || !lines.length || lines.some((l) => l.manual)) return setCookingId(p.id);
+    // what it makes goes into the stock too, and only the cook knows how much came out
+    if (makesOf(recipe) || !canMake || !lines.length || lines.some((l) => l.manual)) return setCookingId(p.id);
     setBusy(true);
     if (await cookNow(recipe, p.servings, lines.map((line) => ({ line, amount: line.amount })), p, true)) haptic('success');
     setBusy(false);

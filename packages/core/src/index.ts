@@ -10,6 +10,7 @@ export * from './pool';
 export * from './explore';
 export * from './athome';
 export * from './match';
+export * from './makes';
 export * from './nutrition';
 export * from './nutrients';
 export * from './balance';

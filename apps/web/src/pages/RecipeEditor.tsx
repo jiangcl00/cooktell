@@ -1,8 +1,9 @@
-import { courseOf, COURSES, formatAmount, getIngredient, parseItemLine, uuid, withCourse, type Course, type Recipe, type RecipeIngredient } from '@cooktell/core';
+import { courseOf, COURSES, formatAmount, getIngredient, makesOf, parseItemLine, uuid, withCourse, withMakes, type Course, type Location, type Recipe, type RecipeIngredient } from '@cooktell/core';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useRun } from '../store';
-import { Sheet } from '../ui';
+import { Segmented, Sheet, Toggle } from '../ui';
+import { UnitOptions } from './ItemSheet';
 
 function toLine(i: RecipeIngredient): string {
   const amt = i.qty == null || i.unit === 'some' ? '' : ' ' + formatAmount(i.qty, i.unit, 'zh');
@@ -39,7 +40,16 @@ export function RecipeEditor({ recipe, startWith, onClose, onSaved }: {
   const parsed = useMemo(() => parseIngredients(ings), [ings]);
   /** chosen by hand; until then the name and ingredients decide */
   const [chosen, setChosen] = useState<Course | null>(null);
-  const tags = chosen ? withCourse(recipe?.tags ?? [], chosen) : (recipe?.tags ?? []);
+  const before = recipe ? makesOf(recipe) : null;
+  const [keeps, setKeeps] = useState(!!before);
+  const [madeQty, setMadeQty] = useState(before ? String(before.qty) : '');
+  const [madeUnit, setMadeUnit] = useState(before?.unit ?? 'pcs');
+  const [madeLoc, setMadeLoc] = useState<Location>(before?.location ?? 'freezer');
+  const batch = Number(madeQty) || 0;
+  const tags = withMakes(
+    chosen ? withCourse(recipe?.tags ?? [], chosen) : (recipe?.tags ?? []),
+    keeps && batch > 0 ? { qty: batch, unit: madeUnit, location: madeLoc } : null,
+  );
   const course = courseOf({ title, tags, ingredients: parsed });
 
   async function save() {
@@ -71,7 +81,7 @@ export function RecipeEditor({ recipe, startWith, onClose, onSaved }: {
       title={recipe ? t('editor.editTitle') : t('editor.newTitle')}
       onClose={onClose}
       footer={
-        <button className="btn primary wide" disabled={busy || !title.trim()} onClick={save}>
+        <button className="btn primary wide" disabled={busy || !title.trim() || (keeps && !(batch > 0))} onClick={save}>
           {t('editor.save')}
         </button>
       }
@@ -115,6 +125,32 @@ export function RecipeEditor({ recipe, startWith, onClose, onSaved }: {
             ))}
           </div>
         </div>
+      )}
+      <Toggle checked={keeps} onChange={setKeeps} label={t('makes.toggle')} />
+      <p className="muted small">{t('makes.hint')}</p>
+      {keeps && (
+        <>
+          <div className="row gap">
+            <label className="field grow">
+              <span>{t('makes.qty')}</span>
+              <input inputMode="decimal" value={madeQty} onChange={(e) => setMadeQty(e.target.value)} />
+            </label>
+            <label className="field grow">
+              <span>{t('makes.unit')}</span>
+              <select value={madeUnit} onChange={(e) => setMadeUnit(e.target.value)}>
+                <UnitOptions unit={madeUnit} />
+              </select>
+            </label>
+          </div>
+          <div className="field">
+            <span>{t('item.location')}</span>
+            <Segmented<Location>
+              value={madeLoc}
+              onChange={setMadeLoc}
+              options={(['freezer', 'fridge', 'pantry'] as const).map((l) => ({ value: l, label: t(`inv.loc.${l}`) }))}
+            />
+          </div>
+        </>
       )}
       <label className="field">
         <span>{t('editor.steps')}</span>

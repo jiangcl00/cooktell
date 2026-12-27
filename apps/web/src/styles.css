@@ -3417,6 +3417,28 @@ button.chip:active,
   }
 }
 
+.kind-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.balance {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  font-size: 13px;
+}
+
+.balance .chip.idea {
+  padding: 4px 10px 4px 7px;
+  font-size: 13px;
+}
+
 .kind-filter .chip {
   padding: 5px 14px;
 }
@@ -3433,6 +3455,10 @@ button.chip:active,
   padding: 8px 4px;
   font-size: 13px;
   color: var(--muted);
+}
+
+.banner.thaw {
+  background: var(--brand-soft);
 }
 
 .banner.thaw p {

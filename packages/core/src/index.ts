@@ -11,6 +11,7 @@ export * from './explore';
 export * from './match';
 export * from './nutrition';
 export * from './nutrients';
+export * from './balance';
 export * from './packs';
 export * from './plan';
 export * from './portion';

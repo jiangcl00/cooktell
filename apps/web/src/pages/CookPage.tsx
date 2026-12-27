@@ -11,7 +11,6 @@ import {
   roundNutrient,
   visibleRecipes,
   withoutRecipe,
-  type DishKind,
   type LineMatch,
   type RecipeMatch,
 } from '@cooktell/core';
@@ -24,7 +23,7 @@ import { Icon, Segmented } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
 import { DishPicker } from './DishPicker';
 import { ExploreSheet, useExplore } from './ExploreSheet';
-import { KindFilter } from './KindFilter';
+import { ANY_DISH, KindFilter, passes } from './KindFilter';
 import { PotSheet } from './PotSheet';
 import { RecipeSheet } from './RecipeSheet';
 import { UnwrittenSheet } from './UnwrittenSheet';
@@ -38,7 +37,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
   const s = useFamily();
   const run = useRun();
   const settings = useSettings();
-  const { t, lang, name, title } = useI18n();
+  const { t, lang, name, title, list } = useI18n();
   const today = useToday();
   const last = useMemo(() => lastCooked(s.cooked), [s.cooked]);
   const nextPlanned = useMemo(() => {
@@ -65,12 +64,13 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
 
   const { hideBuiltin, hiddenRecipes, avoid } = settings;
   const recipes = useMemo(() => visibleRecipes(s.recipes, { hideBuiltin, hiddenRecipes, avoid }), [s.recipes, hideBuiltin, hiddenRecipes, avoid]);
-  const [kind, setKind] = useState<DishKind | null>(null);
+  const [only, setOnly] = useState(ANY_DISH);
+  const kind = only.kind || only.course;
   const everything = useMemo(
     () => rankRecipes(recipes, s.inventory, { today, assumeStaples: settings.assumeStaples, assumeAromatics: settings.assumeAromatics }),
     [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics, settings.nicknames, settings.aliases],
   );
-  const ranked = useMemo(() => (kind ? everything.filter((m) => dishKinds(m.recipe, settings).includes(kind)) : everything), [everything, kind, settings]);
+  const ranked = useMemo(() => everything.filter((m) => passes(m.recipe, only, settings)), [everything, only, settings]);
   const can = ranked.filter((m) => m.canMake).length;
   const noSeasoning = ranked.filter((m) => inFilter(m, 'seasoning')).length;
   const noFood = ranked.filter((m) => inFilter(m, 'food')).length;
@@ -159,7 +159,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
               { value: 'all', label: t('cook.filter.all'), count: ranked.length },
             ]}
           />
-          <KindFilter value={kind} onChange={setKind} />
+          <KindFilter value={only} onChange={setOnly} />
         </>
       )}
 
@@ -201,8 +201,8 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
       {shown.length === 0 ? (
         <CookEmpty
           ownOnly={!!hideBuiltin && everything.length === 0}
-          noKind={!!kind && ranked.length === 0 ? t(`kind.${kind}`) : null}
-          onAnyKind={() => animated(() => setKind(null))}
+          noKind={!!kind && ranked.length === 0 ? list([only.course && t(`course.${only.course}`), only.kind && t(`kind.${only.kind}`)].filter((x) => !!x) as string[]) : null}
+          onAnyKind={() => animated(() => setOnly(ANY_DISH))}
           needle={q.trim()}
           active={active}
           next={next}

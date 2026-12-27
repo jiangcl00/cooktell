@@ -1,4 +1,4 @@
-import { formatAmount, getIngredient, parseItemLine, uuid, type Recipe, type RecipeIngredient } from '@cooktell/core';
+import { courseOf, COURSES, formatAmount, getIngredient, parseItemLine, uuid, withCourse, type Course, type Recipe, type RecipeIngredient } from '@cooktell/core';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useRun } from '../store';
@@ -37,6 +37,10 @@ export function RecipeEditor({ recipe, startWith, onClose, onSaved }: {
   const [steps, setSteps] = useState(recipe ? recipe.steps.join('\n') : '');
   const [busy, setBusy] = useState(false);
   const parsed = useMemo(() => parseIngredients(ings), [ings]);
+  /** chosen by hand; until then the name and ingredients decide */
+  const [chosen, setChosen] = useState<Course | null>(null);
+  const tags = chosen ? withCourse(recipe?.tags ?? [], chosen) : (recipe?.tags ?? []);
+  const course = courseOf({ title, tags, ingredients: parsed });
 
   async function save() {
     if (!title.trim()) return;
@@ -49,7 +53,7 @@ export function RecipeEditor({ recipe, startWith, onClose, onSaved }: {
         title: title.trim(),
         servings: Math.max(1, Math.round(Number(servings) || 2)),
         minutes: minutes.trim() ? Math.max(1, Math.round(Number(minutes) || 0)) : null,
-        tags: recipe?.tags ?? [],
+        tags,
         ingredients: parsed,
         steps: steps.split('\n').map((s) => s.trim()).filter(Boolean),
         note: recipe?.note,
@@ -98,6 +102,18 @@ export function RecipeEditor({ recipe, startWith, onClose, onSaved }: {
               {p.optional ? ' ?' : ''}
             </span>
           ))}
+        </div>
+      )}
+      {(title.trim() || parsed.length > 0) && (
+        <div className="plan-chips">
+          <span className="small muted">{t('course.title')}</span>
+          <div className="chips" role="group" aria-label={t('course.title')}>
+            {COURSES.map((c) => (
+              <button key={c} type="button" className={`chip day${course === c ? ' on' : ''}`} aria-pressed={course === c} onClick={() => setChosen(c)}>
+                {t(`course.${c}`)}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <label className="field">

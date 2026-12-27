@@ -1,0 +1,40 @@
+import { add, expect, sheet, tab, test } from './helpers';
+
+test('today’s menu says what it lacks, and what to thaw', async ({ app }) => {
+  await tab(app, '库存');
+  await add(app, '冷冻牛腩 1000克');
+  await tab(app, '菜单');
+  const today = app.locator('.agenda-day.today');
+  const tip = today.locator('.balance');
+  const meals = today.locator('.meal');
+  // tomato and egg: vegetables and protein are there
+  await expect(tip).toContainText('今天的菜单还缺主食');
+  await expect(tip).not.toContainText('蛋白质');
+  await tip.locator('.chip.idea').first().click();
+  await expect(meals).toHaveCount(2);
+  await expect(tip).toHaveCount(0);
+  await app.getByRole('button', { name: '撤销' }).click();
+  await expect(meals).toHaveCount(1);
+  await today.getByRole('button', { name: /加菜/ }).click();
+  await sheet(app).getByRole('button', { name: '荤菜' }).click();
+  await expect(sheet(app).getByRole('button', { name: /蒜蓉炒青菜/ })).toHaveCount(0);
+  await sheet(app).getByRole('button', { name: /土豆炖牛肉/ }).click();
+  await expect(app.locator('.banner.thaw')).toContainText(/解冻.*牛腩/);
+  // potatoes and beef: nothing lacking any more
+  await expect(tip).toHaveCount(0);
+});
+
+test('a dish of our own can be moved between staple, meat and vegetables', async ({ app }) => {
+  await app.getByRole('button', { name: '添加我的菜谱' }).click();
+  await sheet(app).getByLabel('菜名').fill('鸡腿玉米丸');
+  await sheet(app).getByLabel(/^食材（/).fill('鸡腿 2个\n玉米 1个');
+  const course = sheet(app).getByRole('group', { name: '主食、荤菜还是素菜' });
+  await expect(course.getByRole('button', { name: '荤菜' })).toHaveAttribute('aria-pressed', 'true');
+  await course.getByRole('button', { name: '主食' }).click();
+  await sheet(app).getByRole('button', { name: '保存菜谱' }).click();
+  await sheet(app).getByRole('button', { name: '关闭' }).click();
+  await app.getByRole('tab', { name: /^全部/ }).click();
+  await app.getByRole('main').getByRole('button', { name: '主食', exact: true }).click();
+  await expect(app.locator('.card.recipe').filter({ hasText: '鸡腿玉米丸' })).toBeVisible();
+  await expect(app.locator('.card.recipe').filter({ hasText: '番茄炒蛋' })).toHaveCount(0);
+});

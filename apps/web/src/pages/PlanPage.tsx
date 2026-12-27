@@ -6,7 +6,8 @@ import {
   dayLabel,
   dayPortion,
   dayShort,
-  dishKinds,
+  lackingGroups,
+  suggestDishes,
   eatersOn,
   foodKey,
   normalizeName,
@@ -21,11 +22,11 @@ import {
   thawFor,
   visibleRecipes,
   type DayPortion,
-  type DishKind,
   type FamilyState,
   type RecipeIngredient,
   type PlannedMeal,
   type PlanItem,
+  type FoodGroup,
   type PlanOutlook,
   type Recipe,
 } from '@cooktell/core';
@@ -37,7 +38,7 @@ import { animated, haptic, SwipeRow, vt } from '../interact';
 import { usePlanDrag } from '../planDrag';
 import { Plate } from '../plate';
 import { DishPicker } from './DishPicker';
-import { KindFilter } from './KindFilter';
+import { ANY_DISH, KindFilter, passes } from './KindFilter';
 import { CookSheet, RecipeSheet, useCookLines, useCookNow } from './RecipeSheet';
 
 export const PLAN_DAYS = 7;
@@ -284,6 +285,9 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
                     <span>{t(`portion.much.${portion.much}`, { n: portion.people, g: portion[portion.much] })}</span>
                   </button>
                 )}
+                {day === today && meals.length > 0 && portion && (
+                  <BalanceTip lacking={lackingGroups(s.plans.filter((p) => p.day === day), recipes, portion.people)} day={day} />
+                )}
                 <div className="agenda-foot">
                   <button className="agenda-add" onClick={() => setPicking(day)} aria-label={`${label} · ${t('plan.addDish')}`}>
                     <Icon name="plus" size={15} /> {t('plan.addDish')}
@@ -364,6 +368,50 @@ function HistorySheet({ history, onClose }: { history: ReturnType<typeof cookHis
       ))}
       {open && <RecipeSheet key={open.id} recipe={open} onClose={() => setOpen(null)} />}
     </Sheet>
+  );
+}
+
+/** What today's dishes leave out, and up to three dishes that bring it; tap one to put it on the menu. */
+function BalanceTip({ lacking, day }: { lacking: FoodGroup[]; day: string }) {
+  const s = useFamily();
+  const settings = useSettings();
+  const { t, title, list } = useI18n();
+  const run = useRun();
+  const undo = useUndo();
+  const { hideBuiltin, hiddenRecipes, avoid, assumeStaples, assumeAromatics } = settings;
+  const ranked = useMemo(
+    () => (lacking.length ? rankRecipes(visibleRecipes(s.recipes, { hideBuiltin, hiddenRecipes, avoid }), s.inventory, { today: day, assumeStaples, assumeAromatics }) : []),
+    [lacking.length, s.recipes, s.inventory, hideBuiltin, hiddenRecipes, avoid, day, assumeStaples, assumeAromatics, settings.nicknames, settings.aliases],
+  );
+  if (!lacking.length) return null;
+  const week = addDays(day, PLAN_DAYS);
+  const ideas = suggestDishes(lacking, ranked, new Set(s.plans.filter((p) => p.day >= day && p.day < week).map((p) => p.recipe_id)));
+
+  async function add(r: Recipe) {
+    const id = uuid();
+    if (await run({ t: 'plan.add', items: [{ id, day, recipe_id: r.id, servings: r.servings }] })) {
+      undo(t('balance.added', { title: title(r) }), [{ t: 'plan.delete', ids: [id] }]);
+    }
+  }
+
+  return (
+    <div className="balance">
+      <span>{t('balance.lack', { what: list(lacking.map((g) => t(`balance.${g}`))) })}</span>
+      {ideas.length > 0 && (
+        <>
+          <span className="small muted">{t('balance.try')}</span>
+          <div className="chips">
+            {ideas.map((m) => (
+              <button key={m.recipe.id} className="chip idea" onClick={() => void add(m.recipe)}>
+                <Icon name="plus" size={13} />
+                {title(m.recipe)}
+                {!m.canMake && <span className="muted small">{t('cook.missingN', { n: m.missing.length })}</span>}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -494,8 +542,8 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
     [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics, settings.nicknames, settings.aliases],
   );
   const needle = normalizeName(q);
-  const [kind, setKind] = useState<DishKind | null>(null);
-  const pool = useMemo(() => (kind ? ranked.filter((m) => dishKinds(m.recipe, settings).includes(kind)) : ranked), [ranked, kind, settings]);
+  const [only, setOnly] = useState(ANY_DISH);
+  const pool = useMemo(() => ranked.filter((m) => passes(m.recipe, only, settings)), [ranked, only, settings]);
   const shown = needle
     ? pool.filter(
         (m) =>
@@ -544,7 +592,7 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
         <Icon name="search" size={18} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('cook.search')} type="search" enterKeyHint="search" />
       </div>
-      <KindFilter value={kind} onChange={setKind} />
+      <KindFilter value={only} onChange={setOnly} />
       {shown.length === 0 && <p className="muted">{t('kind.none')}</p>}
       <ul className="list picker">
         {shown.map((m) => (

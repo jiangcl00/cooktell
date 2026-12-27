@@ -1,3 +1,4 @@
+import { changeCount, CHANGELOG, newestChanges, type ChangeDay } from '@cooktell/core';
 import { useEffect, useState } from 'react';
 import { useI18n } from './i18n';
 import { useTimers } from './kitchen';
@@ -31,15 +32,27 @@ async function newerVersion(running: string): Promise<string | null> {
   }
 }
 
+/** What the published version adds to this one, read before anything is reloaded. */
+async function newsOf(): Promise<ChangeDay[]> {
+  try {
+    const res = await fetch('./changelog.json', { cache: 'no-store' });
+    const log: unknown = res.ok ? await res.json() : [];
+    return Array.isArray(log) ? (log as ChangeDay[]) : [];
+  } catch {
+    return []; // the bar does without
+  }
+}
+
 /**
  * "New version, tap to update". An app left open in the background never reloads by itself, so it looks for a new
  * version when it comes to the front. Nothing reloads until the user says so, and the bar stays away while a
  * kitchen timer runs, because a reload would lose it. (Sheets and cook mode cover the bar.)
  */
 export function UpdateBar() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { timers } = useTimers();
   const [found, setFound] = useState<string | null>(null);
+  const [log, setLog] = useState<ChangeDay[]>([]);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -51,7 +64,11 @@ export function UpdateBar() {
     const look = () => {
       if (document.visibilityState !== 'visible' || Date.now() - last < MIN_GAP) return;
       last = Date.now();
-      void newerVersion(running).then((v) => !gone && v && setFound(v));
+      void newerVersion(running).then((v) => {
+        if (gone || !v) return;
+        setFound(v);
+        void newsOf().then((l) => !gone && setLog(l));
+      });
     };
     look();
     const id = window.setInterval(look, EVERY);
@@ -66,6 +83,8 @@ export function UpdateBar() {
   }, []);
 
   if (!found || found === dismissed || timers.length > 0) return null;
+  const n = changeCount(log) - changeCount(CHANGELOG);
+  const what = newestChanges(log, Math.min(n, 2), lang).join(lang === 'zh' ? '、' : ', ');
   return (
     <div className="update-bar" role="status">
       <button
@@ -77,6 +96,7 @@ export function UpdateBar() {
         }}
       >
         {t('update.ready')}
+        {what && <small>{n > 2 ? t('update.newsMore', { what, n }) : t('update.news', { what })}</small>}
       </button>
       <button className="icon-btn" onClick={() => setDismissed(found)} aria-label={t('common.close')}>
         <Icon name="x" size={18} />

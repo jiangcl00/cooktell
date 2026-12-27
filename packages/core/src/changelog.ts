@@ -1,0 +1,55 @@
+import type { Lang } from './types';
+
+export interface ChangeItem {
+  /** [what it is, where to find it or what it does] */
+  zh: [string, string];
+  en: [string, string];
+}
+export interface ChangeDay {
+  day: string;
+  items: ChangeItem[];
+}
+
+/**
+ * What is new, for the people who use the app: shown on the family page, and in the "new version" bar before they
+ * update. A change someone would notice gets its line here in the same commit, so it is published along with it.
+ *
+ * New lines go at the very TOP (newest day first, newest line first within a day): how many of them someone has seen
+ * is kept as a number. Say it in their words, not in the code's; repairs and small touches need no line.
+ */
+export const CHANGELOG: ChangeDay[] = [
+  {
+    day: '2026-12-26',
+    items: [
+      { zh: ['更新日志', '新功能都会写在这里，更新之前也能先看到加了什么。'], en: ["What's new", 'New features are listed here, and you can see them before you update.'] },
+      { zh: ['给家庭起自己的名字', '加入了几个家的话，可以各起一个只有自己看到的名字，再选打开时先进哪个。在「家庭」里设。'], en: ['Your own names for families', 'In more than one family? Name each one just for yourself, and pick the one the app opens with. On the Family page.'] },
+      { zh: ['快速入库', '刚买完菜，在库存页按分类点一点，一次放进库存。'], en: ['Quick add', 'Back from shopping? Tap what you bought on the Pantry page and add it all at once.'] },
+      { zh: ['做出来的也能是食材', '比如自己做的丸子：在菜谱里勾上，做完会放进库存。'], en: ['Recipes that make an ingredient', 'Like home-made meatballs: tick it in the recipe, and they go into the stock when done.'] },
+      { zh: ['一次说一串食材', '点键盘上的话筒，连着说「鸡蛋六个番茄三个」，会自动分开。'], en: ['Say a whole list', 'Tap the microphone on your keyboard and say "six eggs three tomatoes": they are told apart.'] },
+      { zh: ['其实家里有', '菜谱说缺的食材，家里明明有？点一下就记进库存。'], en: ['We have it', 'A recipe says something is missing, but you have it? One tap puts it in the stock.'] },
+      { zh: ['放到手机桌面', '像 App 一样点开就用，步骤在「家庭」页最下面。'], en: ['Add to home screen', 'Open it like any other app. The steps are at the bottom of the Family page.'] },
+      { zh: ['探索新菜', '一百多道菜可以挑，家里食材够的排在前面。'], en: ['Explore', 'Over a hundred more dishes to pick from, those you have the food for first.'] },
+      { zh: ['提醒解冻', '菜单会说今天、明天要用的肉和鱼，什么时候拿出来。'], en: ['Time to thaw', 'The menu says when to take out the meat and fish for today and tomorrow.'] },
+      { zh: ['健康模式', '看一道菜的热量、糖、蛋白质和淀粉。在「家庭」里给自己打开。'], en: ['Health mode', 'Calories, sugar, protein and starch in a dish. Turn it on for yourself on the Family page.'] },
+      { zh: ['食材别名', '同一样东西可以有几个叫法，打哪个都认得。'], en: ['Other names for food', 'One food can have several names, and the app knows them all.'] },
+    ],
+  },
+  {
+    day: '2026-12-25',
+    items: [
+      { zh: ['菜单里直接扣食材', '做好了点「扣食材」，用掉的从库存里减掉；菜也能拖到别的日子。'], en: ['Use up food from the menu', 'Cooked it? One tap takes its food from the stock. Dishes can also be dragged to another day.'] },
+    ],
+  },
+  {
+    day: '2026-12-22',
+    items: [
+      { zh: ['拍小票入库', '拍一张超市小票，就能认出买了什么。'], en: ['Add from a receipt', 'Take a photo of a store receipt and the app reads what you bought.'] },
+    ],
+  },
+];
+
+export const changeCount = (log: ChangeDay[]): number => log.reduce((n, d) => n + (d.items?.length ?? 0), 0);
+
+/** The titles of the newest `n` lines. */
+export const newestChanges = (log: ChangeDay[], n: number, lang: Lang): string[] =>
+  n > 0 ? log.flatMap((d) => d.items).slice(0, n).map((i) => i[lang][0]) : [];

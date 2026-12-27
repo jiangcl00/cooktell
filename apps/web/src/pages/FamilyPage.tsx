@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { APP_VERSION, safeStorage } from '../config';
 import { useI18n } from '../i18n';
 import { InstallButton } from '../install';
+import { NewsButton } from '../news';
 import { useFamily, useRepo, useRun, useSettings } from '../store';
 import { Empty, Icon, Segmented, Sheet, Toggle, useFeedback } from '../ui';
 
@@ -185,6 +186,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
 
   return (
     <div className="page">
+      <NewsButton card />
       {account.mode === 'local' && (
         <section className="card info">
           <h3>{t('fam.demoTitle')}</h3>
@@ -401,6 +403,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
           <button className="btn ghost" onClick={replayWelcome}>
             {t('welcome.replay')}
           </button>
+          <NewsButton />
         </div>
         <small className="muted">{t('welcome.videoHint', { mb: VIDEO_MB })}</small>
         <InstallButton account={account.mode === 'cloud'} />

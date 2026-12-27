@@ -2,6 +2,7 @@ import { dateLine, expiryState, familyLabel, setAliases, setCategories, setNickn
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n';
 import { InstallBanner } from './install';
+import { startNews, useUnseen } from './news';
 import { CookPage } from './pages/CookPage';
 import { FamilyPage, type Account } from './pages/FamilyPage';
 import { FeedbackSheet } from './pages/FeedbackSheet';
@@ -106,6 +107,11 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   }
   const toured = () => void (account.mode === 'cloud' && s.userId && repo.mutate({ t: 'mine.set', user: s.userId, settings: { toured: true } }).catch(() => undefined));
   const newHere = account.mode === 'cloud' && !!s.userId && !settingsOf(s.family, s.userId).toured;
+  const unseen = useUnseen();
+  const isNew = s.ready && (welcoming || account.mode === 'local');
+  useEffect(() => {
+    if (isNew) startNews();
+  }, [isNew]);
   const welcomingRef = useRef(welcoming);
   welcomingRef.current = welcoming;
 
@@ -239,6 +245,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
               <span className="tab-icon">
                 <Icon name={ICONS[k]} size={24} />
                 {!!badges[k] && <span className={`tab-badge ${WARN_BADGE.has(k) ? 'warn' : ''}`}>{badges[k]}</span>}
+                {k === 'family' && unseen > 0 && <span className="tab-badge tab-dot" aria-hidden="true" />}
               </span>
               <span>{t(`tab.${k}`)}</span>
             </button>

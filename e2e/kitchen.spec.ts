@@ -495,6 +495,45 @@ test.describe('a new version', () => {
     await expect(page.getByRole('heading', { name: '现在能做什么' })).toBeVisible();
     await expect(bar).toHaveCount(0);
   });
+
+  test('says what it adds before anyone updates', async ({ page }) => {
+    await page.route('**/cooktell/', async (route) => {
+      if (route.request().resourceType() === 'document') return route.continue();
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: (await res.text()).replace(/(assets\/index-)[^.]+/g, '$1NEWER') });
+    });
+    await page.route('**/changelog.json', async (route) => {
+      const res = await route.fetch();
+      const log = await res.json(); // the real one, as it is published
+      await route.fulfill({ json: [{ day: '2027-01-01', items: ['语音做菜', '共享菜谱', '周报'].map((x) => ({ zh: [x, ''], en: [x, ''] })) }, ...log] });
+    });
+    await page.goto('./');
+    await expect(page.getByRole('button', { name: /有新版本，点一下更新\s*新增：语音做菜、共享菜谱等 3 项/ })).toBeVisible();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/n0.png` });
+  });
+});
+
+test('new features wait on the family page until they are read', async ({ app }) => {
+  const dot = app.locator('.tab-dot');
+  await expect(dot).toHaveCount(0); // someone new has nothing to catch up on
+  const seen = await app.evaluate(() => {
+    const n = Number(localStorage.getItem('cooktell.news'));
+    localStorage.setItem('cooktell.news', String(n - 2));
+    return n;
+  });
+  expect(seen).toBeGreaterThan(2);
+  await app.reload();
+  await expect(dot).toBeVisible();
+  await tab(app, '家庭');
+  if (process.env.SHOTS) await app.screenshot({ path: `${process.env.SHOTS}/n1.png` });
+  await app.getByRole('button', { name: /^更新日志 ?2 项新功能/ }).click();
+  await expect(sheet(app).locator('.news-new')).toHaveCount(2);
+  await expect(sheet(app)).toContainText('快速入库');
+  if (process.env.SHOTS) await app.waitForTimeout(500).then(() => app.screenshot({ path: `${process.env.SHOTS}/n2.png` }));
+  await app.keyboard.press('Escape');
+  await expect(dot).toHaveCount(0);
+  await app.getByRole('button', { name: '更新日志', exact: true }).click(); // always there to look back
+  await expect(sheet(app).locator('.news-new')).toHaveCount(0);
 });
 
 test('seasonings are a category in the stock, not a place', async ({ app }) => {

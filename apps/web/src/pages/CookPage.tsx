@@ -174,30 +174,6 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
         </button>
       )}
 
-      {pickPool.length >= 2 && !needle && shown.length > 0 && (
-        <button className="pick-me" onClick={() => setPicking(true)}>
-          <Icon name="shuffle" size={18} />
-          <span>{t('pick.button')}</span>
-          <Icon name="chevron" size={16} />
-        </button>
-      )}
-
-      {!needle && !kind && everything.length > 0 && s.inventory.some((i) => i.quantity > 0) && (
-        <button className="pick-me" onClick={() => setPot(true)}>
-          <Icon name="pot" size={18} />
-          <span>{t('pot.button')}</span>
-          <Icon name="chevron" size={16} />
-        </button>
-      )}
-
-      {!needle && !kind && unwritten.length > 0 && (
-        <button className="pick-me" onClick={() => setWriting(true)}>
-          <Icon name="edit" size={18} />
-          <span>{t('unwritten.button', { n: unwritten.length })}</span>
-          <Icon name="chevron" size={16} />
-        </button>
-      )}
-
       {shown.length === 0 ? (
         <CookEmpty
           ownOnly={!!hideBuiltin && everything.length === 0}
@@ -238,6 +214,31 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
           <Icon name="plus" size={18} /> {t('cook.addRecipe')}
         </button>
       )}
+
+      {/* handy now and then: after the dishes, not in front of them */}
+      <div className="cook-more">
+        {pickPool.length >= 2 && !needle && shown.length > 0 && (
+          <button onClick={() => setPicking(true)}>
+            <Icon name="shuffle" size={18} />
+            <span>{t('pick.button')}</span>
+            <Icon name="chevron" size={16} />
+          </button>
+        )}
+        {!needle && !kind && everything.length > 0 && s.inventory.some((i) => i.quantity > 0) && (
+          <button onClick={() => setPot(true)}>
+            <Icon name="pot" size={18} />
+            <span>{t('pot.button')}</span>
+            <Icon name="chevron" size={16} />
+          </button>
+        )}
+        {!needle && !kind && unwritten.length > 0 && (
+          <button onClick={() => setWriting(true)}>
+            <Icon name="edit" size={18} />
+            <span>{t('unwritten.button', { n: unwritten.length })}</span>
+            <Icon name="chevron" size={16} />
+          </button>
+        )}
+      </div>
 
       {open && <RecipeSheet key={open.recipe.id} recipe={open.recipe} onClose={() => setOpenId(null)} />}
       {editing && <RecipeEditor onClose={() => setEditing(false)} onSaved={(id) => setOpenId(id)} />}

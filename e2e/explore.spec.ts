@@ -92,3 +92,13 @@ test('explore only scrolls up and down', async ({ app }) => {
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   }
 });
+
+test('the dishes come right after Explore, the occasional helpers after them', async ({ app }) => {
+  const top = async (l: ReturnType<typeof app.locator>) => (await l.boundingBox())!.y;
+  const dish = app.locator('.card.recipe');
+  const explore = await top(app.getByRole('button', { name: /^探索新菜/ }));
+  const helper = await top(app.getByRole('button', { name: /帮我挑一道/ }));
+  expect(explore).toBeLessThan(await top(dish.first()));
+  expect(helper).toBeGreaterThan(await top(dish.last()));
+  await expect(app.locator('.cook-more button')).toHaveCount(3);
+});

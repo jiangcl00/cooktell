@@ -429,7 +429,6 @@ test('someone who never had the welcome is offered it, without being stopped', a
   await signIn(second, email);
   const offer = second.getByRole('region', { name: /^第一次用/ });
   await expect(offer).toBeVisible();
-  if (process.env.SHOTS) await second.screenshot({ path: `${process.env.SHOTS}/guide.png` });
   await offer.getByRole('button', { name: '开始' }).click();
   await expect(second.getByRole('heading', { name: '厨房里现在有什么？' })).toBeVisible();
   await second.getByRole('button', { name: '跳过引导' }).click();

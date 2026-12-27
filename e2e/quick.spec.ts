@@ -145,3 +145,22 @@ test('after shopping: tick by category, change an amount, put it all in stock', 
   await open();
   await expect(sheet(app).getByRole('button', { name: '买了什么，点一下' })).toBeDisabled();
 });
+
+test('quick add stays where it is, whichever category is open', async ({ app }) => {
+  await tab(app, '库存');
+  await app.getByRole('button', { name: /^快速入库/ }).click();
+  const s = sheet(app);
+  await app.waitForTimeout(500); // slid in
+  const shelves = s.getByRole('group', { name: '分类' }).getByRole('button');
+  const place = async () => JSON.stringify([await s.boundingBox(), await shelves.first().boundingBox(), await s.locator('.sheet-foot').boundingBox()]);
+  const at = await place();
+  for (const b of await shelves.all()) {
+    expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await b.click();
+    await expect(b).toHaveAttribute('aria-pressed', 'true');
+    expect(await place()).toBe(at);
+    await s.locator('.food-pick').first().click();
+    await expect(s.locator('.how-much .qty')).toBeVisible();
+    expect(await place()).toBe(at);
+  }
+});

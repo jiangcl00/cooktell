@@ -21,7 +21,7 @@ export function QuickAddSheet({ location, onAdd, onClose }: { location: Location
   const [picked, setPicked] = useState<ReadonlyMap<string, IntakeEntry>>(() => (kept?.family === family ? kept.picked : new Map()));
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const chips = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   // the order and the shelves stay as they were when it opened, whatever the family changes meanwhile
   const [byShelf] = useState(() => shelves(s.inventory));
   const listed = useMemo(() => new Map(s.shopping.map((i) => [matchKeyOf(i.name, i.ingredient_key), i])), [s.shopping]);
@@ -98,16 +98,17 @@ export function QuickAddSheet({ location, onAdd, onClose }: { location: Location
   function go(x: Shelf | 'list') {
     setShelf(x);
     setAsking(null);
-    requestAnimationFrame(() => chips.current?.scrollIntoView({ block: 'end' }));
+    if (list.current) list.current.scrollTop = 0;
   }
 
   return (
     <Sheet
+      full
       title={t('quick.title')}
       onClose={onClose}
       footer={
         <>
-          {asked && (
+          {asked ? (
             <HowMuch
               key={asking}
               units
@@ -115,6 +116,9 @@ export function QuickAddSheet({ location, onAdd, onClose }: { location: Location
               label={name({ name: asked.name, key: asked.key })}
               onChange={(qty, unit) => (qty > 0 ? put(asking!, { ...asked, qty, unit: unit ?? asked.unit }) : put(asking!, null))}
             />
+          ) : (
+            // holds the place of the amount, so nothing moves when it comes and goes
+            <p className="how-much quick-hint">{t('quick.hint')}</p>
           )}
           <button className="btn primary wide" disabled={busy || !picked.size} onClick={() => void add()}>
             {picked.size ? t('many.add', { n: picked.size }) : t('quick.none')}
@@ -122,49 +126,53 @@ export function QuickAddSheet({ location, onAdd, onClose }: { location: Location
         </>
       }
     >
-      <div className="chips quick-shelves" role="group" aria-label={t('quick.shelves')} ref={chips}>
-        {tabs.map((x) => (
-          <button key={x} className={`chip day${shelf === x ? ' on' : ''}`} aria-pressed={shelf === x} onClick={() => go(x)}>
-            {labelOf(x)}
-            {count(x) > 0 && <span className="quick-n">{count(x)}</span>}
-          </button>
-        ))}
-      </div>
-      <div className="food-grid">
-        {foods.map((f) => {
-          const e = picked.get(f.key);
-          const there = stockOf.get(f.key);
-          return (
-            <FoodPick
-              key={f.key}
-              label={name({ name: f.name, key: f.ingredient_key })}
-              foodKey={f.ingredient_key}
-              note={e ? formatAmount(e.qty, e.unit, lang) : there ? t('recipe.have', { amt: there }) : ''}
-              on={!!e}
-              asking={!!e && asking === f.key}
-              onTap={(ev) => tap(f, ev.currentTarget)}
-            />
-          );
-        })}
-      </div>
-      {next && (
-        <button className="btn ghost wide" onClick={() => go(next)}>
-          {t('quick.next', { name: labelOf(next) })} <Icon name="chevron" size={16} />
-        </button>
-      )}
-      <h4 className="section-title">{t('quick.other')}</h4>
-      <AddBar placeholder={t('welcome.food.otherHint')} button={t('inv.add')} onSubmit={typed} />
-      {extra.length > 0 && (
-        <ul className="chips welcome-typed">
-          {extra.map(([key, e]) => (
-            <li key={key}>
-              <button className="chip day on" onClick={() => put(key, null)} aria-label={`${t('common.delete')} ${e.name}`}>
-                {e.name} {formatAmount(e.qty, e.unit, lang)} <Icon name="x" size={13} />
-              </button>
-            </li>
+      <div className="quick-cols">
+        <div className="quick-shelves" role="group" aria-label={t('quick.shelves')}>
+          {tabs.map((x) => (
+            <button key={x} className={shelf === x ? 'on' : ''} aria-pressed={shelf === x} onClick={() => go(x)}>
+              {labelOf(x)}
+              {count(x) > 0 && <span className="quick-n">{count(x)}</span>}
+            </button>
           ))}
-        </ul>
-      )}
+        </div>
+        <div className="quick-foods" ref={list}>
+          <div className="food-grid">
+            {foods.map((f) => {
+              const e = picked.get(f.key);
+              const there = stockOf.get(f.key);
+              return (
+                <FoodPick
+                  key={f.key}
+                  label={name({ name: f.name, key: f.ingredient_key })}
+                  foodKey={f.ingredient_key}
+                  note={e ? formatAmount(e.qty, e.unit, lang) : there ? t('recipe.have', { amt: there }) : ''}
+                  on={!!e}
+                  asking={!!e && asking === f.key}
+                  onTap={(ev) => tap(f, ev.currentTarget)}
+                />
+              );
+            })}
+          </div>
+          {next && (
+            <button className="btn ghost wide" onClick={() => go(next)}>
+              {t('quick.next', { name: labelOf(next) })} <Icon name="chevron" size={16} />
+            </button>
+          )}
+          <h4 className="section-title">{t('quick.other')}</h4>
+          <AddBar placeholder={t('welcome.food.otherHint')} button={t('inv.add')} onSubmit={typed} />
+          {extra.length > 0 && (
+            <ul className="chips welcome-typed">
+              {extra.map(([key, e]) => (
+                <li key={key}>
+                  <button className="chip day on" onClick={() => put(key, null)} aria-label={`${t('common.delete')} ${e.name}`}>
+                    {e.name} {formatAmount(e.qty, e.unit, lang)} <Icon name="x" size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
     </Sheet>
   );
 }

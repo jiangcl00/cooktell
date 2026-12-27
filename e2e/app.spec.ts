@@ -169,3 +169,20 @@ test('the welcome can be seen again, and skipped', async ({ app }) => {
   await app.waitForTimeout(900);
   await expect(app.locator('.tour')).toHaveCount(0);
 });
+
+test('the video is fetched only when someone wants to see it', async ({ app }) => {
+  const asked: string[] = [];
+  app.on('request', (r) => r.url().includes('.mp4') && asked.push(r.url()));
+  await tab(app, '家庭');
+  await app.getByRole('button', { name: '看演示视频' }).scrollIntoViewIfNeeded();
+  await app.waitForTimeout(500);
+  expect(asked).toEqual([]);
+  await app.getByRole('button', { name: '看演示视频' }).click();
+  const video = app.locator('video');
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.3); // it plays
+  expect(await video.evaluate((v: HTMLVideoElement) => Math.round(v.duration))).toBeGreaterThan(60);
+  // jumping ahead works as well
+  await video.evaluate((v: HTMLVideoElement) => void (v.currentTime = 50));
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(50.2);
+  expect(await app.evaluate(async () => (await (await caches.open('cooktell-shell-v1')).keys()).filter((r) => r.url.includes('.mp4')).length)).toBe(0);
+});

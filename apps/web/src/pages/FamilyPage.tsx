@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { APP_VERSION, safeStorage } from '../config';
 import { useI18n } from '../i18n';
 import { useFamily, useRepo, useRun, useSettings } from '../store';
-import { Icon, Segmented, Toggle, useFeedback } from '../ui';
+import { Empty, Icon, Segmented, Sheet, Toggle, useFeedback } from '../ui';
 
 export type Account =
   | { mode: 'local'; reset(): void; signIn?: () => void }
@@ -58,6 +58,25 @@ function AvoidField({ avoid }: { avoid: string[] }) {
   );
 }
 
+/** the recorded walk through the welcome; made outside the app, see VIDEO_MB when it is replaced */
+const VIDEO = './video/welcome.mp4';
+const VIDEO_MB = 2;
+
+/** The video is asked for only here, once someone wants to see it. */
+function VideoSheet({ onClose }: { onClose(): void }) {
+  const { t } = useI18n();
+  const [failed, setFailed] = useState(false);
+  return (
+    <Sheet title={t('welcome.video')} onClose={onClose}>
+      {failed ? (
+        <Empty icon="play">{t('welcome.videoFailed')}</Empty>
+      ) : (
+        <video className="help-video" src={VIDEO} controls autoPlay muted playsInline onError={() => setFailed(true)} />
+      )}
+    </Sheet>
+  );
+}
+
 export function FamilyPage({ account, replayWelcome }: { account: Account; replayWelcome(): void }) {
   const s = useFamily();
   const repo = useRepo();
@@ -65,6 +84,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
   const { toast, confirm } = useFeedback();
   const run = useRun();
   const settings = useSettings();
+  const [watching, setWatching] = useState(false);
   const hiddenRecipes = settings.hiddenRecipes.map((id) => BUILTIN_RECIPES.find((r) => r.id === id)).filter((r) => r != null);
   const me = s.members.find((m) => m.user_id === s.userId);
   const [familyName, setFamilyName] = useState(s.family?.name ?? '');
@@ -317,9 +337,19 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
         </section>
       )}
 
-      <button className="btn ghost wide" onClick={replayWelcome}>
-        {t('welcome.replay')}
-      </button>
+      <section className="card">
+        <h4 className="section-title">{t('fam.help')}</h4>
+        <div className="row gap wrap">
+          <button className="btn ghost" onClick={() => setWatching(true)}>
+            <Icon name="play" size={16} /> {t('welcome.video')}
+          </button>
+          <button className="btn ghost" onClick={replayWelcome}>
+            {t('welcome.replay')}
+          </button>
+        </div>
+        <small className="muted">{t('welcome.videoHint', { mb: VIDEO_MB })}</small>
+      </section>
+      {watching && <VideoSheet onClose={() => setWatching(false)} />}
 
       <p className="muted small center">
         Cooktell {APP_VERSION} · {t('fam.aboutBody')}

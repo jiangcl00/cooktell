@@ -77,3 +77,18 @@ test('a filter in a sheet does not make the page behind it flash', async ({ app 
   await expect(staple).toHaveAttribute('aria-pressed', 'true');
   expect(await moves()).toBe(1);
 });
+
+test('explore only scrolls up and down', async ({ app }) => {
+  await app.getByRole('button', { name: /^探索新菜/ }).click();
+  await expect(sheet(app).locator('.explore-row').first()).toBeVisible();
+  const loose = await sheet(app).evaluate((el) =>
+    [...el.querySelectorAll<HTMLElement>('*')].filter((x) => x.scrollWidth > x.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(x).overflowX)).map((x) => x.className),
+  );
+  expect(loose).toEqual([]);
+  // every filter can be reached without sliding anything
+  for (const b of await sheet(app).locator('.explore-chips button').all()) {
+    const box = (await b.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }
+});

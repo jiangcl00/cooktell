@@ -1294,7 +1294,10 @@ button.chip:hover {
 }
 
 .sheet-body {
+  overflow-x: hidden;
   overflow-y: auto;
+  /* at its end it stops, instead of dragging the page behind along */
+  overscroll-behavior: contain;
   padding: 6px 20px 20px;
   display: flex;
   flex-direction: column;
@@ -4364,16 +4367,9 @@ button.chip:active,
 
 .explore-chips {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 0 -20px;
-  padding: 0 20px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.explore-chips::-webkit-scrollbar {
-  display: none;
 }
 
 .explore-chips > * {

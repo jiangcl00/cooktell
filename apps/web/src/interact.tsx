@@ -147,6 +147,11 @@ export function SwipeRow({
   const onMove = (e: React.PointerEvent) => {
     const s = g.current;
     if (e.pointerId !== s.id) return;
+    if (!e.buttons) {
+      // let go outside the row, which never heard of it: a passing mouse is not a swipe
+      s.id = -1;
+      return;
+    }
     const dx = e.clientX - s.x0;
     const dy = e.clientY - s.y0;
     if (!s.decided) {

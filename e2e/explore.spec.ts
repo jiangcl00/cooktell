@@ -59,3 +59,21 @@ test('food without a recipe leads to dishes with it', async ({ app }) => {
   await list.getByRole('button', { name: '自己写一道' }).click();
   await expect(sheet(app).last().getByLabel(/^食材（/)).toHaveValue(/^苦瓜/);
 });
+
+test('a filter in a sheet does not make the page behind it flash', async ({ app }) => {
+  await app.evaluate(() => {
+    const w = window as unknown as { moves: number };
+    w.moves = 0;
+    const real = document.startViewTransition.bind(document);
+    document.startViewTransition = ((f: () => void) => (w.moves++, real(f))) as typeof document.startViewTransition;
+  });
+  const moves = () => app.evaluate(() => (window as unknown as { moves: number }).moves);
+  // on the page itself the cards still glide
+  await app.getByRole('main').getByRole('button', { name: '主食', exact: true }).click();
+  expect(await moves()).toBe(1);
+  await app.getByRole('button', { name: /^探索新菜/ }).click();
+  const staple = sheet(app).getByRole('button', { name: '主食', exact: true });
+  await staple.click();
+  await expect(staple).toHaveAttribute('aria-pressed', 'true');
+  expect(await moves()).toBe(1);
+});

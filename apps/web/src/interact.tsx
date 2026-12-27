@@ -19,7 +19,9 @@ type WithTransitions = Document & { startViewTransition?: (update: () => void) =
  */
 export function animated(update: () => void): void {
   const d = document as WithTransitions;
-  if (!d.startViewTransition || reducedMotion() || document.visibilityState !== 'visible') {
+  // with a sheet open, the named rows and bars of the page behind it would be painted over its backdrop: a flash
+  const covered = document.querySelector('.sheet') !== null;
+  if (!d.startViewTransition || covered || reducedMotion() || document.visibilityState !== 'visible') {
     update();
     return;
   }

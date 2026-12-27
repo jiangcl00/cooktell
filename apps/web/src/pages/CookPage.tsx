@@ -23,6 +23,7 @@ import { useFamily, useRun, useSettings, useToday } from '../store';
 import { animated, vt } from '../interact';
 import { Plate } from '../plate';
 import { Icon, Segmented } from '../ui';
+import { BorrowSheet, type Others } from './BorrowSheet';
 import { RecipeEditor } from './RecipeEditor';
 import { DishPicker } from './DishPicker';
 import { ExploreSheet, useExplore } from './ExploreSheet';
@@ -36,7 +37,7 @@ type Filter = 'can' | 'seasoning' | 'food' | 'all';
 const inFilter = (m: RecipeMatch, f: Filter) =>
   f === 'all' || (f === 'can' ? m.canMake : lacks(m) === f && (f === 'seasoning' || m.missing.length <= 2));
 
-export function CookPage({ goPantry }: { goPantry(): void }) {
+export function CookPage({ goPantry, others }: { goPantry(): void; /** when the user is in more families than this one */ others?: Others }) {
   const s = useFamily();
   const run = useRun();
   const settings = useSettings();
@@ -58,6 +59,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
   const [picking, setPicking] = useState(false);
   const [pot, setPot] = useState(false);
   const [writing, setWriting] = useState(false);
+  const [borrowing, setBorrowing] = useState(false);
   /** open, with what was searched for */
   const [exploring, setExploring] = useState<string | null>(null);
   const pool = useExplore();
@@ -222,6 +224,13 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
 
       {/* handy now and then: after the dishes, not in front of them */}
       <div className="cook-more">
+        {others && !needle && (
+          <button onClick={() => setBorrowing(true)}>
+            <Icon name="users" size={18} />
+            <span>{t('borrow.button')}</span>
+            <Icon name="chevron" size={16} />
+          </button>
+        )}
         {pickPool.length >= 2 && !needle && shown.length > 0 && (
           <button onClick={() => setPicking(true)}>
             <Icon name="shuffle" size={18} />
@@ -249,6 +258,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
       {editing && <RecipeEditor onClose={() => setEditing(false)} onSaved={(id) => setOpenId(id)} />}
       {writing && <UnwrittenSheet items={unwritten} onClose={() => setWriting(false)} />}
       {exploring != null && <ExploreSheet startSearch={exploring} onClose={() => setExploring(null)} />}
+      {borrowing && others && <BorrowSheet others={others} onClose={() => setBorrowing(false)} />}
       {pot && <PotSheet onClose={() => setPot(false)} />}
       {picking && (
         <DishPicker

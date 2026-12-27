@@ -9,6 +9,7 @@ export * from './recipes';
 export * from './pool';
 export * from './explore';
 export * from './athome';
+export * from './borrow';
 export * from './bought';
 export * from './changelog';
 export * from './match';

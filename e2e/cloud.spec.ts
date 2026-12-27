@@ -643,3 +643,40 @@ test('both say how much of a dish they ate, and see the same', async ({ phone })
   await expect(part(mum)).toContainText('60%');
   await expect(sheet(mum)).toContainText('剩 10%');
 });
+
+test('a recipe of another family can be copied into ours', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  const borrow = (p: Page) => p.getByRole('button', { name: '从别的家拿菜谱' });
+  await tab(dad, '做菜');
+  await expect(borrow(dad)).toHaveCount(0); // in one family only
+  await dad.getByRole('button', { name: '添加我的菜谱' }).click();
+  await sheet(dad).getByLabel('菜名').fill('奶奶的炖蛋');
+  await sheet(dad).getByLabel(/^食材/).fill('鸡蛋 2个');
+  await sheet(dad).getByRole('button', { name: '保存菜谱' }).click();
+  await expect(sheet(dad)).toContainText('奶奶的炖蛋');
+  await expect(dad.locator('.conn')).toHaveText('实时同步');
+
+  await tab(mum, '家庭');
+  await mum.getByRole('button', { name: '切换家庭' }).click();
+  await createFamily(mum, '小家', '女儿');
+  await tab(mum, '做菜');
+  await borrow(mum).click();
+  await expect(sheet(mum)).toContainText('抄一份到「小家」');
+  await expect(sheet(mum).getByRole('region', { name: '测试之家' })).toContainText('奶奶的炖蛋');
+  await sheet(mum).getByRole('button', { name: '把奶奶的炖蛋加到我家' }).click();
+  await expect(sheet(mum).locator('.explore-mine')).toHaveText('已加');
+  await expect(mum.locator('.conn')).toHaveText('实时同步');
+
+  // ours to change; theirs stays as it was
+  await sheet(mum).locator('.item-main', { hasText: '奶奶的炖蛋' }).click();
+  await sheet(mum).getByRole('button', { name: '编辑', exact: true }).click();
+  await sheet(mum).getByLabel('菜名').fill('小家炖蛋');
+  await sheet(mum).getByRole('button', { name: '保存菜谱' }).click();
+  await expect(sheet(mum)).toContainText('小家炖蛋');
+  await mum.reload();
+  await mum.getByRole('tab', { name: /^全部/ }).click();
+  await expect(mum.locator('.card.recipe', { hasText: '小家炖蛋' })).toBeVisible();
+  await borrow(mum).click();
+  await expect(sheet(mum).locator('.explore-mine')).toHaveText('已加'); // still known under the new name
+  await expect(sheet(dad)).toContainText('奶奶的炖蛋');
+});

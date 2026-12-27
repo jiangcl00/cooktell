@@ -21,6 +21,7 @@ export const CHANGELOG: ChangeDay[] = [
   {
     day: '2026-12-27',
     items: [
+      { zh: ['从别的家拿菜谱', '加入了几个家的话，在「做菜」页最下面，可以把别的家写的菜谱抄一份到现在这个家。'], en: ['Recipes from your other families', 'In more than one family? At the bottom of the Cook page, copy recipes the others wrote into the one you have open.'] },
       { zh: ['菜单分早中晚和加餐', '加菜时选一下是哪一餐，菜单按餐排好。已经排好的菜，点开就能改。'], en: ['Breakfast, lunch, dinner, snacks', 'Choose the meal when you add a dish and the menu is sorted by it. For a dish already there, open it to change the meal.'] },
       { zh: ['每个人吃了多少', '健康模式里点开某天的营养，按人调每道菜吃了百分之几，也能加客人。'], en: ['How much each person ate', 'In health mode, open the nutrition of a day and set the percentage of each dish per person. Guests can be added too.'] },
       { zh: ['看每天的营养', '打开健康模式（家庭页），菜单里每天会写每人多少千卡，点开看糖、蛋白质等，还能往前翻。'], en: ['Nutrition by day', 'With health mode on (Family page), each day on the menu shows the calories per person. Tap it for sugar, protein and more, or to look back.'] },

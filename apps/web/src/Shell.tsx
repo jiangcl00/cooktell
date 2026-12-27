@@ -196,6 +196,8 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
     );
   }
 
+  const otherFamilies = account.mode === 'cloud' ? account.families.filter((f) => f.id !== s.family?.id) : [];
+  const others = account.mode === 'cloud' && otherFamilies.length > 0 ? { sb: account.sb, families: otherFamilies } : undefined;
   const toBuy = s.shopping.filter((i) => !i.checked).length;
   const expiring = s.inventory.filter((i) => i.quantity > 0 && ['expired', 'today', 'soon'].includes(expiryState(i, today, 2).state)).length;
   const planMissing = outlookOf(s, today).meals.filter((m) => m.status === 'missing').length;
@@ -225,7 +227,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
         <main>
           {newHere && tab !== 'family' && <GuideBanner onStart={() => s.family && setWelcome({ id: s.family.id, kind: 'create' })} onClose={toured} />}
           {!newHere && tab === 'cook' && s.inventory.length > 0 && <InstallBanner account={account.mode === 'cloud'} />}
-          {tab === 'cook' && <CookPage goPantry={() => setTab('inventory')} />}
+          {tab === 'cook' && <CookPage goPantry={() => setTab('inventory')} others={others} />}
           {tab === 'plan' && <PlanPage goShopping={() => setTab('shopping')} />}
           {tab === 'inventory' && <InventoryPage />}
           {tab === 'shopping' && <ShoppingPage goCook={() => setTab('cook')} />}

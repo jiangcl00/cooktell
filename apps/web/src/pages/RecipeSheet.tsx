@@ -39,7 +39,7 @@ const PLAN_CHIP_DAYS = 7;
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
 /** A recipe's detail; `plan` when opened from the meal plan (servings then follow the planned meal). */
-export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: PlanItem; onClose(): void }) {
+export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; plan?: PlanItem; /** a dish of the pool, only looked at so far: this makes it the family's own */ onAdd?(): void; onClose(): void }) {
   const s = useFamily();
   const settings = useSettings();
   const { t, lang, name, amount, title, steps, ago, list } = useI18n();
@@ -185,7 +185,7 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
       }
       onClose={onClose}
       actions={
-        recipe.family_id ? (
+        onAdd ? undefined : recipe.family_id ? (
           <>
             <button className="icon-btn" onClick={() => setEditing(true)} aria-label={t('recipe.edit')}>
               <Icon name="edit" />
@@ -206,22 +206,28 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
         )
       }
       footer={
-        <div className="row gap">
-          {unlisted.length > 0 ? (
-            <button className="btn ghost grow" disabled={busy} onClick={addMissing}>
-              <Icon name="cart" size={18} /> {t('recipe.addMissing', { n: unlisted.length })}
-            </button>
-          ) : (
-            steps(recipe).length > 0 && (
-              <button className="btn ghost" onClick={() => setGuided(true)}>
-                <Icon name="play" size={16} /> {guideLabel}
-              </button>
-            )
-          )}
-          <button className={`btn grow ${m.canMake ? 'primary' : 'soft'}`} onClick={() => setCooking(true)}>
-            <Icon name="check" size={18} /> {t('recipe.cooked')}
+        onAdd ? (
+          <button className="btn primary wide" onClick={onAdd}>
+            <Icon name="plus" size={18} /> {t('explore.add')}
           </button>
-        </div>
+        ) : (
+          <div className="row gap">
+            {unlisted.length > 0 ? (
+              <button className="btn ghost grow" disabled={busy} onClick={addMissing}>
+                <Icon name="cart" size={18} /> {t('recipe.addMissing', { n: unlisted.length })}
+              </button>
+            ) : (
+              steps(recipe).length > 0 && (
+                <button className="btn ghost" onClick={() => setGuided(true)}>
+                  <Icon name="play" size={16} /> {guideLabel}
+                </button>
+              )
+            )}
+            <button className={`btn grow ${m.canMake ? 'primary' : 'soft'}`} onClick={() => setCooking(true)}>
+              <Icon name="check" size={18} /> {t('recipe.cooked')}
+            </button>
+          </div>
+        )
       }
     >
       <div className="row between wrap gap">
@@ -262,42 +268,50 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
         </p>
       )}
 
-      <div className="plan-chips">
-        <span className="small muted">{t('kind.title')}</span>
-        <div className="chips">
-          {DISH_KINDS.map((k) => {
-            const on = kinds.includes(k);
-            return (
-              <button
-                key={k}
-                className={`chip day ${on ? 'on' : ''}`}
-                aria-pressed={on}
-                onClick={() => void run({ t: 'kind.set', id: recipe.id, kinds: on ? kinds.filter((x) => x !== k) : [...kinds, k] })}
-              >
-                {on && <Icon name="check" size={12} />}
-                {t(`kind.${k}`)}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {onAdd && <p className="muted small">{t('explore.hint')}</p>}
 
-      <div className="plan-chips">
-        <span className="small muted">
-          <Icon name="calendar" size={14} /> {t('plan.addTo')}
-        </span>
-        <div className="chips">
-          {chipDays.map((day) => {
-            const on = planned.some((p) => p.day === day);
-            return (
-              <button key={day} className={`chip day ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => void togglePlan(day)}>
-                {on && <Icon name="check" size={12} />}
-                {cap(dayLabel(lang, day, today).replace(/ \d+\/\d+$/, ''))}
-              </button>
-            );
-          })}
+      {!onAdd && (
+        <div className="plan-chips">
+          <span className="small muted">{t('kind.title')}</span>
+          <div className="chips">
+            {DISH_KINDS.map((k) => {
+              const on = kinds.includes(k);
+              return (
+                <button
+                  key={k}
+                  className={`chip day ${on ? 'on' : ''}`}
+                  aria-pressed={on}
+                  onClick={() => void run({ t: 'kind.set', id: recipe.id, kinds: on ? kinds.filter((x) => x !== k) : [...kinds, k] })}
+                >
+                  {on && <Icon name="check" size={12} />}
+                  {t(`kind.${k}`)}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+
+      )}
+
+      {!onAdd && (
+        <div className="plan-chips">
+          <span className="small muted">
+            <Icon name="calendar" size={14} /> {t('plan.addTo')}
+          </span>
+          <div className="chips">
+            {chipDays.map((day) => {
+              const on = planned.some((p) => p.day === day);
+              return (
+                <button key={day} className={`chip day ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => void togglePlan(day)}>
+                  {on && <Icon name="check" size={12} />}
+                  {cap(dayLabel(lang, day, today).replace(/ \d+\/\d+$/, ''))}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+      )}
 
       {[
         { heading: t('recipe.ingredients'), lines: m.lines.filter((l) => !isSeasoningLine(l)) },
@@ -315,7 +329,7 @@ export function RecipeSheet({ recipe, plan, onClose }: { recipe: Recipe; plan?: 
 
       <div className="row between steps-head">
         <h4 className="section-title">{t('recipe.steps')}</h4>
-        {steps(recipe).length > 0 && (
+        {!onAdd && steps(recipe).length > 0 && (
           <button className="btn tiny soft" onClick={() => setGuided(true)}>
             <Icon name="play" size={14} /> {guideLabel}
           </button>

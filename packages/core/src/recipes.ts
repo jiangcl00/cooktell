@@ -4,7 +4,7 @@ import type { FamilySettings, Recipe, RecipeIngredient } from './types';
 /**
  * Compact ingredient spec: "key qty unit[?]" or "key[?]" (= 适量 / to taste). "?" marks optional.
  */
-function ings(spec: string): RecipeIngredient[] {
+export function recipeIngredients(spec: string): RecipeIngredient[] {
   return spec.split(';').map((raw) => {
     const s = raw.trim();
     const optional = s.endsWith('?');
@@ -32,7 +32,7 @@ function r(
   steps: string[],
   steps_en: string[],
 ): Recipe {
-  return { id: `builtin:${id}`, family_id: null, title, title_en, servings, minutes, tags, ingredients: ings(spec), steps, steps_en };
+  return { id: `builtin:${id}`, family_id: null, title, title_en, servings, minutes, tags, ingredients: recipeIngredients(spec), steps, steps_en };
 }
 
 export const RECIPE_TAGS = ['quick', 'home', 'veg', 'meat', 'seafood', 'spicy', 'soup', 'staple'] as const;

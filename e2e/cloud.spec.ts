@@ -354,6 +354,46 @@ test('the copy on the phone is saved when the app is left', async ({ phone }) =>
   expect(await saved()).toBe(true);
 });
 
+test('a dish found while exploring is the family\'s, on both phones, and theirs to change', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  await tab(mum, '库存');
+  await add(mum, '牛肉 500克');
+  await add(mum, '芹菜 400克');
+  await tab(mum, '做菜');
+  await mum.getByRole('button', { name: /^探索新菜/ }).click();
+  await mum.getByRole('button', { name: '把芹菜炒牛肉加到我家' }).click();
+  await expect(mum.getByText('「芹菜炒牛肉」加到你家菜谱了')).toBeVisible();
+
+  await tab(dad, '做菜');
+  const card = dad.locator('.card.recipe', { hasText: '芹菜炒牛肉' });
+  await card.click();
+  await sheet(dad).getByRole('button', { name: '编辑' }).click();
+  await sheet(dad).last().getByLabel('菜名').fill('爸爸的芹菜牛肉');
+  await sheet(dad).last().getByRole('button', { name: '保存菜谱' }).click();
+  // renamed, but still known as the one that was taken from there
+  await dad.keyboard.press('Escape');
+  await expect(dad.locator('.card.recipe', { hasText: '爸爸的芹菜牛肉' })).toBeVisible();
+  await expect(sheet(mum).locator('.explore-row', { hasText: '芹菜炒牛肉' })).toContainText('已加');
+  await sheet(mum).locator('.explore-row', { hasText: '芹菜炒牛肉' }).locator('.item-main').click();
+  await expect(sheet(mum).last()).toContainText('爸爸的芹菜牛肉');
+});
+
+test('someone new can plan a dish from the pool right away', async ({ phone }) => {
+  const mum = await phone();
+  await signIn(mum);
+  await createFamily(mum, '新家', '妈妈', false);
+  await mum.locator('.addbar input').fill('三文鱼 400克');
+  await mum.locator('.addbar input').press('Enter');
+  await expect(mum.locator('.can-cook')).toContainText(/现在能做 \d+ 道菜/);
+  for (let i = 0; i < 2; i++) await mum.locator('.welcome').getByRole('button', { name: /下一步$/ }).click();
+  await mum.getByRole('radio', { name: /香煎三文鱼/ }).click();
+  await mum.getByRole('button', { name: '放进今天的菜单' }).click();
+  await mum.getByRole('button', { name: '以后再叫' }).click();
+  await mum.getByRole('button', { name: '不用提示了' }).click();
+  await mum.locator('.meal', { hasText: '香煎三文鱼' }).locator('.meal-main').click();
+  await expect(sheet(mum).getByRole('button', { name: '编辑' })).toBeVisible(); // it is their own by now
+});
+
 test('a friend who got the invitation can start a family of their own', async ({ phone }) => {
   const mum = await phone();
   await signIn(mum);

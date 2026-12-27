@@ -52,6 +52,7 @@ export function RecipeEditor({ recipe, startWith, onClose, onSaved }: {
         tags: recipe?.tags ?? [],
         ingredients: parsed,
         steps: steps.split('\n').map((s) => s.trim()).filter(Boolean),
+        note: recipe?.note,
       },
     });
     setBusy(false);

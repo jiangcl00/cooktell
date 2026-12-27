@@ -6,6 +6,8 @@ export * from './dates';
 export * from './parse';
 export * from './receipt';
 export * from './recipes';
+export * from './pool';
+export * from './explore';
 export * from './match';
 export * from './nutrition';
 export * from './nutrients';

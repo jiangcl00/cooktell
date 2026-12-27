@@ -10,6 +10,11 @@ import {
   stepFor,
   uuid,
   visibleRecipes,
+  foodAtHome,
+  fromPool,
+  POOL_PREFIX,
+  POOL_RECIPES,
+  usesAvoided,
   type IntakeEntry,
   type Mutation,
   type Recipe,
@@ -113,7 +118,7 @@ type Step = 'food' | 'avoid' | 'tonight' | 'invite';
 type Leave = (to: 'cook' | 'plan' | 'inventory', skipped?: boolean) => void;
 
 /** What can be cooked from `inventory`, best first. */
-function useRanked(extra: Mutation | null, avoid: string[]): RecipeMatch[] {
+function useRanked(extra: Mutation | null, avoid: string[], pool = true): RecipeMatch[] {
   const s = useFamily();
   const settings = useSettings();
   const today = useToday();
@@ -122,8 +127,9 @@ function useRanked(extra: Mutation | null, avoid: string[]): RecipeMatch[] {
   return useMemo(() => {
     const stock = extra ? applyMutation({ ...emptyData(), inventory: s.inventory }, extra, { now: new Date().toISOString(), userId: null, familyId: '' }).inventory : s.inventory;
     const recipes = visibleRecipes(s.recipes, { hideBuiltin, hiddenRecipes, avoid: avoided ? avoided.split('\n') : [] });
-    return rankRecipes(recipes, stock, { today, assumeStaples, assumeAromatics });
-  }, [extra, s.inventory, s.recipes, hideBuiltin, hiddenRecipes, avoided, today, assumeStaples, assumeAromatics]);
+    const more = pool ? POOL_RECIPES.filter((r) => !usesAvoided(r, avoided ? avoided.split('\n') : [])) : [];
+    return rankRecipes([...recipes, ...more], stock, { today, assumeStaples, assumeAromatics });
+  }, [extra, pool, s.inventory, s.recipes, hideBuiltin, hiddenRecipes, avoided, today, assumeStaples, assumeAromatics]);
 }
 
 export function Welcome({ kind, invite, onDone }: { kind: WelcomeKind; /** there is a real family to invite to */ invite: boolean; onDone: Leave }) {
@@ -482,16 +488,20 @@ function TonightStep({ frame, last, next }: { frame: FrameProps; last: boolean; 
   const settings = useSettings();
   const today = useToday();
   const run = useRun();
-  const { t, title, name, list } = useI18n();
+  const { t, lang, title, name, list } = useI18n();
   const ranked = useRanked(null, settings.avoid);
   // the same few while this is open, whatever else changes at home
-  const [dishes] = useState(() => ranked.filter((m) => m.coverage > 0).slice(0, 5));
+  const [dishes] = useState(() => ranked.filter((m) => foodAtHome(m).length > 0).slice(0, 5));
   const [id, setId] = useState<string | null>(null);
   const can = dishes.some((m) => m.canMake);
   const chosen = dishes.find((m) => m.recipe.id === id);
 
   function done() {
-    if (chosen) void run({ t: 'plan.add', items: [{ id: uuid(), day: today, recipe_id: chosen.recipe.id, servings: chosen.recipe.servings }] });
+    if (chosen) {
+      const r = chosen.recipe;
+      const own = r.id.startsWith(POOL_PREFIX) ? fromPool(r, lang, uuid()) : null; // a dish of the pool becomes the family's first
+      void run(own && { t: 'recipe.save', recipe: own }, { t: 'plan.add', items: [{ id: uuid(), day: today, recipe_id: own?.id ?? r.id, servings: r.servings }] });
+    }
     next(!!chosen);
   }
 
@@ -616,7 +626,7 @@ function Joined({ onDone }: { onDone: Leave }) {
   const s = useFamily();
   const settings = useSettings();
   const { t, title, list } = useI18n();
-  const can = useRanked(null, settings.avoid).filter((m) => m.canMake);
+  const can = useRanked(null, settings.avoid, false).filter((m) => m.canMake);
   const stock = s.inventory.filter((i) => i.quantity > 0).length;
   const buy = s.shopping.filter((i) => !i.checked).length;
   const family = s.family?.name ?? '';

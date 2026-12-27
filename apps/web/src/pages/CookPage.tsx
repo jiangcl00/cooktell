@@ -23,6 +23,7 @@ import { Plate } from '../plate';
 import { Icon, Segmented } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
 import { DishPicker } from './DishPicker';
+import { ExploreSheet, useExplore } from './ExploreSheet';
 import { KindFilter } from './KindFilter';
 import { PotSheet } from './PotSheet';
 import { RecipeSheet } from './RecipeSheet';
@@ -55,6 +56,11 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
   const [picking, setPicking] = useState(false);
   const [pot, setPot] = useState(false);
   const [writing, setWriting] = useState(false);
+  /** open, with what was searched for */
+  const [exploring, setExploring] = useState<string | null>(null);
+  const pool = useExplore();
+  const fresh = pool.found.filter((f) => !pool.taken.has(f.match.recipe.id));
+  const freshNow = fresh.filter((f) => f.group === 'now').length;
   const unwritten = useMemo(() => withoutRecipe(s.inventory, s.recipes), [s.inventory, s.recipes]);
 
   const { hideBuiltin, hiddenRecipes, avoid } = settings;
@@ -157,6 +163,17 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
         </>
       )}
 
+      {!needle && fresh.length > 0 && (
+        <button className="pick-me explore-entry" onClick={() => setExploring('')}>
+          <Icon name="sparkle" size={20} />
+          <span>
+            {t('explore.entry')}
+            <small>{freshNow > 0 ? t('explore.entryCan', { n: freshNow }) : t('explore.entryAll', { n: fresh.length })}</small>
+          </span>
+          <Icon name="chevron" size={16} />
+        </button>
+      )}
+
       {pickPool.length >= 2 && !needle && shown.length > 0 && (
         <button className="pick-me" onClick={() => setPicking(true)}>
           <Icon name="shuffle" size={18} />
@@ -193,6 +210,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
           inAll={needle ? ranked.filter((m) => matches(m, needle)).length : ranked.length}
           onShowBuiltin={() => animated(() => void run({ t: 'family.update', settings: { hideBuiltin: false } }))}
           onAdd={() => setEditing(true)}
+          onExplore={() => setExploring(q.trim())}
           onClear={() => animated(() => setQ(''))}
           onFilter={(f) => animated(() => setFilter(f))}
           goPantry={goPantry}
@@ -224,6 +242,7 @@ export function CookPage({ goPantry }: { goPantry(): void }) {
       {open && <RecipeSheet key={open.recipe.id} recipe={open.recipe} onClose={() => setOpenId(null)} />}
       {editing && <RecipeEditor onClose={() => setEditing(false)} onSaved={(id) => setOpenId(id)} />}
       {writing && <UnwrittenSheet items={unwritten} onClose={() => setWriting(false)} />}
+      {exploring != null && <ExploreSheet startSearch={exploring} onClose={() => setExploring(null)} />}
       {pot && <PotSheet onClose={() => setPot(false)} />}
       {picking && (
         <DishPicker
@@ -354,6 +373,7 @@ function CookEmpty({
   inAll,
   onShowBuiltin,
   onAdd,
+  onExplore,
   onClear,
   onFilter,
   goPantry,
@@ -371,6 +391,7 @@ function CookEmpty({
   inAll: number;
   onShowBuiltin(): void;
   onAdd(): void;
+  onExplore(): void;
   onClear(): void;
   onFilter(f: Filter): void;
   goPantry(): void;
@@ -391,6 +412,7 @@ function CookEmpty({
     text = t('cook.empty.search', { q: needle });
     actions = [
       ...(active !== 'all' && inAll > 0 ? [{ label: t('cook.empty.searchAll', { n: inAll }), run: () => onFilter('all'), primary: true }] : []),
+      { label: t('explore.find'), run: onExplore, primary: inAll === 0 || active === 'all' },
       { label: t('cook.empty.clear'), run: onClear },
     ];
   } else if (active === 'can') {

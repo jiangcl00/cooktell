@@ -4305,3 +4305,74 @@ button.chip:active,
   line-height: 1.5;
   color: var(--muted);
 }
+
+/* ---------- explore ---------- */
+
+.explore-entry {
+  border-style: solid;
+  background: var(--brand-soft);
+}
+
+.explore-entry span {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.explore-entry small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.explore-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -20px;
+  padding: 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.explore-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.explore-chips > * {
+  flex: none;
+}
+
+.explore-row .item-main {
+  gap: 12px;
+}
+
+.explore-row .item-name,
+.explore-row .item-sub {
+  white-space: normal;
+}
+
+.explore-row .item-sub .lacks {
+  color: var(--warn);
+}
+
+.explore-add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.explore-mine {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ok);
+}

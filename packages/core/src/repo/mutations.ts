@@ -2,6 +2,7 @@ import type { IntakeOp, NewInventory, NewShopping } from '../match';
 import { withAlias, withCategory, withNickname } from '../catalog';
 import { withNutrients, type NutrientValues } from '../nutrients';
 import { withDayPeople, withDishKind } from '../portion';
+import { withShare } from '../shares';
 import { withAvoid, withHidden } from '../recipes';
 import { withPersonal } from '../types';
 import type { Category, CookEntry, DishKind, Family, FamilyData, FamilySettings, InventoryItem, PersonalSettings, PlanItem, Recipe, ShoppingItem } from '../types';
@@ -14,8 +15,8 @@ export interface CookDeduction {
 export type InventoryPatch = Partial<Pick<InventoryItem, 'name' | 'ingredient_key' | 'quantity' | 'unit' | 'pack' | 'location' | 'expires_on' | 'note'>>;
 export type ShoppingPatch = Partial<Pick<ShoppingItem, 'name' | 'ingredient_key' | 'quantity' | 'unit' | 'checked' | 'source'>>;
 export type RecipeInput = Pick<Recipe, 'id' | 'title' | 'servings' | 'minutes' | 'tags' | 'ingredients' | 'steps'> & { note?: string | null };
-export type NewPlan = Pick<PlanItem, 'id' | 'day' | 'recipe_id' | 'servings'> & { note?: string | null };
-export type PlanPatch = Partial<Pick<PlanItem, 'day' | 'servings' | 'done' | 'note'>>;
+export type NewPlan = Pick<PlanItem, 'id' | 'day' | 'recipe_id' | 'servings' | 'meal' | 'shares'> & { note?: string | null };
+export type PlanPatch = Partial<Pick<PlanItem, 'day' | 'servings' | 'done' | 'note' | 'meal' | 'shares'>>;
 
 /** Every write the app can make. The same mutation is applied optimistically on the client and sent to the server. */
 export type Mutation =
@@ -62,6 +63,7 @@ export type Mutation =
   | { t: 'people.set'; day: string; n: number | null }
   | { t: 'plan.add'; items: NewPlan[] }
   | { t: 'plan.update'; id: string; patch: PlanPatch }
+  | { t: 'plan.share'; id: string; who: string; pct: number | null }
   | { t: 'plan.delete'; ids: string[] }
   /** a message to the people who make the app; not part of the family's data */
   | { t: 'feedback.send'; id: string; kind: FeedbackKind; body: string; context: Record<string, string>; /** JPEGs as base64 */ images?: string[] };
@@ -225,6 +227,8 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
         servings: p.servings,
         done: false,
         note: p.note ?? null,
+        meal: p.meal ?? null,
+        shares: p.shares ?? null,
         created_at: ctx.now,
         updated_at: ctx.now,
         updated_by: ctx.userId,
@@ -233,6 +237,8 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
     }
     case 'plan.update':
       return { ...d, plans: d.plans.map((p) => (p.id === m.id ? touch({ ...p, ...m.patch }, ctx) : p)) };
+    case 'plan.share':
+      return { ...d, plans: d.plans.map((p) => (p.id === m.id ? touch({ ...p, shares: withShare(p.shares, m.who, m.pct) }, ctx) : p)) };
     case 'plan.delete': {
       const ids = new Set(m.ids);
       return { ...d, plans: d.plans.filter((p) => !ids.has(p.id)) };

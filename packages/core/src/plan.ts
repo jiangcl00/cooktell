@@ -270,11 +270,16 @@ export interface Cooking {
 export function pairCooking(cooked: readonly CookEntry[], plans: readonly PlanItem[]): Cooking[] {
   const rows: Cooking[] = cooked.map((entry) => ({ day: todayStr(new Date(tsMs(entry.cooked_at))), at: tsMs(entry.cooked_at), entry, plan: null }));
   const logged = [...rows];
-  for (const plan of plans) {
-    if (!plan.done) continue;
-    const same = logged.findIndex((r) => r.entry!.recipe_id === plan.recipe_id && (r.day === plan.day || Math.abs(r.at - tsMs(plan.updated_at)) < SAME_COOKING_MS));
-    if (same >= 0) logged.splice(same, 1)[0].plan = plan;
-    else rows.push({ day: plan.day, at: 0, entry: null, plan });
+  const pair = (plan: PlanItem, same: (r: Cooking) => boolean) => {
+    const i = logged.findIndex((r) => r.entry!.recipe_id === plan.recipe_id && same(r));
+    if (i >= 0) logged.splice(i, 1)[0].plan = plan;
+    return i >= 0;
+  };
+  const left = plans.filter((p) => p.done && !pair(p, (r) => r.day === p.day || Math.abs(r.at - tsMs(p.updated_at)) < SAME_COOKING_MS));
+  for (const plan of left) {
+    // who ate how much is said later, and changes updated_at: then a cooking some days off is the same one
+    if (plan.shares && pair(plan, (r) => r.day >= addDays(plan.day, -7) && r.day <= addDays(plan.day, 7))) continue;
+    rows.push({ day: plan.day, at: 0, entry: null, plan });
   }
   return rows;
 }

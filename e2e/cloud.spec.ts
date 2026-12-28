@@ -617,3 +617,29 @@ test('someone in another family still starts with the one they created', async (
   await signIn(other, email);
   await expect(other.locator('.family-name')).toContainText('自己家');
 });
+
+test('both say how much of a dish they ate, and see the same', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  const open = async (p: Page) => {
+    await tab(p, '家庭');
+    await p.getByText('显示每道菜的营养').click();
+    await tab(p, '菜单');
+  };
+  await open(mum);
+  await open(dad);
+  await mum.locator('.agenda-day').first().getByRole('button', { name: /加菜/ }).click();
+  await sheet(mum).getByRole('button', { name: '午餐' }).click();
+  await sheet(mum).getByRole('button', { name: /番茄炒蛋/ }).click();
+  for (const p of [mum, dad]) {
+    await expect(p.locator('.meal-head')).toHaveText(['午餐']);
+    await p.locator('.day-intake').first().click();
+  }
+  const part = (p: Page) => sheet(p).getByRole('group', { name: /「番茄炒蛋」/ });
+  await part(mum).getByRole('button', { name: '多一点' }).click();
+  await expect(part(mum)).toContainText('60%');
+  await expect(part(dad)).toContainText('40%');
+  await part(dad).getByRole('button', { name: '少一点' }).click();
+  await expect(part(dad)).toContainText('30%');
+  await expect(part(mum)).toContainText('60%');
+  await expect(sheet(mum)).toContainText('剩 10%');
+});

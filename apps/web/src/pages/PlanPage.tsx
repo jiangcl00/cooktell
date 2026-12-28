@@ -1,5 +1,6 @@
 import {
   addDays,
+  byMeal,
   BUILTIN_RECIPES,
   ANIMAL_ADVICE,
   cookHistory,
@@ -24,6 +25,7 @@ import {
   visibleRecipes,
   type DayPortion,
   type FamilyState,
+  type Meal,
   type RecipeIngredient,
   type PlannedMeal,
   type PlanItem,
@@ -40,6 +42,7 @@ import { usePlanDrag } from '../planDrag';
 import { Plate } from '../plate';
 import { DishPicker } from './DishPicker';
 import { ANY_DISH, KindFilter, passes } from './KindFilter';
+import { MealChips } from './MealChips';
 import { DayIntakeSheet, IntakeLine } from './DayIntakeSheet';
 import { CookSheet, RecipeSheet, useCookLines, useCookNow } from './RecipeSheet';
 
@@ -253,34 +256,42 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
               <div className="agenda-body">
                 {!free && (
                   <ul className="agenda-meals">
-                    {meals.map((m) => (
-                      <MealRow
-                        key={m.plan.id}
-                        meal={m}
-                        lifted={drag?.id === m.plan.id}
-                        busy={busy}
-                        onOpen={() => setOpenId(m.plan.id)}
-                        onRemove={() => remove(m.plan)}
-                        onMove={() => setMovingId(m.plan.id)}
-                        onDeduct={() => void deduct(m.plan)}
-                      />
-                    ))}
-                    {done.map((p) => {
-                      const r = recipeOf(p.recipe_id);
-                      return (
-                        <li key={p.id} className="meal done" style={vt('meal', p.id)}>
-                          <span className="meal-main">
-                            <Plate recipe={r} size={40} />
-                            <span className="meal-text">
-                              <span className="meal-name">{titleOf(r)}</span>
-                            </span>
-                          </span>
-                          <span className="meal-status ok">
-                            <Icon name="check" size={13} /> {t('plan.done')}
-                          </span>
+                    {byMeal([...meals.map((due) => ({ plan: due.plan, due })), ...done.map((plan) => ({ plan, due: null }))], (x) => x.plan.meal).flatMap(({ meal, items }) => [
+                      meal && (
+                        <li key={meal} className="meal-head">
+                          {t(`meal.${meal}`)}
                         </li>
-                      );
-                    })}
+                      ),
+                      ...items.map(({ plan: p, due }) => {
+                        if (due)
+                          return (
+                            <MealRow
+                              key={p.id}
+                              meal={due}
+                              lifted={drag?.id === p.id}
+                              busy={busy}
+                              onOpen={() => setOpenId(p.id)}
+                              onRemove={() => remove(p)}
+                              onMove={() => setMovingId(p.id)}
+                              onDeduct={() => void deduct(p)}
+                            />
+                          );
+                        const r = recipeOf(p.recipe_id);
+                        return (
+                          <li key={p.id} className="meal done" style={vt('meal', p.id)}>
+                            <span className="meal-main">
+                              <Plate recipe={r} size={40} />
+                              <span className="meal-text">
+                                <span className="meal-name">{titleOf(r)}</span>
+                              </span>
+                            </span>
+                            <span className="meal-status ok">
+                              <Icon name="check" size={13} /> {t('plan.done')}
+                            </span>
+                          </li>
+                        );
+                      }),
+                    ])}
                   </ul>
                 )}
                 {portion?.much && (
@@ -535,6 +546,9 @@ function MealRow({
   );
 }
 
+/** whoever plans several dinners in a row says so once */
+let lastMeal: Meal | null = null;
+
 /** Choose a dish for a day; cookable ones first. */
 function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
   const s = useFamily();
@@ -563,6 +577,8 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
     : pool;
   const label = dayLabel(lang, day, today);
   const [lucky, setLucky] = useState(false);
+  const [meal, setMealState] = useState(lastMeal);
+  const setMeal = (m: Meal | null) => setMealState((lastMeal = m));
 
   // the picker skips dishes already on this week's plan, unless that leaves too little to pick from
   const pickPool = useMemo(() => {
@@ -574,13 +590,14 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
   }, [pool, s.plans, today]);
 
   async function pick(r: Recipe) {
-    if (!(await run({ t: 'plan.add', items: [{ id: uuid(), day, recipe_id: r.id, servings: r.servings }] }))) return;
+    if (!(await run({ t: 'plan.add', items: [{ id: uuid(), day, recipe_id: r.id, servings: r.servings, ...(meal && { meal }) }] }))) return;
     toast(t('plan.added', { day: label }));
     onClose();
   }
 
   return (
     <Sheet title={cap(t('plan.pickTitle', { day: label }))} onClose={onClose}>
+      <MealChips value={meal} onChange={setMeal} />
       {pickPool.length >= 2 && !needle && (
         <button className="pick-me" onClick={() => setLucky(true)}>
           <Icon name="shuffle" size={18} />

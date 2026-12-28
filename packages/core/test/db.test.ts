@@ -343,3 +343,19 @@ describe('removing a member (0008)', () => {
     await as(U3, `delete from public.family_members where family_id = $1 and user_id = $2`, [fam.id, U3]); // the last one out
   });
 });
+
+describe('meals and shares (0009)', () => {
+  it('two people can say what they ate, one after the other, and nobody else can', async () => {
+    const [fam] = await as<{ id: string; invite_code: string }>(U1, `select * from public.create_family('六', '甲')`);
+    await as(U2, `select * from public.join_family($1, '乙')`, [fam.invite_code]);
+    const [p] = await as<{ id: string }>(U1, `insert into public.meal_plans (family_id, day, recipe_id, meal) values ($1, '2026-12-27', 'x', 'lunch') returning id`, [fam.id]);
+    const share = (u: string | null, who: string, pct: number | null) => as<{ shares: unknown }>(u, `select * from public.set_plan_share($1, $2, $3)`, [p.id, who, pct]);
+    await share(U1, U1, 60);
+    expect((await share(U2, U2, 10))[0].shares).toEqual({ [U1]: 60, [U2]: 10 });
+    expect((await share(U1, U1, null))[0].shares).toEqual({ [U2]: 10 });
+    expect(await share(U3, U3, 50)).toHaveLength(0);
+    await expect(share(null, U1, 50)).rejects.toThrow(/permission denied/);
+    await expect(share(U1, U1, 101)).rejects.toThrow(/not a share/);
+    await expect(as(U1, `update public.meal_plans set meal = 'brunch' where id = $1`, [p.id])).rejects.toThrow(/check constraint/);
+  });
+});

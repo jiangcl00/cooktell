@@ -40,6 +40,7 @@ import { Icon, Sheet, useFeedback } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
 import { Plate } from '../plate';
 import { CookMode, cookProgress } from './CookMode';
+import { MealChips } from './MealChips';
 import { NutrientSheet } from './NutrientSheet';
 
 const PLAN_CHIP_DAYS = 7;
@@ -296,6 +297,13 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
       )}
 
       {onAdd && <p className="muted small">{t('explore.hint')}</p>}
+
+      {plan && (
+        <div className="plan-chips">
+          <span className="small muted">{t('meal.title')}</span>
+          <MealChips value={plan.meal ?? null} onChange={(meal) => void run({ t: 'plan.update', id: plan.id, patch: { meal } })} />
+        </div>
+      )}
 
       {!onAdd && (
         <div className="plan-chips">

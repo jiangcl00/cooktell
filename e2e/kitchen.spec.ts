@@ -593,3 +593,49 @@ test('health mode says what each day comes to', async ({ app }) => {
     await app.screenshot({ path: `${process.env.SHOTS}/intake2.png` });
   }
 });
+
+test('the menu by meal, and how much of a dish each one ate', async ({ app }) => {
+  await tab(app, '家庭');
+  await app.getByText('显示每道菜的营养').click();
+  await tab(app, '菜单');
+  const today = app.locator('.agenda-day.today');
+  await expect(today.locator('.meal-head')).toHaveCount(0);
+  await today.getByRole('button', { name: /加菜/ }).click();
+  await sheet(app).getByRole('button', { name: '晚餐' }).click();
+  await sheet(app).getByRole('button', { name: /土豆炖牛肉/ }).click();
+  await expect(today.locator('.meal-head')).toHaveText(['晚餐']);
+  await today.locator('.meal-main', { hasText: '番茄炒蛋' }).click();
+  await sheet(app).getByRole('button', { name: '早餐' }).click();
+  await close(app);
+  await expect(today.locator('.meal-head')).toHaveText(['早餐', '晚餐']);
+
+  await today.locator('.day-intake').click();
+  const eggs = sheet(app).getByRole('group', { name: /「番茄炒蛋」/ });
+  await expect(eggs).toContainText('50%');
+  await eggs.getByRole('button', { name: '多一点' }).click();
+  await eggs.getByRole('button', { name: '多一点' }).click();
+  await expect(eggs).toContainText('70%');
+  await sheet(app).getByRole('button', { name: '家人 2' }).click();
+  await expect(eggs).toContainText('30%');
+  await sheet(app).getByRole('button', { name: '加客人' }).click();
+  await expect(sheet(app).getByRole('button', { name: '客人 1' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(eggs).toContainText('15%');
+  if (process.env.SHOTS) {
+    await app.waitForTimeout(600);
+    await app.screenshot({ path: `${process.env.SHOTS}/share1.png` });
+    await app.setViewportSize({ width: 320, height: 640 });
+    await app.screenshot({ path: `${process.env.SHOTS}/share320.png` });
+    await app.setViewportSize({ width: 390, height: 844 });
+  }
+  await sheet(app).getByRole('button', { name: '这天都改回平分' }).click();
+  await expect(eggs).toContainText('33%');
+  await app.getByRole('button', { name: '撤销' }).click();
+  await expect(eggs).toContainText('15%');
+  await close(app);
+  await expect(today.locator('.day-intake')).toContainText('我至少');
+  await expect(today.locator('.agenda-people')).toContainText('3 人吃');
+  if (process.env.SHOTS) {
+    await app.waitForTimeout(600);
+    await app.screenshot({ path: `${process.env.SHOTS}/share2.png` });
+  }
+});

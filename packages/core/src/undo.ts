@@ -51,7 +51,7 @@ export function restorePlans(plans: PlanItem[], newId: () => string): Mutation[]
   return [
     {
       t: 'plan.add',
-      items: rows.map(({ was, id }) => ({ id, day: was.day, recipe_id: was.recipe_id, servings: was.servings, note: was.note })),
+      items: rows.map(({ was, id }) => ({ id, day: was.day, recipe_id: was.recipe_id, servings: was.servings, note: was.note, ...(was.meal && { meal: was.meal }), ...(was.shares && { shares: was.shares }) })),
     },
     ...rows.filter((r) => r.was.done).map((r): Mutation => ({ t: 'plan.update', id: r.id, patch: { done: true } })),
   ];

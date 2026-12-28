@@ -4900,3 +4900,30 @@ body:has(.pick-bar) .toast {
 .day-nav .icon-btn:first-child svg {
   transform: rotate(180deg);
 }
+
+/* which meal of the day */
+.meal-head {
+  padding: 10px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.meal-head:first-child {
+  padding-top: 0;
+}
+
+.meal-chips .chip,
+.eaters .chip {
+  min-height: 36px;
+  padding: 0 14px;
+}
+
+.stepper.share {
+  flex: none;
+}
+
+.stepper.share span {
+  min-width: 42px;
+  font-variant-numeric: tabular-nums;
+}

@@ -96,6 +96,8 @@ export function normPlan(r: any): PlanItem {
     servings: Number(r.servings ?? 2),
     done: !!r.done,
     note: r.note ?? null,
+    meal: r.meal ?? null,
+    shares: r.shares ?? null,
     created_at: r.created_at,
     updated_at: r.updated_at,
     updated_by: r.updated_by ?? null,
@@ -837,6 +839,11 @@ export class SupabaseFamilyRepo implements FamilyRepo {
       case 'plan.update': {
         const rows = await this.request((s) => sb.from('meal_plans').update(m.patch).eq('id', m.id).select().abortSignal(s));
         this.upsertRows('plans', rows ?? []);
+        return;
+      }
+      case 'plan.share': {
+        const rows = await this.request((s) => sb.rpc('set_plan_share', { p_plan: m.id, p_who: m.who, p_pct: m.pct }).abortSignal(s));
+        this.upsertRows('plans', (rows ?? []) as any[]);
         return;
       }
       case 'plan.delete': {

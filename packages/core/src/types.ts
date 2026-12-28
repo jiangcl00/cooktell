@@ -77,6 +77,8 @@ export interface Recipe {
   updated_by?: string | null;
 }
 
+export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
 /** A row of public.meal_plans: a dish the family means to cook on a given day */
 export interface PlanItem {
   id: string;
@@ -86,6 +88,10 @@ export interface PlanItem {
   servings: number;
   done: boolean;
   note: string | null;
+  /** which meal it is for; nothing = nobody said */
+  meal?: Meal | null;
+  /** how much of the dish each one ate, in percent, for whom it was said; see splitDish */
+  shares?: Record<string, number> | null;
   created_at: string;
   updated_at: string;
   updated_by: string | null;

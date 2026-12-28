@@ -4589,6 +4589,11 @@ button.chip:active,
   padding: 0;
 }
 
+.sheet.full.scroll .sheet-body {
+  overflow-y: auto;
+  padding: 6px 20px 20px;
+}
+
 .quick-cols {
   flex: 1;
   min-height: 0;
@@ -4866,4 +4871,32 @@ body:has(.pick-bar) .toast {
   flex-wrap: wrap;
   align-items: center;
   min-height: 36px;
+}
+
+/* health mode: what a day comes to */
+.day-intake {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.day-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -12px;
+}
+
+.day-nav .icon-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.day-nav .icon-btn:first-child svg {
+  transform: rotate(180deg);
 }

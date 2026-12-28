@@ -215,7 +215,7 @@ export function Sheet({
   footer?: ReactNode;
   actions?: ReactNode;
   /** as tall as a sheet gets, whatever is in it: for one whose contents are switched */
-  full?: boolean;
+  full?: boolean | 'scroll';
 }) {
   const { t } = useI18n();
   const sheet = useRef<HTMLDivElement>(null);
@@ -257,7 +257,7 @@ export function Sheet({
 
   return createPortal(
     <div ref={backdrop} className="sheet-backdrop" onClick={close}>
-      <div ref={sheet} className={full ? 'sheet full' : 'sheet'} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div ref={sheet} className={full ? `sheet full${full === 'scroll' ? ' scroll' : ''}` : 'sheet'} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-grip" aria-hidden="true" {...drag} />
         <div className="sheet-head" {...drag}>
           <h2>{title}</h2>

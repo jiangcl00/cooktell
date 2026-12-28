@@ -40,6 +40,7 @@ import { usePlanDrag } from '../planDrag';
 import { Plate } from '../plate';
 import { DishPicker } from './DishPicker';
 import { ANY_DISH, KindFilter, passes } from './KindFilter';
+import { DayIntakeSheet, IntakeLine } from './DayIntakeSheet';
 import { CookSheet, RecipeSheet, useCookLines, useCookNow } from './RecipeSheet';
 
 export const PLAN_DAYS = 7;
@@ -85,6 +86,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
   const [picking, setPicking] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const history = useMemo(() => cookHistory(s.cooked, s.plans, today), [s.cooked, s.plans, today]);
+  const [eating, setEating] = useState<string | null>(null);
   const [counting, setCounting] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [cookingId, setCookingId] = useState<string | null>(null);
@@ -290,6 +292,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
                 {day === today && meals.length > 0 && portion && (
                   <BalanceTip lacking={lackingGroups(s.plans.filter((p) => p.day === day), recipes, portion.people)} day={day} />
                 )}
+                {!free && <IntakeLine day={day} onOpen={() => setEating(day)} />}
                 <div className="agenda-foot">
                   <button className="agenda-add" onClick={() => setPicking(day)} aria-label={`${label} · ${t('plan.addDish')}`}>
                     <Icon name="plus" size={15} /> {t('plan.addDish')}
@@ -330,6 +333,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
           </div>
         </Sheet>
       )}
+      {eating && <DayIntakeSheet key={eating} day={eating} onClose={() => setEating(null)} />}
       {counting && <PortionSheet key={counting} day={counting} portion={portionOf(counting)} onClose={() => setCounting(null)} />}
       {picking && <RecipePicker key={picking} day={picking} onClose={() => setPicking(null)} />}
     </div>
@@ -343,6 +347,7 @@ function HistorySheet({ history, onClose }: { history: ReturnType<typeof cookHis
   const today = useToday();
   const recipes = useAllRecipes();
   const [open, setOpen] = useState<Recipe | null>(null);
+  const [eating, setEating] = useState<string | null>(null);
   return (
     <Sheet title={t('history.title')} onClose={onClose}>
       {history.map(({ day, dishes }) => (
@@ -366,8 +371,10 @@ function HistorySheet({ history, onClose }: { history: ReturnType<typeof cookHis
               );
             })}
           </ul>
+          <IntakeLine day={day} onOpen={() => setEating(day)} />
         </section>
       ))}
+      {eating && <DayIntakeSheet key={eating} day={eating} onClose={() => setEating(null)} />}
       {open && <RecipeSheet key={open.id} recipe={open} onClose={() => setOpen(null)} />}
     </Sheet>
   );

@@ -19,6 +19,7 @@ export * from './balance';
 export * from './packs';
 export * from './plan';
 export * from './portion';
+export * from './intake';
 export * from './undo';
 export * from './move';
 export * from './timers';

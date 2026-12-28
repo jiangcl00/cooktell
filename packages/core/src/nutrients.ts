@@ -9,6 +9,7 @@ import { convert } from './units';
 /** in the order of the columns of PER_100G */
 const COLUMNS = ['kcal', 'protein', 'fat', 'carb', 'sugar', 'starch', 'fiber', 'cholesterol', 'calcium', 'iron'] as const;
 export type NutrientKey = (typeof COLUMNS)[number];
+export const NUTRIENT_KEYS: readonly NutrientKey[] = COLUMNS;
 
 /** always shown when health mode is on */
 export const MAIN_NUTRIENTS: readonly NutrientKey[] = ['kcal', 'sugar', 'protein', 'starch'];

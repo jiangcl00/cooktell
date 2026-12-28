@@ -556,3 +556,40 @@ test('says which food has no recipe of our own yet, and writes one', async ({ ap
   await expect(sheet(app)).toContainText('还没写过菜谱的食材');
   await expect(broccoli).toHaveCount(0);
 });
+
+test('health mode says what each day comes to', async ({ app }) => {
+  await tab(app, '菜单');
+  const today = app.locator('.agenda-day.today');
+  await expect(today.locator('.day-intake')).toHaveCount(0);
+  await tab(app, '家庭');
+  await app.getByText('显示每道菜的营养').click();
+  await tab(app, '菜单');
+  await today.locator('.day-intake').click();
+  const row = sheet(app).getByRole('row', { name: /^热量 / });
+  await expect(row).toContainText(/\d+ 千卡\s*\d+ 千卡/);
+  await expect(sheet(app).locator('.day-nav')).toContainText('今天');
+  await expect(sheet(app).getByRole('button', { name: /番茄炒蛋/ })).toBeVisible();
+  // a long day scrolls to its end
+  await app.setViewportSize({ width: 320, height: 480 });
+  await sheet(app).getByText(/^按生食材估算/).scrollIntoViewIfNeeded();
+  await expect(sheet(app).getByText(/^按生食材估算/)).toBeInViewport({ ratio: 1 });
+  await app.setViewportSize({ width: 390, height: 844 });
+  // the days before are a tap away, and the arrows stay where they are
+  const prev = sheet(app).getByRole('button', { name: '前一天' });
+  await prev.click(); // waits until the sheet has stopped moving
+  await expect(sheet(app).locator('.day-nav')).toContainText('昨天');
+  await sheet(app).getByRole('button', { name: '后一天' }).click();
+  await expect(sheet(app).locator('.day-nav')).toContainText('今天');
+  const was = await prev.boundingBox();
+  await prev.click();
+  await expect(sheet(app).locator('.day-nav')).toContainText('昨天');
+  expect(await prev.boundingBox()).toEqual(was);
+  if (process.env.SHOTS) {
+    await sheet(app).getByRole('button', { name: '后一天' }).click();
+    await app.waitForTimeout(600);
+    await app.screenshot({ path: `${process.env.SHOTS}/intake1.png` });
+    await close(app);
+    await app.waitForTimeout(600);
+    await app.screenshot({ path: `${process.env.SHOTS}/intake2.png` });
+  }
+});

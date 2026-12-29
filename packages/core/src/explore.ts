@@ -3,6 +3,7 @@ import { isSeasoningLine, rankRecipes, type LineMatch, type MatchOptions, type R
 import { POOL_PREFIX, POOL_RECIPES } from './pool';
 import { recipeSteps, recipeTitle, usesAvoided } from './recipes';
 import type { RecipeInput } from './repo/mutations';
+import { SHARED_PREFIX, type SharedRecipe } from './shared';
 import type { FamilySettings, InventoryItem, Lang, Recipe } from './types';
 
 /*
@@ -26,12 +27,18 @@ export function fromPool(recipe: Recipe, lang: Lang, id: string): RecipeInput {
 }
 
 /** pool id → the family's own copy; a dish they had written themselves under the same name counts too */
-export function takenFromPool(own: readonly Recipe[]): Map<string, Recipe> {
-  const byNote = new Map(own.filter((r) => r.note?.startsWith(POOL_PREFIX)).map((r) => [r.note!, r]));
+export function takenFromPool(own: readonly Recipe[], shared: readonly SharedRecipe[] = []): Map<string, Recipe> {
+  const byNote = new Map(own.filter((r) => r.note?.startsWith(POOL_PREFIX) || r.note?.startsWith(SHARED_PREFIX)).map((r) => [r.note!, r]));
   const byTitle = new Map(own.map((r) => [r.title.trim().toLowerCase(), r]));
   const out = new Map<string, Recipe>();
   for (const p of POOL_RECIPES) {
     const mine = byNote.get(p.id) ?? byTitle.get(p.title) ?? byTitle.get((p.title_en ?? '').toLowerCase());
+    if (mine) out.set(p.id, mine);
+  }
+  // of what people shared, only what came from this family is theirs already: the same name may well be another dish
+  const byId = new Map(own.map((r) => [r.id, r]));
+  for (const p of shared) {
+    const mine = byNote.get(p.id) ?? (p.origin ? byId.get(p.origin) : undefined);
     if (mine) out.set(p.id, mine);
   }
   return out;
@@ -53,9 +60,10 @@ export interface Found {
 
 const GROUPS: ExploreGroup[] = ['now', 'near', 'more'];
 
-export function explorePool(inventory: InventoryItem[], settings: Pick<FamilySettings, 'avoid'>, opts: MatchOptions): Found[] {
+/** `shared`: what people published, next to the dishes that come with the app */
+export function explorePool(inventory: InventoryItem[], settings: Pick<FamilySettings, 'avoid'>, opts: MatchOptions, shared: readonly Recipe[] = []): Found[] {
   const found = rankRecipes(
-    POOL_RECIPES.filter((r) => !usesAvoided(r, settings.avoid)),
+    [...POOL_RECIPES, ...shared].filter((r) => !usesAvoided(r, settings.avoid)),
     inventory,
     opts,
   ).map((match): Found => {

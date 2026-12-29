@@ -11,6 +11,7 @@ import { outlookOf, PlanPage } from './pages/PlanPage';
 import { ShoppingPage } from './pages/ShoppingPage';
 import { clearWelcome, isBlank, markWelcome, pendingWelcome, Welcome } from './pages/Welcome';
 import { RepoProvider, useFamilyState, useToday } from './store';
+import { SharedProvider, useSharedState } from './shared';
 import { startTips, stopTips, Tips } from './tips';
 import { Icon, layerOpen, useFeedback } from './ui';
 
@@ -82,6 +83,7 @@ export function Splash({ children }: { children?: ReactNode }) {
 
 export function Shell({ repo, account }: { repo: FamilyRepo; account: Account }) {
   const s = useFamilyState(repo);
+  const shared = useSharedState(account.mode === 'cloud' ? account.sb : null, account.mode === 'cloud' ? account.userId : null);
   // before the pages render, so every name on them is already the family's own
   setNicknames(settingsOf(s.family).nicknames);
   setAliases(settingsOf(s.family).aliases);
@@ -201,60 +203,62 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   const toBuy = s.shopping.filter((i) => !i.checked).length;
   const expiring = s.inventory.filter((i) => i.quantity > 0 && ['expired', 'today', 'soon'].includes(expiryState(i, today, 2).state)).length;
   const planMissing = outlookOf(s, today).meals.filter((m) => m.status === 'missing').length;
-  const badges: Partial<Record<Tab, number>> = { shopping: toBuy, inventory: expiring, plan: planMissing };
+  const badges: Partial<Record<Tab, number>> = { shopping: toBuy, inventory: expiring, plan: planMissing, family: shared.waiting ?? 0 };
 
   return (
     <RepoProvider repo={repo}>
-      <div className="app">
-        <header className="topbar">
-          <div className="brand-text">
-            <span className="family-name">
-              {dateLine(lang, today)}
-              {s.family && ` · ${familyLabel(s.family, s.userId)}`}
-            </span>
-            <h1 className="page-title">{t(TITLES[tab])}</h1>
-          </div>
-          <ConnectionPill s={s} />
-          {/* the local demo has nowhere to send feedback; in development it is shown there to work on it */}
-          {(account.mode === 'cloud' || import.meta.env.DEV) && (
-            <button className="topbar-fb" onClick={() => setWriting(true)} aria-label={t('fb.title')} title={t('fb.title')}>
-              <Icon name="message" size={17} />
-              <span>{t('fb.button')}</span>
-            </button>
-          )}
-        </header>
-        {writing && <FeedbackSheet sb={account.mode === 'cloud' ? account.sb : null} page={tab} onClose={() => setWriting(false)} />}
-        <main>
-          {newHere && tab !== 'family' && <GuideBanner onStart={() => s.family && setWelcome({ id: s.family.id, kind: 'create' })} onClose={toured} />}
-          {!newHere && tab === 'cook' && s.inventory.length > 0 && <InstallBanner account={account.mode === 'cloud'} />}
-          {tab === 'cook' && <CookPage goPantry={() => setTab('inventory')} others={others} />}
-          {tab === 'plan' && <PlanPage goShopping={() => setTab('shopping')} />}
-          {tab === 'inventory' && <InventoryPage />}
-          {tab === 'shopping' && <ShoppingPage goCook={() => setTab('cook')} />}
-          {tab === 'family' && <FamilyPage account={account} replayWelcome={() => s.family && setWelcome({ id: s.family.id, kind: 'create' })} />}
-        </main>
-        <nav className="tabbar" aria-label="main" style={{ ['--n' as string]: TABS.length, ['--i' as string]: TABS.indexOf(tab) }}>
-          <span className="tab-indicator" aria-hidden="true" />
-          {TABS.map((k) => (
-            <button
-              key={k}
-              className={k === tab ? 'on' : ''}
-              onClick={() => setTab(k)}
-              aria-current={k === tab ? 'page' : undefined}
-              aria-keyshortcuts={String(TABS.indexOf(k) + 1)}
-              title={`${t(`tab.${k}`)} (${TABS.indexOf(k) + 1})`}
-            >
-              <span className="tab-icon">
-                <Icon name={ICONS[k]} size={24} />
-                {!!badges[k] && <span className={`tab-badge ${WARN_BADGE.has(k) ? 'warn' : ''}`}>{badges[k]}</span>}
-                {k === 'family' && unseen > 0 && <span className="tab-badge tab-dot" aria-hidden="true" />}
+      <SharedProvider value={shared}>
+        <div className="app">
+          <header className="topbar">
+            <div className="brand-text">
+              <span className="family-name">
+                {dateLine(lang, today)}
+                {s.family && ` · ${familyLabel(s.family, s.userId)}`}
               </span>
-              <span>{t(`tab.${k}`)}</span>
-            </button>
-          ))}
-        </nav>
-        <Tips key={tab} page={tab} />
-      </div>
+              <h1 className="page-title">{t(TITLES[tab])}</h1>
+            </div>
+            <ConnectionPill s={s} />
+            {/* the local demo has nowhere to send feedback; in development it is shown there to work on it */}
+            {(account.mode === 'cloud' || import.meta.env.DEV) && (
+              <button className="topbar-fb" onClick={() => setWriting(true)} aria-label={t('fb.title')} title={t('fb.title')}>
+                <Icon name="message" size={17} />
+                <span>{t('fb.button')}</span>
+              </button>
+            )}
+          </header>
+          {writing && <FeedbackSheet sb={account.mode === 'cloud' ? account.sb : null} page={tab} onClose={() => setWriting(false)} />}
+          <main>
+            {newHere && tab !== 'family' && <GuideBanner onStart={() => s.family && setWelcome({ id: s.family.id, kind: 'create' })} onClose={toured} />}
+            {!newHere && tab === 'cook' && s.inventory.length > 0 && <InstallBanner account={account.mode === 'cloud'} />}
+            {tab === 'cook' && <CookPage goPantry={() => setTab('inventory')} others={others} />}
+            {tab === 'plan' && <PlanPage goShopping={() => setTab('shopping')} />}
+            {tab === 'inventory' && <InventoryPage />}
+            {tab === 'shopping' && <ShoppingPage goCook={() => setTab('cook')} />}
+            {tab === 'family' && <FamilyPage account={account} replayWelcome={() => s.family && setWelcome({ id: s.family.id, kind: 'create' })} />}
+          </main>
+          <nav className="tabbar" aria-label="main" style={{ ['--n' as string]: TABS.length, ['--i' as string]: TABS.indexOf(tab) }}>
+            <span className="tab-indicator" aria-hidden="true" />
+            {TABS.map((k) => (
+              <button
+                key={k}
+                className={k === tab ? 'on' : ''}
+                onClick={() => setTab(k)}
+                aria-current={k === tab ? 'page' : undefined}
+                aria-keyshortcuts={String(TABS.indexOf(k) + 1)}
+                title={`${t(`tab.${k}`)} (${TABS.indexOf(k) + 1})`}
+              >
+                <span className="tab-icon">
+                  <Icon name={ICONS[k]} size={24} />
+                  {!!badges[k] && <span className={`tab-badge ${WARN_BADGE.has(k) ? 'warn' : ''}`}>{badges[k]}</span>}
+                  {k === 'family' && !badges.family && unseen > 0 && <span className="tab-badge tab-dot" aria-hidden="true" />}
+                </span>
+                <span>{t(`tab.${k}`)}</span>
+              </button>
+            ))}
+          </nav>
+          <Tips key={tab} page={tab} />
+        </div>
+      </SharedProvider>
     </RepoProvider>
   );
 }

@@ -5,6 +5,7 @@
  *
  * Only what the app uses is here. It cannot tell whether the real project is set up correctly.
  * The "mailbox" for the tests: GET /test/code?email=… returns the last code sent to that address.
+ * GET /test/admin?email=… makes that person an admin, which the app itself cannot do.
  */
 import { PGlite } from '@electric-sql/pglite';
 import { createHash, randomInt, randomUUID } from 'node:crypto';
@@ -307,6 +308,10 @@ const server = createServer(async (req, res) => {
     const body = text ? JSON.parse(text) : undefined;
     const [, area, , what, name] = url.pathname.split('/');
     if (url.pathname === '/test/code') return answer(200, codes.get(url.searchParams.get('email')) ?? null);
+    if (url.pathname === '/test/admin') {
+      await db.query('insert into public.app_admins (user_id) select id from auth.users where email = $1', [url.searchParams.get('email')]);
+      return answer(200, null);
+    }
     if (area === 'auth') {
       const r = await auth(what, body);
       return answer(r.status, r.body);

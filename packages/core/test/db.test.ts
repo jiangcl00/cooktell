@@ -359,3 +359,100 @@ describe('meals and shares (0009)', () => {
     await expect(as(U1, `update public.meal_plans set meal = 'brunch' where id = $1`, [p.id])).rejects.toThrow(/check constraint/);
   });
 });
+
+describe('recipes shared to Explore (0010)', () => {
+  const content = (title: string, extra: object = {}) => ({
+    title, servings: 2, minutes: 10, tags: ['quick'], steps: ['炒熟'], ingredients: [{ key: 'egg', name: '鸡蛋', qty: 2, unit: 'pcs' }], ...extra,
+  });
+  const S1 = 'aaaaaaaa-0000-4000-8000-000000000001';
+  const S2 = 'aaaaaaaa-0000-4000-8000-000000000002';
+  let recipe = '';
+  const share = (u: string | null, id: string, body: object, byline: string | null = null, r = recipe) =>
+    as(u, `select public.share_recipe($1, $2, $3, $4)`, [id, r, byline, JSON.stringify(body)]);
+  const json = async <T = Record<string, unknown>>(u: string | null, call: string, params: unknown[] = []) =>
+    (await as<{ j: T[] }>(u, `select public.${call} j`, params))[0].j;
+  const review = async (u: string, id: string, version: number, publish: boolean, reason: string | null = null, body: object | null = null) =>
+    (await as<{ ok: boolean }>(u, `select public.review_recipe($1, $2, $3, $4, $5) ok`, [id, version, publish, reason, body && JSON.stringify(body)]))[0].ok;
+
+  // U1 and U2 share a family, U3 is a stranger and the admin
+  beforeAll(async () => {
+    const [fam] = await as<{ id: string; invite_code: string }>(U1, `select * from public.create_family('七', '甲')`);
+    await as(U2, `select * from public.join_family($1, '乙')`, [fam.invite_code]);
+    await as(U3, `select * from public.create_family('八', '丙')`);
+    recipe = (await as<{ id: string }>(U1, `insert into public.recipes (family_id, title) values ($1, '蛋') returning id`, [fam.id]))[0].id;
+    await db.query(`insert into public.app_admins (user_id) values ($1)`, [U3]);
+  });
+
+  it('is seen by nobody but the author and the admins until it is published', async () => {
+    await expect(share(U3, S1, content('偷来的'))).rejects.toThrow(/not your recipe/);
+    await expect(share(null, S1, content('x'))).rejects.toThrow(/permission denied/);
+    await share(U1, S1, content('蒸蛋', { family_id: 'secret', note: 'private' }), ' 甲 ');
+    expect(await json(U2, 'explore_recipes()')).toEqual([]);
+    expect(await json(U2, 'my_shared_recipes()')).toEqual([]);
+    expect(await json(U1, 'my_shared_recipes()')).toMatchObject([{ id: S1, recipe_id: recipe, byline: '甲', status: 'pending' }]);
+    await expect(share(U2, S2, content('蒸蛋'))).rejects.toThrow(/already shared by the family/);
+
+    for (const u of [U1, U3]) {
+      await expect(as(u, `select * from public.shared_recipes`)).rejects.toThrow(/permission denied/);
+      await expect(as(u, `select * from public.shared_reports`)).rejects.toThrow(/permission denied/);
+      await expect(as(u, `insert into public.app_admins (user_id) values ($1)`, [u])).rejects.toThrow(/permission denied/);
+    }
+    // not an admin
+    await expect(json(U1, 'admin_shared_recipes()')).rejects.toThrow(/admins only/);
+    await expect(review(U1, S1, 1, true)).rejects.toThrow(/admins only/);
+    expect(await as(U1, `select public.admin_waiting() n, public.is_app_admin() a`)).toEqual([{ n: null, a: false }]);
+
+    const [waiting] = await json(U3, 'admin_shared_recipes()');
+    expect(waiting).toMatchObject({ id: S1, version: 1, reports: [], content: content('蒸蛋') });
+    expect(waiting.content).not.toHaveProperty('note');
+    expect(waiting).not.toHaveProperty('author');
+    expect(await as(U3, `select public.admin_waiting() n`)).toEqual([{ n: 1 }]);
+  });
+
+  it('is published only in the version the admin looked at', async () => {
+    await share(U1, S2, content('蒸水蛋')); // changed meanwhile; it stays the same submission
+    expect(await review(U3, S1, 1, true)).toBe(false);
+    expect(await json(U3, 'explore_recipes()')).toEqual([]);
+    await expect(review(U3, S1, 2, false, '  ')).rejects.toThrow(/say why/);
+    expect(await review(U3, S1, 2, true, null, content('水蒸蛋'))).toBe(true); // with a correction
+    expect(await review(U3, S1, 2, false, '重复')).toBe(false); // the other admin was too late
+    const seen = await json(U3, 'explore_recipes()');
+    expect(seen).toEqual([{ id: S1, byline: null, recipe_id: null, content: content('水蒸蛋') }]); // whose it is stays unsaid
+    expect(await json(U2, 'explore_recipes()')).toMatchObject([{ recipe_id: recipe }]);
+  });
+
+  it('can be reported, kept, taken down, offered again and taken back', async () => {
+    const report = (u: string, why: string) => as(u, `select public.report_recipe($1, $2)`, [S1, why]);
+    await report(U2, '抄来的');
+    await report(U2, '不安全'); // the same person again counts once
+    expect(await json(U3, 'admin_shared_recipes()')).toMatchObject([{ status: 'published', reports: ['不安全'], version: 3 }]);
+    expect(await as(U3, `select public.admin_waiting() n`)).toEqual([{ n: 1 }]);
+    expect(await review(U3, S1, 3, true)).toBe(true);
+    expect(await as(U3, `select public.admin_waiting() n`)).toEqual([{ n: 0 }]);
+
+    expect(await review(U3, S1, 4, false, '用量写错了')).toBe(true);
+    expect(await json(U2, 'explore_recipes()')).toEqual([]);
+    expect(await json(U1, 'my_shared_recipes()')).toMatchObject([{ status: 'returned', reason: '用量写错了' }]);
+    await share(U1, S1, content('蒸蛋'));
+    expect(await json(U1, 'my_shared_recipes()')).toMatchObject([{ status: 'pending', reason: null }]);
+
+    await as(U2, `select public.unshare_recipe($1)`, [S1]);
+    expect(await json(U1, 'my_shared_recipes()')).toHaveLength(1); // only the author can
+    await as(U1, `select public.unshare_recipe($1)`, [S1]);
+    expect(await json(U1, 'my_shared_recipes()')).toEqual([]);
+  });
+
+  it('refuses what is not a recipe, and too many at once', async () => {
+    const bad = [
+      {}, content(''), content('x', { servings: 0 }), content('x', { steps: [] }), content('x', { ingredients: [] }), content('x', { minutes: 'soon' }),
+      content('x', { steps: [{ html: 1 }] }), content('x', { ingredients: [{ name: 'a', unit: 'g', qty: 'much' }] }), content('x', { ingredients: ['egg'] }),
+      content('x', { steps: Array(50).fill('字'.repeat(1900)) }),
+    ];
+    for (const b of bad) await expect(share(U1, S1, b)).rejects.toThrow(/not a recipe/);
+    const [{ family_id }] = await as<{ family_id: string }>(U1, `select family_id from public.recipes where id = $1`, [recipe]);
+    const rows = await as<{ id: string }>(U1, `insert into public.recipes (family_id, title) select $1, 'r' || n from generate_series(1, 21) n returning id`, [family_id]);
+    for (const r of rows.slice(0, 20)) await share(U1, r.id, content('r'), null, r.id);
+    await expect(share(U1, S1, content('r'), null, rows[20].id)).rejects.toThrow(/too many waiting/);
+    await share(U1, rows[0].id, content('r again'), null, rows[0].id); // changing one that waits is fine
+  });
+});

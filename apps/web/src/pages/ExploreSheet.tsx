@@ -1,12 +1,14 @@
-import { explorePool, foodKey, fromPool, matchKeyOf, needsFood, normalizeName, takenFromPool, uuid, type ExploreGroup, type Found } from '@cooktell/core';
+import { explorePool, foodKey, fromPool, matchKeyOf, needsFood, normalizeName, SHARED_PREFIX, takenFromPool, uuid, type ExploreGroup, type Found } from '@cooktell/core';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { animated, haptic } from '../interact';
 import { Plate } from '../plate';
+import { useShared } from '../shared';
 import { useFamily, useRun, useSettings, useToday, useUndo } from '../store';
 import { Empty, Icon, Sheet } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
 import { RecipeSheet } from './RecipeSheet';
+import { MySharedSheet } from './ShareSheet';
 
 const GROUPS: ExploreGroup[] = ['now', 'near', 'more'];
 const TAGS = ['quick', 'veg', 'meat', 'seafood', 'spicy', 'soup', 'staple'] as const;
@@ -17,11 +19,12 @@ export function useExplore() {
   const s = useFamily();
   const today = useToday();
   const { avoid, assumeStaples, assumeAromatics, nicknames, aliases } = useSettings();
+  const { published } = useShared();
   const found = useMemo(
-    () => explorePool(s.inventory, { avoid }, { today, assumeStaples, assumeAromatics }),
-    [s.inventory, avoid, today, assumeStaples, assumeAromatics, nicknames, aliases],
+    () => explorePool(s.inventory, { avoid }, { today, assumeStaples, assumeAromatics }, published),
+    [published, s.inventory, avoid, today, assumeStaples, assumeAromatics, nicknames, aliases],
   );
-  const taken = useMemo(() => takenFromPool(s.recipes), [s.recipes]);
+  const taken = useMemo(() => takenFromPool(s.recipes, published), [s.recipes, published]);
   return { found, taken };
 }
 
@@ -37,6 +40,9 @@ export function ExploreSheet({ startSearch = '', food: startFood, onClose }: { s
   /** a dish of the pool, or the family's copy of one */
   const [openId, setOpenId] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
+  const { mine: offered } = useShared();
+  const [showMine, setShowMine] = useState(false);
+  const returned = offered?.filter((x) => x.status === 'returned').length ?? 0;
 
   // the food at home that the dishes here use, what has to go first in front
   const atHome = useMemo(() => {
@@ -86,7 +92,7 @@ export function ExploreSheet({ startSearch = '', food: startFood, onClose }: { s
           <span className="meal-text">
             <span className="item-name">{title(r)}</span>
             <span className="item-sub muted small">
-              {[r.minutes != null && t('cook.minutes', { n: r.minutes }), uses.length > 0 && t('explore.uses', { names: list(uses.slice(0, 3)) })].filter(Boolean).join(' · ')}
+              {[r.id.startsWith(SHARED_PREFIX) && t('explore.shared'), r.minutes != null && t('cook.minutes', { n: r.minutes }), uses.length > 0 && t('explore.uses', { names: list(uses.slice(0, 3)) })].filter(Boolean).join(' · ')}
               {f.group === 'near' && (
                 <>
                   {' · '}
@@ -156,6 +162,13 @@ export function ExploreSheet({ startSearch = '', food: startFood, onClose }: { s
       <button className="btn ghost wide" onClick={() => setWriting(true)}>
         <Icon name="edit" size={16} /> {t('explore.write')}
       </button>
+      {!!offered?.length && (
+        <button className="btn ghost wide" onClick={() => setShowMine(true)}>
+          <Icon name="share" size={16} /> {t(returned ? 'share.mineReturned' : 'share.mineN', { n: returned || offered.length })}
+        </button>
+      )}
+      {offered && <p className="muted small">{t('share.how')}</p>}
+      {showMine && <MySharedSheet recipes={s.recipes} onClose={() => setShowMine(false)} />}
 
       {own ? (
         <RecipeSheet key={own.id} recipe={own} onClose={() => setOpenId(null)} />

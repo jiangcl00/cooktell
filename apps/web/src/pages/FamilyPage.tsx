@@ -5,8 +5,10 @@ import { APP_VERSION, safeStorage } from '../config';
 import { useI18n } from '../i18n';
 import { InstallButton } from '../install';
 import { NewsButton } from '../news';
+import { useShared } from '../shared';
 import { useFamily, useRepo, useRun, useSettings } from '../store';
 import { Empty, Icon, Segmented, Sheet, Toggle, useFeedback } from '../ui';
+import { AdminSheet } from './AdminSheet';
 
 export type Account =
   | { mode: 'local'; reset(): void; signIn?: () => void }
@@ -87,6 +89,8 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
   const run = useRun();
   const settings = useSettings();
   const [watching, setWatching] = useState(false);
+  const { waiting } = useShared();
+  const [reviewing, setReviewing] = useState(false);
   const hiddenRecipes = settings.hiddenRecipes.map((id) => BUILTIN_RECIPES.find((r) => r.id === id)).filter((r) => r != null);
   const me = s.members.find((m) => m.user_id === s.userId);
   const [familyName, setFamilyName] = useState(s.family?.name ?? '');
@@ -187,6 +191,17 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
   return (
     <div className="page">
       <NewsButton card />
+      {account.mode === 'cloud' && waiting != null && (
+        <button className="pick-me quick-entry" onClick={() => setReviewing(true)}>
+          <Icon name="check" size={20} />
+          <span>
+            {t('admin.entry')}
+            <small>{waiting > 0 ? t('admin.waiting', { n: waiting }) : t('admin.nothing')}</small>
+          </span>
+          <Icon name="chevron" size={16} />
+        </button>
+      )}
+      {reviewing && account.mode === 'cloud' && <AdminSheet sb={account.sb} onClose={() => setReviewing(false)} />}
       {account.mode === 'local' && (
         <section className="card info">
           <h3>{t('fam.demoTitle')}</h3>

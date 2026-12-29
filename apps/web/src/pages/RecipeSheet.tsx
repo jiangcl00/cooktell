@@ -7,6 +7,7 @@ import {
   dishNutrients,
   indexInventory,
   isAvoided,
+  isOwnWork,
   isSeasoningLine,
   madeBy,
   matchRecipe,
@@ -17,6 +18,7 @@ import {
   planShoppingAdd,
   restorePlans,
   roundNutrient,
+  SHARED_PREFIX,
   stockLine,
   undoIntake,
   shownNutrients,
@@ -36,12 +38,14 @@ import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useFamily, useRun, useSettings, useToday, useUndo } from '../store';
 import { haptic } from '../interact';
+import { useShared } from '../shared';
 import { Icon, Sheet, useFeedback } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
 import { Plate } from '../plate';
 import { CookMode, cookProgress } from './CookMode';
 import { MealChips } from './MealChips';
 import { NutrientSheet } from './NutrientSheet';
+import { ReportSheet, ShareSheet } from './ShareSheet';
 
 const PLAN_CHIP_DAYS = 7;
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -62,6 +66,12 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
   const guideLabel = resumeAt > 0 ? t('cookMode.resume', { n: resumeAt }) : t('cookMode.start');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { mine, published } = useShared();
+  /** what became of it, when the user offered it for Explore */
+  const offered = mine?.find((x) => x.recipe_id === recipe.id);
+  const byline = published.find((r) => r.id === recipe.id)?.byline;
+  const [sharing, setSharing] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   const scale = servings / recipe.servings;
   const m = useMemo(
@@ -379,6 +389,29 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
       ) : (
         <p className="muted">{t('recipe.noSteps')}</p>
       )}
+
+      {onAdd && recipe.id.startsWith(SHARED_PREFIX) && (
+        <div className="row between from-user">
+          <span className="muted small">{t('explore.fromUser', { name: byline || t('share.anonymous') })}</span>
+          <button className="btn tiny ghost" onClick={() => setReporting(true)}>
+            {t('report.button')}
+          </button>
+        </div>
+      )}
+      {mine && isOwnWork(recipe) && (
+        <div className="cook-more share-entry">
+          <button onClick={() => setSharing(true)}>
+            <Icon name="share" size={18} />
+            <span>
+              {t('share.title')}
+              {offered && <small className={`share-word ${offered.status}`}>{t(`share.status.${offered.status}`)}</small>}
+            </span>
+            <Icon name="chevron" size={16} />
+          </button>
+        </div>
+      )}
+      {sharing && <ShareSheet recipe={recipe} sub={offered} onClose={() => setSharing(false)} />}
+      {reporting && <ReportSheet id={recipe.id.slice(SHARED_PREFIX.length)} title={dishTitle} onClose={() => setReporting(false)} />}
 
       {guided && (
         <CookMode

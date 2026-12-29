@@ -4927,3 +4927,69 @@ body:has(.pick-bar) .toast {
   min-width: 42px;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- sharing recipes ---------- */
+
+.recipe-text {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+
+.recipe-text h3,
+.recipe-text p {
+  margin: 0;
+}
+
+.recipe-text .steps {
+  margin-top: 12px;
+}
+
+.share-status {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--chip);
+}
+
+.share-status.published {
+  background: var(--ok-soft);
+}
+
+.share-status.returned {
+  background: var(--warn-soft);
+}
+
+.share-status p {
+  margin: 4px 0 0;
+}
+
+.share-reason {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.share-word.published {
+  color: var(--ok);
+}
+
+.share-word.pending {
+  color: var(--muted);
+}
+
+.share-word.returned {
+  color: var(--warn);
+}
+
+.share-entry {
+  margin-top: 16px;
+}
+
+.share-entry small {
+  display: block;
+}
+
+.from-user {
+  margin-top: 12px;
+}

@@ -706,3 +706,149 @@ test('a recipe of another family can be copied into ours', async ({ phone }) => 
   await expect(sheet(mum).locator('.explore-mine')).toHaveText('已加'); // still known under the new name
   await expect(sheet(dad)).toContainText('奶奶的炖蛋');
 });
+
+const makeAdmin = (email: string) => fetch(`${SERVER}/test/admin?email=${email}`);
+const shot = async (p: Page, name: string) => {
+  if (!process.env.SHOTS) return;
+  await p.waitForTimeout(400); // the sheet has slid in
+  await p.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+};
+
+async function writeRecipe(p: Page, title: string, steps = '打散鸡蛋。\n小火蒸十分钟。') {
+  await tab(p, '做菜');
+  await p.getByRole('button', { name: '添加我的菜谱' }).click();
+  await sheet(p).getByLabel('菜名').fill(title);
+  await sheet(p).getByLabel(/^食材/).fill('鸡蛋 2个');
+  await sheet(p).getByLabel(/^做法|^步骤/).fill(steps);
+  await sheet(p).getByRole('button', { name: '保存菜谱' }).click();
+  await expect(sheet(p)).toContainText(title);
+  await expect(p.locator('.conn')).toHaveText('实时同步');
+}
+const shareEntry = (p: Page) => sheet(p).getByRole('button', { name: /^分享到探索/ });
+const adminEntry = (p: Page) => p.getByRole('button', { name: /^管理员/ });
+
+// the admins' list is everybody's, other tests running at the same time included: go by the dish, not by how many
+test('a shared recipe is seen by others only after an admin approved it, and can be taken down', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  const boss = await phone();
+  await makeAdmin(await signIn(boss));
+  await createFamily(boss, '管理员家', '管');
+  await boss.reload();
+  await tab(boss, '家庭');
+  await expect(adminEntry(boss)).toBeVisible();
+  await expect(adminEntry(mum)).toHaveCount(0); // mum is on the same page
+
+  // the preview is what gets sent
+  await writeRecipe(mum, '云朵蒸蛋');
+  await shareEntry(mum).click();
+  await expect(sheet(mum).getByRole('region', { name: '别人会看到的内容' })).toContainText('小火蒸十分钟');
+  await sheet(mum).getByLabel(/^署名/).fill('小厨');
+  await shot(mum, 'share-form');
+  await sheet(mum).getByRole('button', { name: '提交审核' }).click();
+  await expect(shareEntry(mum)).toContainText('等管理员审核');
+
+  // the rest of the family cannot offer it a second time
+  await tab(dad, '做菜');
+  await dad.getByRole('tab', { name: /^全部/ }).click();
+  await dad.locator('.card.recipe', { hasText: '云朵蒸蛋' }).click();
+  await shareEntry(dad).click();
+  await sheet(dad).getByRole('button', { name: '提交审核' }).click();
+  await expect(dad.getByText('家里已经有人分享了这道菜')).toBeVisible();
+
+  // not in Explore yet; the admin corrects it and lets it in
+  const explore = async (p: Page) => {
+    await p.reload();
+    await tab(p, '做菜');
+    await p.getByRole('button', { name: /^探索新菜/ }).click();
+    await sheet(p).getByRole('searchbox').fill('云朵');
+  };
+  await explore(boss);
+  await expect(sheet(boss)).toContainText('没有找到这样的菜');
+  await sheet(boss).getByRole('button', { name: '关闭' }).click();
+  await expect(boss.getByRole('navigation').getByRole('button', { name: '家庭' }).locator('.tab-badge')).toHaveText(/^[1-9]/);
+  await tab(boss, '家庭');
+  await expect(adminEntry(boss)).toContainText(/[1-9]\d* 道分享的菜等你处理/);
+  await shot(boss, 'admin-entry');
+  await adminEntry(boss).click();
+  await shot(boss, 'admin-list');
+  await sheet(boss).locator('.item-main', { hasText: '云朵蒸蛋' }).click();
+  await expect(sheet(boss)).toContainText('署名：小厨');
+  await expect(sheet(boss).getByRole('button', { name: '退回' })).toBeDisabled(); // not without a reason
+  await shot(boss, 'admin-review');
+  await sheet(boss).getByRole('button', { name: '改一改内容' }).click();
+  await sheet(boss).getByLabel('菜名').fill('云朵水蒸蛋');
+  await sheet(boss).getByRole('button', { name: '保存菜谱' }).click();
+  await sheet(boss).getByRole('button', { name: '按修改后的通过' }).click();
+  await expect(sheet(boss).getByRole('tab', { name: /^待审核/ })).toBeVisible();
+  await expect(sheet(boss).locator('.item', { hasText: /云朵/ })).toHaveCount(0);
+
+  // others see it, with the name, and make it theirs
+  await explore(boss);
+  await expect(sheet(boss)).toContainText('用户分享');
+  await shot(boss, 'explore-shared');
+  await sheet(boss).locator('.item-main', { hasText: '云朵水蒸蛋' }).click();
+  await expect(sheet(boss)).toContainText('来自用户：小厨');
+  await sheet(boss).getByRole('button', { name: '举报' }).click();
+  await sheet(boss).getByRole('button', { name: '做法有错或不安全' }).click();
+  await shot(boss, 'report');
+  await sheet(boss).getByRole('button', { name: '提交举报' }).click();
+  await expect(boss.getByText('收到，管理员会看')).toBeVisible();
+  await sheet(boss).getByRole('button', { name: '加到我家' }).click();
+  await expect(sheet(boss).getByRole('button', { name: '编辑', exact: true })).toBeVisible();
+  await expect(shareEntry(boss)).toHaveCount(0); // not theirs to share
+  await expect(boss.locator('.conn')).toHaveText('实时同步');
+  // in the family it came from it is no news
+  await explore(dad);
+  await expect(sheet(dad).locator('.explore-mine')).toHaveText('已加');
+
+  // reported: taken down with a reason, which the author gets to see
+  await boss.reload();
+  await tab(boss, '家庭');
+  await adminEntry(boss).click();
+  await sheet(boss).getByRole('tab', { name: /^被举报/ }).click();
+  await sheet(boss).locator('.item-main', { hasText: '云朵水蒸蛋' }).click();
+  await expect(sheet(boss)).toContainText('做法有错或不安全');
+  await sheet(boss).getByLabel('写给分享的人').fill('没写加多少水');
+  await sheet(boss).getByRole('button', { name: '下架' }).click();
+  await expect(sheet(boss)).toContainText('没有被举报的菜'); // no other test reports anything
+  await explore(mum);
+  await expect(sheet(mum)).toContainText('没有找到这样的菜');
+  await sheet(mum).getByRole('button', { name: '我分享的菜（1 道没有通过）' }).click();
+  await sheet(mum).locator('.item-main', { hasText: '云朵水蒸蛋' }).click();
+  await expect(sheet(mum).getByRole('status')).toContainText('没写加多少水');
+  await shot(mum, 'share-returned');
+  await sheet(mum).getByRole('button', { name: '重新提交' }).click();
+  await expect(sheet(mum).locator('.item', { hasText: '云朵蒸蛋' })).toContainText('等管理员审核');
+
+  // the copy the other family added is still there
+  await boss.reload();
+  await tab(boss, '做菜');
+  await boss.getByRole('tab', { name: /^全部/ }).click();
+  await expect(boss.locator('.card.recipe', { hasText: '云朵水蒸蛋' })).toBeVisible();
+});
+
+test('a shared recipe can be taken back, also after it was deleted at home', async ({ phone }) => {
+  const mum = await phone();
+  await signIn(mum);
+  await createFamily(mum, '撤下之家', '妈妈');
+  await writeRecipe(mum, '还没写完', '');
+  await shareEntry(mum).click();
+  await expect(sheet(mum)).toContainText('先把食材和步骤写上');
+  await expect(sheet(mum).getByRole('button', { name: '提交审核' })).toBeDisabled();
+  await sheet(mum).getByRole('button', { name: '关闭' }).click();
+  await sheet(mum).getByRole('button', { name: '关闭' }).click();
+
+  await writeRecipe(mum, '月亮蒸蛋');
+  await shareEntry(mum).click();
+  await sheet(mum).getByRole('button', { name: '提交审核' }).click();
+  await expect(shareEntry(mum)).toContainText('等管理员审核');
+  await sheet(mum).getByRole('button', { name: '删除菜谱' }).click();
+  await mum.locator('.dialog').getByRole('button', { name: '删除' }).click();
+  await expect(mum.locator('.sheet')).toHaveCount(0);
+  await mum.getByRole('button', { name: /^探索新菜/ }).click();
+  await sheet(mum).getByRole('button', { name: '我分享的菜（1）' }).click();
+  await sheet(mum).locator('.item-main', { hasText: '月亮蒸蛋' }).click();
+  await sheet(mum).getByRole('button', { name: '撤下' }).click();
+  await mum.locator('.dialog').getByRole('button', { name: '撤下' }).click();
+  await expect(sheet(mum)).toContainText('你还没有分享过菜');
+});

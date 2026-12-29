@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { POOL_PREFIX } from './pool';
 import type { RecipeInput } from './repo/mutations';
 import { normRecipe } from './repo/supabase';
+import { SHARED_PREFIX } from './shared';
 import type { Recipe } from './types';
 
 /*
@@ -12,7 +13,7 @@ import type { Recipe } from './types';
 const COPY_PREFIX = 'copy:';
 
 /** what tells that two recipes are the same dish: where it came from first, however many families it went through */
-const originOf = (r: Recipe) => (r.note?.startsWith(COPY_PREFIX) || r.note?.startsWith(POOL_PREFIX) ? r.note : COPY_PREFIX + r.id);
+const originOf = (r: Recipe) => ([COPY_PREFIX, POOL_PREFIX, SHARED_PREFIX].some((p) => r.note?.startsWith(p)) ? r.note! : COPY_PREFIX + r.id);
 
 /** Another family's recipe as one of our own. `note` keeps where it came from. */
 export function fromFamily(recipe: Recipe, id: string): RecipeInput {

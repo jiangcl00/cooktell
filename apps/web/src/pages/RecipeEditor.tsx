@@ -1,4 +1,4 @@
-import { courseOf, COURSES, formatAmount, getIngredient, makesOf, parseItemLine, uuid, withCourse, withMakes, type Course, type Location, type Recipe, type RecipeIngredient } from '@cooktell/core';
+import { courseOf, COURSES, formatAmount, getIngredient, makesOf, parseItemLine, uuid, withCourse, withMakes, type Course, type Location, type Recipe, type RecipeIngredient, type RecipeInput } from '@cooktell/core';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useRun } from '../store';
@@ -22,10 +22,12 @@ export function parseIngredients(text: string): RecipeIngredient[] {
     });
 }
 
-export function RecipeEditor({ recipe, startWith, onClose, onSaved }: {
+export function RecipeEditor({ recipe, startWith, onSave, onClose, onSaved }: {
   recipe?: Recipe;
   /** first ingredient of a new recipe */
   startWith?: string;
+  /** where it goes instead of the family's recipes */
+  onSave?(r: RecipeInput): Promise<boolean>;
   onClose(): void;
   onSaved?(id: string): void;
 }) {
@@ -56,19 +58,17 @@ export function RecipeEditor({ recipe, startWith, onClose, onSaved }: {
     if (!title.trim()) return;
     setBusy(true);
     const id = recipe?.id ?? uuid();
-    const ok = await run({
-      t: 'recipe.save',
-      recipe: {
-        id,
-        title: title.trim(),
-        servings: Math.max(1, Math.round(Number(servings) || 2)),
-        minutes: minutes.trim() ? Math.max(1, Math.round(Number(minutes) || 0)) : null,
-        tags,
-        ingredients: parsed,
-        steps: steps.split('\n').map((s) => s.trim()).filter(Boolean),
-        note: recipe?.note,
-      },
-    });
+    const next: RecipeInput = {
+      id,
+      title: title.trim(),
+      servings: Math.max(1, Math.round(Number(servings) || 2)),
+      minutes: minutes.trim() ? Math.max(1, Math.round(Number(minutes) || 0)) : null,
+      tags,
+      ingredients: parsed,
+      steps: steps.split('\n').map((s) => s.trim()).filter(Boolean),
+      note: recipe?.note,
+    };
+    const ok = await (onSave ? onSave(next) : run({ t: 'recipe.save', recipe: next }));
     setBusy(false);
     if (ok) {
       onClose();

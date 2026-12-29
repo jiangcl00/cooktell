@@ -21,6 +21,7 @@ export * from './packs';
 export * from './plan';
 export * from './portion';
 export * from './shares';
+export * from './shared';
 export * from './intake';
 export * from './undo';
 export * from './move';

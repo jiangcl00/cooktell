@@ -73,6 +73,8 @@ export const openFamily = {
 };
 
 export const familiesKey = (userId: string) => `cooktell.families.${userId}`;
+/** what people published for Explore, as this user last got it */
+export const sharedKey = (userId: string) => `cooktell.shared.${userId}`;
 
 /** Forget what this device cached for a user (signing out): family list and offline copies. Queued changes are kept. */
 export function clearUserCache(userId: string): void {
@@ -81,7 +83,7 @@ export function clearUserCache(userId: string): void {
     const drop: string[] = [];
     for (let i = 0; i < ls.length; i++) {
       const k = ls.key(i);
-      if (k && (k === familiesKey(userId) || k.startsWith(`${SNAPSHOT_PREFIX}${userId}:`))) drop.push(k);
+      if (k && (k === familiesKey(userId) || k === sharedKey(userId) || k.startsWith(`${SNAPSHOT_PREFIX}${userId}:`))) drop.push(k);
     }
     for (const k of drop) ls.removeItem(k);
   } catch {

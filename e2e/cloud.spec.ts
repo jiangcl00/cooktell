@@ -436,6 +436,32 @@ test('someone who never had the welcome is offered it, without being stopped', a
   await expect(offer).toHaveCount(0);
 });
 
+test('the welcome was closed in one family: the others do not offer it again', async ({ phone }) => {
+  const first = await phone();
+  const email = await signIn(first);
+  await createFamily(first, '甲家', '我', false);
+  await first.locator('.addbar input').fill('鸡蛋 6个');
+  await first.locator('.addbar input').press('Enter');
+  await first.locator('.welcome').getByRole('button', { name: /下一步$/ }).click();
+  await expect(first.getByRole('heading', { name: '家里有什么不吃的？' })).toBeVisible(); // closed halfway
+
+  const second = await phone();
+  await signIn(second, email);
+  const offer = second.getByRole('region', { name: /^第一次用/ });
+  await expect(offer).toBeVisible();
+  await tab(second, '家庭');
+  await second.getByRole('button', { name: '切换家庭' }).click();
+  await createFamily(second, '乙家', '我'); // skipped here
+  await expect(offer).toHaveCount(0);
+  await tab(second, '家庭');
+  await second.getByRole('button', { name: '切换家庭' }).click();
+  await second.locator('.item-main', { hasText: '甲家' }).click();
+  await expect(second.locator('.family-name')).toContainText('甲家');
+  await expect(second.locator('.conn')).toHaveText('实时同步');
+  await tab(second, '做菜');
+  await expect(offer).toHaveCount(0);
+});
+
 test('a friend who got the invitation can start a family of their own', async ({ phone }) => {
   const mum = await phone();
   await signIn(mum);

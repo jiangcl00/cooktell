@@ -146,7 +146,7 @@ export interface PersonalSettings {
   health?: boolean;
   /** 健康模式里另外想看的营养成分，见 EXTRA_NUTRIENTS */
   healthExtras?: string[];
-  /** 看过（或跳过）新手引导；跟着账号走，换了手机或浏览器也知道 */
+  /** 看过（或跳过）新手引导；在一个家看过，这个账号就算看过，见 hasToured */
   toured?: boolean;
   /** 我给这个家起的名字，只有自己看到；空 = 用家庭名称，见 familyLabel */
   familyNick?: string;
@@ -228,6 +228,14 @@ export function primaryFamily(families: readonly Family[], userId: string | null
   if (last && settingsOf(last, userId).primary) return last;
   const oldest = [...families].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   return oldest.find((f) => !!userId && f.created_by === userId) ?? oldest[0] ?? null;
+}
+
+/**
+ * Whether `userId` has had (or closed) the welcome. It is about the person, not the family: said in any one of their
+ * families, it counts in all of them.
+ */
+export function hasToured(families: ReadonlyArray<Family | null>, userId: string | null | undefined): boolean {
+  return families.some((f) => settingsOf(f, userId).toured);
 }
 
 /** a copy of `map` with some of one member's own settings changed */

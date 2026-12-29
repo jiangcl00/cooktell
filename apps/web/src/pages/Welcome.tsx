@@ -7,7 +7,6 @@ import {
   parseItemList,
   planIntake,
   rankRecipes,
-  settingsOf,
   uuid,
   visibleRecipes,
   foodAtHome,
@@ -56,10 +55,10 @@ export function pendingWelcome(): { id: string; kind: WelcomeKind } | null {
   }
 }
 
-/** Someone's own family with nothing in it yet, and no word of a welcome from any of their devices. */
-export function neverStarted(s: FamilyState): boolean {
+/** Someone's own family with nothing in it yet. */
+export function isBlank(s: FamilyState): boolean {
   const mine = s.members.some((m) => m.user_id === s.userId && m.role === 'owner');
-  return mine && !settingsOf(s.family, s.userId).toured && ![s.inventory, s.recipes, s.shopping, s.plans, s.cooked].some((x) => x.length > 0);
+  return mine && ![s.inventory, s.recipes, s.shopping, s.plans, s.cooked].some((x) => x.length > 0);
 }
 
 export function clearWelcome(): void {

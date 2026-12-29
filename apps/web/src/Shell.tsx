@@ -1,4 +1,4 @@
-import { dateLine, expiryState, familyLabel, setAliases, setCategories, setNicknames, settingsOf, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
+import { dateLine, expiryState, familyLabel, hasToured, setAliases, setCategories, setNicknames, settingsOf, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n';
 import { InstallBanner } from './install';
@@ -9,7 +9,7 @@ import { FeedbackSheet } from './pages/FeedbackSheet';
 import { InventoryPage } from './pages/InventoryPage';
 import { outlookOf, PlanPage } from './pages/PlanPage';
 import { ShoppingPage } from './pages/ShoppingPage';
-import { clearWelcome, markWelcome, neverStarted, pendingWelcome, Welcome } from './pages/Welcome';
+import { clearWelcome, isBlank, markWelcome, pendingWelcome, Welcome } from './pages/Welcome';
 import { RepoProvider, useFamilyState, useToday } from './store';
 import { startTips, stopTips, Tips } from './tips';
 import { Icon, layerOpen, useFeedback } from './ui';
@@ -96,17 +96,17 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   const [welcome, setWelcome] = useState(pendingWelcome);
   const welcoming = !!welcome && welcome.id === s.family?.id;
   // The device that made the family knows a welcome is due. Any other one (signed up inside WeChat, opened in Safari;
-  // the home screen of an iPhone) goes by the account: a family of theirs with nothing in it has not been welcomed.
+  // the home screen of an iPhone) goes by the account: a family of theirs with nothing in it, and no word of a welcome in any of their families.
+  const newHere = account.mode === 'cloud' && !!s.userId && !hasToured([s.family, ...account.families], s.userId);
   const [looked, setLooked] = useState(false);
   if (s.ready && s.family && !looked) {
     setLooked(true);
-    if (account.mode === 'cloud' && !welcoming && neverStarted(s)) {
+    if (newHere && !welcoming && isBlank(s)) {
       markWelcome(s.family.id, 'create');
       setWelcome({ id: s.family.id, kind: 'create' });
     }
   }
   const toured = () => void (account.mode === 'cloud' && s.userId && repo.mutate({ t: 'mine.set', user: s.userId, settings: { toured: true } }).catch(() => undefined));
-  const newHere = account.mode === 'cloud' && !!s.userId && !settingsOf(s.family, s.userId).toured;
   const unseen = useUnseen();
   const isNew = s.ready && (welcoming || account.mode === 'local');
   useEffect(() => {

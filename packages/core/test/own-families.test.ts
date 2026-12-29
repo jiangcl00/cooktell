@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { applyMutation, emptyData, familyLabel, primaryFamily, type Family, type PersonalSettings } from '../src';
+import { applyMutation, emptyData, familyLabel, hasToured, primaryFamily, type Family, type PersonalSettings } from '../src';
 
 const family = (id: string, personal: Record<string, PersonalSettings> = {}, created_by = 'x') =>
   ({ id, name: `家 ${id}`, settings: { personal }, created_by, created_at: `2026-12-0${id === 'f' ? 1 : id}T00:00:00Z` }) as unknown as Family;
@@ -33,4 +33,13 @@ it('nobody has to choose: it is the family they created, else the oldest', () =>
   const mine = family('2', {}, 'a');
   expect(primaryFamily([family('1', { a: { primary: true, primaryAt: 10 } }), mine], 'a')?.id).toBe('1');
   expect(primaryFamily([family('1', { a: { primary: false, primaryAt: 30 } }), mine], 'a')?.id).toBe('2');
+});
+
+it('the welcome is once per person, whichever family it was in', () => {
+  const seen = family('1', { a: { toured: true } });
+  const other = family('2', { a: { health: true } });
+  expect(hasToured([other, seen], 'a')).toBe(true);
+  expect(hasToured([other], 'a')).toBe(false);
+  expect(hasToured([other, seen], 'b')).toBe(false);
+  expect(hasToured([null, seen], null)).toBe(false);
 });

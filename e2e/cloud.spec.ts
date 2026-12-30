@@ -852,3 +852,58 @@ test('a shared recipe can be taken back, also after it was deleted at home', asy
   await mum.locator('.dialog').getByRole('button', { name: '撤下' }).click();
   await expect(sheet(mum)).toContainText('你还没有分享过菜');
 });
+
+test('sharing is suggested for own dishes, and not again after a no', async ({ phone }) => {
+  const mum = await phone();
+  await signIn(mum);
+  await createFamily(mum, '提示之家', '妈妈');
+  const hint = sheet(mum).getByRole('note');
+  await writeRecipe(mum, '星星蒸蛋');
+  await expect(hint).toHaveCount(0); // not cooked yet
+
+  // in Explore, as long as nothing was offered; the way to it stays at the bottom
+  const explore = async () => {
+    await mum.reload();
+    await tab(mum, '做菜');
+    await mum.getByRole('button', { name: /^探索新菜/ }).click();
+    await expect(sheet(mum).getByRole('button', { name: /^分享我家的菜|^我分享的菜/ })).toBeVisible();
+  };
+  await explore();
+  await expect(hint).toContainText('你家有 1 道自己写的菜');
+  await shot(mum, 'hint-explore');
+  await hint.getByRole('button', { name: '不用了' }).click();
+  await explore();
+  await expect(hint).toHaveCount(0);
+
+  // on the dish, once it was cooked twice
+  const open = async () => {
+    await mum.reload();
+    await tab(mum, '做菜');
+    await mum.getByRole('tab', { name: /^全部/ }).click();
+    await mum.locator('.card.recipe', { hasText: '星星蒸蛋' }).click();
+  };
+  for (let i = 0; i < 2; i++) {
+    await open();
+    await expect(hint).toHaveCount(0);
+    await sheet(mum).getByRole('button', { name: '做完了，扣库存' }).click();
+    await sheet(mum).getByRole('button', { name: '确认扣减' }).click();
+    await expect(mum.getByText(/已更新库存/)).toBeVisible();
+    await expect(mum.locator('.conn')).toHaveText('实时同步');
+  }
+  await open();
+  await expect(hint).toContainText('做过 2 次了');
+  await shot(mum, 'hint-dish');
+
+  // picked from the list, and offered
+  await explore();
+  await sheet(mum).getByRole('button', { name: '分享我家的菜' }).click();
+  await expect(sheet(mum).getByRole('region', { name: '可以分享的' })).toContainText('做过 2 次');
+  await shot(mum, 'share-pick');
+  await sheet(mum).locator('.item-main', { hasText: '星星蒸蛋' }).click();
+  await sheet(mum).getByRole('button', { name: '提交审核' }).click();
+  await expect(sheet(mum).locator('.item', { hasText: '星星蒸蛋' })).toContainText('等管理员审核');
+  await expect(sheet(mum).getByRole('region', { name: '可以分享的' })).toHaveCount(0);
+  await open();
+  await expect(shareEntry(mum)).toContainText('等管理员审核');
+  await expect(hint).toHaveCount(0);
+});

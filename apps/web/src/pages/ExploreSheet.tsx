@@ -1,4 +1,4 @@
-import { explorePool, foodKey, fromPool, matchKeyOf, needsFood, normalizeName, SHARED_PREFIX, takenFromPool, uuid, type ExploreGroup, type Found } from '@cooktell/core';
+import { explorePool, foodKey, fromPool, matchKeyOf, needsFood, normalizeName, sameNameInExplore, SHARED_PREFIX, takenFromPool, uuid, type ExploreGroup, type Found } from '@cooktell/core';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { animated, haptic } from '../interact';
@@ -8,7 +8,7 @@ import { useFamily, useRun, useSettings, useToday, useUndo } from '../store';
 import { Empty, Icon, Sheet } from '../ui';
 import { RecipeEditor } from './RecipeEditor';
 import { RecipeSheet } from './RecipeSheet';
-import { MySharedSheet } from './ShareSheet';
+import { MySharedSheet, ShareHint, useShareable } from './ShareSheet';
 
 const GROUPS: ExploreGroup[] = ['now', 'near', 'more'];
 const TAGS = ['quick', 'veg', 'meat', 'seafood', 'spicy', 'soup', 'staple'] as const;
@@ -40,7 +40,10 @@ export function ExploreSheet({ startSearch = '', food: startFood, onClose }: { s
   /** a dish of the pool, or the family's copy of one */
   const [openId, setOpenId] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
-  const { mine: offered } = useShared();
+  const { mine: offered, published } = useShared();
+  const ready = useShareable();
+  /** new to Explore; only suggested to those who never offered anything */
+  const news = offered?.length ? 0 : ready.filter((x) => !sameNameInExplore(x.recipe.title, published)).length;
   const [showMine, setShowMine] = useState(false);
   const returned = offered?.filter((x) => x.status === 'returned').length ?? 0;
 
@@ -123,6 +126,9 @@ export function ExploreSheet({ startSearch = '', food: startFood, onClose }: { s
         <Icon name="search" size={18} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('explore.search')} type="search" enterKeyHint="search" />
       </div>
+      {news > 0 && !needle && !startFood && (
+        <ShareHint what="explore" text={t('share.hintExplore', { n: news })} action={t('share.hintPick')} onGo={() => setShowMine(true)} />
+      )}
       {atHome.length > 0 && (
         <div className="explore-chips" role="group" aria-label={t('explore.home')}>
           <span className="small muted">{t('explore.home')}</span>
@@ -162,12 +168,11 @@ export function ExploreSheet({ startSearch = '', food: startFood, onClose }: { s
       <button className="btn ghost wide" onClick={() => setWriting(true)}>
         <Icon name="edit" size={16} /> {t('explore.write')}
       </button>
-      {!!offered?.length && (
+      {offered && (
         <button className="btn ghost wide" onClick={() => setShowMine(true)}>
-          <Icon name="share" size={16} /> {t(returned ? 'share.mineReturned' : 'share.mineN', { n: returned || offered.length })}
+          <Icon name="share" size={16} /> {t(returned ? 'share.mineReturned' : offered.length ? 'share.mineN' : 'share.entry', { n: returned || offered.length })}
         </button>
       )}
-      {offered && <p className="muted small">{t('share.how')}</p>}
       {showMine && <MySharedSheet recipes={s.recipes} onClose={() => setShowMine(false)} />}
 
       {own ? (

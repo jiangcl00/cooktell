@@ -18,6 +18,7 @@ import {
   planShoppingAdd,
   restorePlans,
   roundNutrient,
+  sameNameInExplore,
   SHARED_PREFIX,
   stockLine,
   undoIntake,
@@ -45,7 +46,7 @@ import { Plate } from '../plate';
 import { CookMode, cookProgress } from './CookMode';
 import { MealChips } from './MealChips';
 import { NutrientSheet } from './NutrientSheet';
-import { ReportSheet, ShareSheet } from './ShareSheet';
+import { ReportSheet, ShareHint, ShareSheet, useShareable } from './ShareSheet';
 
 const PLAN_CHIP_DAYS = 7;
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -83,6 +84,8 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
   const kinds = dishKinds(recipe, settings);
   const made = madeBy(recipe, servings);
   const history = s.cooked.filter((c) => c.recipe_id === recipe.id);
+  /** made again: worth telling others about, unless they have a dish of that name */
+  const worthSharing = useShareable().some((x) => x.recipe.id === recipe.id && x.times >= 2) && !sameNameInExplore(recipe.title, published);
   const hidden = !recipe.family_id && settings.hiddenRecipes.includes(recipe.id);
 
   async function setHidden(next: boolean) {
@@ -299,6 +302,8 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
           <Icon name="clock" size={14} /> {t('cook.lastCooked', { when: ago(history[0].cooked_at) })} · {t('cook.timesCooked', { n: history.length })}
         </p>
       )}
+
+      {worthSharing && <ShareHint what={recipe.id} text={t('share.hintDish', { n: history.length })} action={t('share.hintGo')} onGo={() => setSharing(true)} />}
 
       {made && (
         <p className="muted small history-line">

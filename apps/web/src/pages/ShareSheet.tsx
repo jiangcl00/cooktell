@@ -1,10 +1,12 @@
 import {
-  BYLINE_MAX, canShare, REPORT_KINDS, reportRecipe, sameContent, sharedContent, submitRecipe, uuid, withdrawRecipe,
+  BYLINE_MAX, canShare, REPORT_KINDS, reportRecipe, sameContent, shareable, sharedContent, submitRecipe, uuid, withdrawRecipe,
   type MessageKey, type Recipe, type ReportKind, type SharedContent, type Submission,
 } from '@cooktell/core';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
+import { shareHints } from '../config';
 import { useShared } from '../shared';
+import { useFamily } from '../store';
 import { Empty, Icon, Sheet, useFeedback } from '../ui';
 
 /** A recipe as plain text to read: exactly what is or would be public. */
@@ -118,16 +120,55 @@ export function ShareSheet({ recipe, sub, onClose }: { recipe?: Recipe; sub?: Su
   );
 }
 
-/** All the user offered, also what is not among the family's recipes any more. */
-export function MySharedSheet({ recipes, onClose }: { recipes: Recipe[]; onClose(): void }) {
+/** What could be offered next; nothing in the demo, or while it is not known what was offered before. */
+export function useShareable() {
+  const s = useFamily();
+  const { mine, published } = useShared();
+  return useMemo(() => (mine ? shareable(s.recipes, mine, published, s.cooked) : []), [s.recipes, s.cooked, mine, published]);
+}
+
+/** A suggestion to share, gone for good once turned down. `what`: see shareHints */
+export function ShareHint({ what, text, action, onGo }: { what: string; text: string; action: string; onGo(): void }) {
   const { t } = useI18n();
+  const [on, setOn] = useState(() => shareHints.wanted(what));
+  if (!on) return null;
+  return (
+    <div className="banner share-hint" role="note">
+      <Icon name="share" size={18} />
+      <div className="grow">
+        <span>{text}</span>
+        <div className="row gap">
+          <button className="btn primary tiny" onClick={onGo}>
+            {action}
+          </button>
+          <button
+            className="btn ghost tiny"
+            onClick={() => {
+              shareHints.decline(what);
+              setOn(false);
+            }}
+          >
+            {t('share.hintNo')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** All the user offered, also what is not among the family's recipes any more, and what could be offered next. */
+export function MySharedSheet({ recipes, onClose }: { recipes: Recipe[]; onClose(): void }) {
+  const { t, title } = useI18n();
   const { mine } = useShared();
+  const ready = useShareable();
+  const [offerId, setOfferId] = useState<string | null>(null);
+  const offer = recipes.find((r) => r.id === offerId);
   const [openId, setOpenId] = useState<string | null>(null);
   const open = mine?.find((x) => x.id === openId);
   return (
-    <Sheet title={t('share.mine')} onClose={onClose}>
+    <Sheet title={t(mine?.length ? 'share.mine' : 'share.entry')} onClose={onClose}>
       {!mine?.length ? (
-        <Empty icon="share">{t('share.mineNone')}</Empty>
+        !ready.length && <Empty icon="share">{t('share.mineNone')}</Empty>
       ) : (
         <ul className="list">
           {mine.map((x) => (
@@ -143,6 +184,29 @@ export function MySharedSheet({ recipes, onClose }: { recipes: Recipe[]; onClose
           ))}
         </ul>
       )}
+      {ready.length > 0 ? (
+        <section aria-label={t('share.ready')}>
+          <h4 className="section-title">
+            {t('share.ready')} {ready.length}
+          </h4>
+          <ul className="list">
+            {ready.map(({ recipe, times }) => (
+              <li key={recipe.id} className="item explore-row">
+                <button className="item-main" onClick={() => setOfferId(recipe.id)}>
+                  <span className="meal-text">
+                    <span className="item-name">{title(recipe)}</span>
+                    {times > 0 && <span className="item-sub muted small">{t('share.times', { n: times })}</span>}
+                  </span>
+                </button>
+                <Icon name="chevron" size={16} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <p className="muted small">{t('share.readyNone')}</p>
+      )}
+      {offer && <ShareSheet key={offer.id} recipe={offer} sub={mine?.find((x) => x.recipe_id === offer.id)} onClose={() => setOfferId(null)} />}
       {open && <ShareSheet key={open.id} sub={open} recipe={recipes.find((r) => r.id === open.recipe_id)} onClose={() => setOpenId(null)} />}
     </Sheet>
   );

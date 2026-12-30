@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import {
-  asRecipe, canShare, explorePool, fromFamily, fromPool, isOwnWork, normContent, POOL_RECIPES, sameContent, sameNameInExplore, sharedContent, takenFromFamily, takenFromPool,
-  type InventoryItem, type Recipe, type SharedRecipe,
+  asRecipe, canShare, explorePool, fromFamily, fromPool, isOwnWork, normContent, POOL_RECIPES, sameContent, sameNameInExplore, shareable, sharedContent, takenFromFamily, takenFromPool,
+  type InventoryItem, type Recipe, type SharedRecipe, type Submission,
 } from '../src';
 
 const own = (id: string, title: string, more: Partial<Recipe> = {}): Recipe => ({
@@ -57,4 +57,14 @@ it('content that makes no sense does not get through to the page', () => {
   expect(normContent(null)).toEqual({ title: '', servings: 2, minutes: null, tags: [], ingredients: [], steps: [] });
   const odd = { servings: -1, steps: ['a', 3], ingredients: [null, { name: 1 }, { name: '蛋', unit: 'parsec', qty: 3 }, { name: '面', unit: 'g', qty: -5 }] } as never;
   expect(normContent(odd)).toMatchObject({ servings: 2, steps: ['a'], ingredients: [{ name: '蛋', unit: 'some', qty: null }, { name: '面', unit: 'some', qty: null }] });
+});
+
+it('suggests finished own dishes that nobody offered yet, the most cooked first', () => {
+  const recipes = [
+    own('new', '新菜'), own('often', '常做'), own('mine', '交过'), own('dad', '家人交过'), own('half', '没写完', { steps: [] }),
+    { ...own('x', '探索来的'), note: 'pool:abc' }, { ...own('y', '别家来的'), note: 'copy:abc' },
+  ];
+  const sub: Submission = { id: 's', recipe_id: 'mine', byline: null, content: sharedContent(recipes[2]), status: 'returned', reason: 'x', submitted_at: '' };
+  const cooked = ['often', 'often', 'mine'].map((recipe_id) => ({ recipe_id }));
+  expect(shareable(recipes, [sub], [published('p', '家人交过', 'dad')], cooked).map((x) => [x.recipe.id, x.times])).toEqual([['often', 2], ['new', 0]]);
 });

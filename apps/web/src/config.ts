@@ -76,6 +76,24 @@ export const familiesKey = (userId: string) => `cooktell.families.${userId}`;
 /** what people published for Explore, as this user last got it */
 export const sharedKey = (userId: string) => `cooktell.shared.${userId}`;
 
+const HINTS_OFF = 'cooktell.shareHint';
+/** Stop suggesting to share after this many "no thanks", whatever the dish. */
+const HINTS_MAX = 3;
+
+/** Suggestions to share a dish that were turned down on this device: recipe ids, or 'explore'. */
+export const shareHints = {
+  off(): string[] {
+    return (safeStorage.getItem(HINTS_OFF) ?? '').split(',').filter(Boolean);
+  },
+  wanted(what: string): boolean {
+    const off = this.off();
+    return off.length < HINTS_MAX && !off.includes(what);
+  },
+  decline(what: string): void {
+    safeStorage.setItem(HINTS_OFF, [...new Set([...this.off(), what])].join(','));
+  },
+};
+
 /** Forget what this device cached for a user (signing out): family list and offline copies. Queued changes are kept. */
 export function clearUserCache(userId: string): void {
   try {

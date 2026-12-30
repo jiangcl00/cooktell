@@ -65,6 +65,17 @@ export const isOwnWork = (r: Recipe) => !!r.family_id && !r.note?.startsWith(POO
 /** Someone else could cook from it. */
 export const canShare = (r: SharedContent) => r.ingredients.length > 0 && r.steps.some((s) => s.trim());
 
+/** The family's own finished dishes nobody has offered yet, as far as this user can know; most cooked first. */
+export function shareable(own: readonly Recipe[], mine: readonly Submission[], published: readonly SharedRecipe[], cooked: readonly { recipe_id: string }[]): { recipe: Recipe; times: number }[] {
+  const offered = new Set([...mine.map((x) => x.recipe_id), ...published.map((x) => x.origin)]);
+  const times = new Map<string, number>();
+  for (const c of cooked) times.set(c.recipe_id, (times.get(c.recipe_id) ?? 0) + 1);
+  return own
+    .filter((r) => isOwnWork(r) && !r.note?.startsWith('copy:') && canShare(r) && !offered.has(r.id))
+    .map((recipe) => ({ recipe, times: times.get(recipe.id) ?? 0 }))
+    .sort((a, b) => b.times - a.times);
+}
+
 /** Whether the recipe at home still says what was offered. */
 export const sameContent = (a: SharedContent, b: SharedContent) => {
   const text = (c: SharedContent) => {

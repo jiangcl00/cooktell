@@ -4993,3 +4993,15 @@ body:has(.pick-bar) .toast {
 .from-user {
   margin-top: 12px;
 }
+
+.banner.share-hint {
+  background: var(--brand-soft);
+}
+
+.banner.share-hint svg {
+  color: var(--brand);
+}
+
+.banner.share-hint .row {
+  margin-top: 8px;
+}

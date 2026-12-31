@@ -19,6 +19,12 @@ export interface ChangeDay {
  */
 export const CHANGELOG: ChangeDay[] = [
   {
+    day: '2026-12-30',
+    items: [
+      { zh: ['分享的菜有消息会告诉你', '通过了、没通过，或者有别的家加了你的菜，打开「做菜」页就能看到。在探索最下面的「我分享的菜」里，也能看到每道有几家加了。'], en: ['News about dishes you shared', 'The Cook page tells you when one was approved or not, and when other families added it. "Dishes I shared" at the bottom of Explore shows how many did.'] },
+    ],
+  },
+  {
     day: '2026-12-29',
     items: [
       { zh: ['把自己的菜分享到探索', '打开自己写的菜谱，最下面点「分享到探索」。管理员通过后，大家都能看到、加到自己家。可以署名，也可以匿名。'], en: ['Share your dishes to Explore', 'Open a recipe you wrote and tap "Share to Explore" at the bottom. Once an admin approves it, everyone can see it and add it. Show a name or stay anonymous.'] },

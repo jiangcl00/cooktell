@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import {
-  asRecipe, canShare, explorePool, fromFamily, fromPool, isOwnWork, normContent, POOL_RECIPES, sameContent, sameNameInExplore, shareable, sharedContent, takenFromFamily, takenFromPool,
+  asRecipe, canShare, explorePool, fromFamily, fromPool, isOwnWork, normContent, POOL_RECIPES, sameContent, sameNameInExplore, shareable, sharedContent, shareNews, takenFromFamily, takenFromPool,
   type InventoryItem, type Recipe, type SharedRecipe, type Submission,
 } from '../src';
 
@@ -67,4 +67,15 @@ it('suggests finished own dishes that nobody offered yet, the most cooked first'
   const sub: Submission = { id: 's', recipe_id: 'mine', byline: null, content: sharedContent(recipes[2]), status: 'returned', reason: 'x', submitted_at: '' };
   const cooked = ['often', 'often', 'mine'].map((recipe_id) => ({ recipe_id }));
   expect(shareable(recipes, [sub], [published('p', '家人交过', 'dad')], cooked).map((x) => [x.recipe.id, x.times])).toEqual([['often', 2], ['new', 0]]);
+});
+
+it('tells the author each decision and each new family once, decisions first', () => {
+  const sub = (id: string, more: Partial<Submission>): Submission => ({ id, recipe_id: id, byline: null, content: sharedContent(own(id, id)), status: 'published', reason: null, submitted_at: '', families: 0, told_families: 0, told: true, ...more });
+  const list = [
+    sub('more', { families: 3, told_families: 2 }), sub('fewer', { families: 1, told_families: 2 }), sub('back', { status: 'returned', reason: 'x', told: false }),
+    sub('out', { told: false, families: 2 }), sub('waits', { status: 'pending' }), sub('old', {}),
+  ];
+  expect(shareNews(list).map((n) => [n.sub.id, n.kind])).toEqual([['out', 'published'], ['back', 'returned'], ['more', 'added']]);
+  // a server without migration 0011 has no news
+  expect(shareNews([{ ...list[0], families: undefined, told_families: undefined, told: undefined }])).toEqual([]);
 });

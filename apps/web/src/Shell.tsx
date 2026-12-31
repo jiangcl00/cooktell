@@ -8,6 +8,7 @@ import { FamilyPage, type Account } from './pages/FamilyPage';
 import { FeedbackSheet } from './pages/FeedbackSheet';
 import { InventoryPage } from './pages/InventoryPage';
 import { outlookOf, PlanPage } from './pages/PlanPage';
+import { ShareNewsBanner } from './pages/ShareSheet';
 import { ShoppingPage } from './pages/ShoppingPage';
 import { clearWelcome, isBlank, markWelcome, pendingWelcome, Welcome } from './pages/Welcome';
 import { RepoProvider, useFamilyState, useToday } from './store';
@@ -230,6 +231,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
           <main>
             {newHere && tab !== 'family' && <GuideBanner onStart={() => s.family && setWelcome({ id: s.family.id, kind: 'create' })} onClose={toured} />}
             {!newHere && tab === 'cook' && s.inventory.length > 0 && <InstallBanner account={account.mode === 'cloud'} />}
+            {tab === 'cook' && <ShareNewsBanner />}
             {tab === 'cook' && <CookPage goPantry={() => setTab('inventory')} others={others} />}
             {tab === 'plan' && <PlanPage goShopping={() => setTab('shopping')} />}
             {tab === 'inventory' && <InventoryPage />}

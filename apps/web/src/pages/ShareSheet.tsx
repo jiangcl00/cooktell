@@ -2,7 +2,7 @@ import {
   BYLINE_MAX, canShare, REPORT_KINDS, reportRecipe, sameContent, shareable, sharedContent, submitRecipe, uuid, withdrawRecipe,
   type MessageKey, type Recipe, type ReportKind, type SharedContent, type Submission,
 } from '@cooktell/core';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { shareHints } from '../config';
 import { useShared } from '../shared';
@@ -95,7 +95,10 @@ export function ShareSheet({ recipe, sub, onClose }: { recipe?: Recipe; sub?: Su
     >
       {sub && (
         <div className={`share-status ${sub.status}`} role="status">
-          <b>{t(`share.status.${sub.status}`)}</b>
+          <b>
+            {t(`share.status.${sub.status}`)}
+            {sub.status === 'published' && !!sub.families && ` · ${t('share.families', { n: sub.families })}`}
+          </b>
           {sub.reason && <p className="share-reason">{sub.reason}</p>}
           {differs && sub.status !== 'returned' && <p className="small">{t(sub.status === 'published' ? 'share.differsPublished' : 'share.differs')}</p>}
         </div>
@@ -156,10 +159,46 @@ export function ShareHint({ what, text, action, onGo }: { what: string; text: st
   );
 }
 
+const NEWS_SHOWN = 3;
+
+/** What became of the dishes the user shared, until they have seen it. */
+export function ShareNewsBanner() {
+  const { t } = useI18n();
+  const s = useFamily();
+  const { news, heard } = useShared();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      {news.length > 0 && !open && (
+        <section className="install-banner" aria-label={t('share.news')}>
+          <Icon name="share" size={22} />
+          <div>
+            {news.slice(0, NEWS_SHOWN).map(({ sub, kind }) => (
+              <p key={sub.id} className="share-news">
+                {t(`share.news.${kind}`, { title: sub.content.title, reason: sub.reason ?? '', n: sub.families ?? 0 })}
+              </p>
+            ))}
+            {news.length > NEWS_SHOWN && <small>{t('share.news.more', { n: news.length - NEWS_SHOWN })}</small>}
+            <button className="btn tiny soft" onClick={() => setOpen(true)}>
+              {t('share.news.go')}
+            </button>
+          </div>
+          <button className="icon-btn" aria-label={t('share.news.close')} onClick={heard}>
+            <Icon name="x" size={18} />
+          </button>
+        </section>
+      )}
+      {open && <MySharedSheet recipes={s.recipes} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 /** All the user offered, also what is not among the family's recipes any more, and what could be offered next. */
 export function MySharedSheet({ recipes, onClose }: { recipes: Recipe[]; onClose(): void }) {
   const { t, title } = useI18n();
-  const { mine } = useShared();
+  const { mine, heard } = useShared();
+  // every status is in the list, so nothing here is news any more
+  useEffect(heard, [heard]);
   const ready = useShareable();
   const [offerId, setOfferId] = useState<string | null>(null);
   const offer = recipes.find((r) => r.id === offerId);
@@ -176,7 +215,10 @@ export function MySharedSheet({ recipes, onClose }: { recipes: Recipe[]; onClose
               <button className="item-main" onClick={() => setOpenId(x.id)}>
                 <span className="meal-text">
                   <span className="item-name">{x.content.title}</span>
-                  <span className={`item-sub small share-word ${x.status}`}>{t(`share.status.${x.status}`)}</span>
+                  <span className={`item-sub small share-word ${x.status}`}>
+                    {t(`share.status.${x.status}`)}
+                    {x.status === 'published' && !!x.families && ` · ${t('share.families', { n: x.families })}`}
+                  </span>
                 </span>
               </button>
               <Icon name="chevron" size={16} />

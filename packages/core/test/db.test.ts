@@ -456,3 +456,56 @@ describe('recipes shared to Explore (0010)', () => {
     await share(U1, rows[0].id, content('r again'), null, rows[0].id); // changing one that waits is fine
   });
 });
+
+describe('news for the author of a shared recipe (0011)', () => {
+  const S = 'aaaaaaaa-0000-4000-8000-000000000009';
+  const body = JSON.stringify({ title: '汤', servings: 2, minutes: null, tags: [], steps: ['煮'], ingredients: [{ key: null, name: '水', qty: null, unit: 'some' }] });
+  let recipe = '';
+  const mine = async (u: string) => (await as<{ j: Record<string, unknown>[] }>(u, `select public.my_shared_recipes() j`))[0].j.find((x) => x.id === S);
+  const told = (u: string, status: string, families: number) => as(u, `select public.shared_told($1)`, [JSON.stringify([{ id: S, status, families }])]);
+  const review = async (publish: boolean, reason: string | null = null) => {
+    const [{ version }] = (await db.query<{ version: number }>(`select version from public.shared_recipes where id = $1`, [S])).rows;
+    await as(U3, `select public.review_recipe($1, $2, $3, $4)`, [S, version, publish, reason]);
+  };
+  const share = () => as(U1, `select public.share_recipe($1, $2, null, $3)`, [S, recipe, body]);
+
+  it('counts other families, and forgets nothing the author has not seen', async () => {
+    await db.query(`delete from public.shared_recipes`);
+    const fam = async (u: string, name: string) => (await as<{ id: string }>(u, `select id from public.create_family($1, 'x')`, [name]))[0].id;
+    const [home, second, a, b] = [await fam(U1, '九'), await fam(U1, '十'), await fam(U2, '十一'), await fam(U3, '十二')];
+    recipe = (await as<{ id: string }>(U1, `insert into public.recipes (family_id, title) values ($1, '汤') returning id`, [home]))[0].id;
+    await share();
+    expect(await mine(U1)).toMatchObject({ status: 'pending', told: true, families: 0 });
+
+    await review(true);
+    expect(await mine(U1)).toMatchObject({ status: 'published', told: false });
+    await told(U1, 'returned', 0); // not what it says any more
+    await told(U2, 'published', 0); // not theirs
+    expect(await mine(U1)).toMatchObject({ told: false });
+    await told(U1, 'published', 0);
+    expect(await mine(U1)).toMatchObject({ told: true });
+
+    const copy = (u: string, family: string) => as(u, `insert into public.recipes (family_id, title, note) values ($1, '汤', $2)`, [family, `shared:${S}`]);
+    await copy(U1, second); // the author's own other family does not count
+    await copy(U2, a);
+    await copy(U2, a);
+    await copy(U3, b);
+    expect(await mine(U1)).toMatchObject({ told: true, families: 2, told_families: 0 });
+    await told(U1, 'published', 2);
+    expect(await mine(U1)).toMatchObject({ families: 2, told_families: 2 });
+
+    await review(true); // kept after a report: no news
+    expect(await mine(U1)).toMatchObject({ told: true });
+    await share();
+    await review(true); // offered and published once more: news again
+    expect(await mine(U1)).toMatchObject({ told: false });
+    await review(false, '太咸');
+    expect(await mine(U1)).toMatchObject({ status: 'returned', reason: '太咸', told: false });
+  });
+
+  it('is for signed-in users only and says nothing about the families', async () => {
+    await expect(as(null, `select public.shared_told('[]')`)).rejects.toThrow(/permission denied/);
+    await expect(as(U1, `select public.ct_shared_families($1, $1)`, [S])).rejects.toThrow(/permission denied/);
+    await expect(as(U1, `select public.shared_told('{}')`)).rejects.toThrow(/not a list/);
+  });
+});

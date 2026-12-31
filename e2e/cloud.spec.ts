@@ -729,6 +729,7 @@ const adminEntry = (p: Page) => p.getByRole('button', { name: /^管理员/ });
 
 // the admins' list is everybody's, other tests running at the same time included: go by the dish, not by how many
 test('a shared recipe is seen by others only after an admin approved it, and can be taken down', async ({ phone }) => {
+  test.setTimeout(90_000); // three phones, and the whole way of a dish
   const { mum, dad } = await together(phone);
   const boss = await phone();
   await makeAdmin(await signIn(boss));
@@ -782,6 +783,19 @@ test('a shared recipe is seen by others only after an admin approved it, and can
   await expect(sheet(boss).getByRole('tab', { name: /^待审核/ })).toBeVisible();
   await expect(sheet(boss).locator('.item', { hasText: /云朵/ })).toHaveCount(0);
 
+  // mum hears of it once, on any device
+  const news = mum.getByRole('region', { name: '你分享的菜有消息' });
+  const cook = async () => {
+    await mum.reload();
+    await tab(mum, '做菜');
+    await expect(mum.locator('.conn')).toHaveText('实时同步');
+  };
+  await cook();
+  await expect(news).toContainText('「云朵水蒸蛋」通过了');
+  await shot(mum, 'news-published');
+  await news.getByRole('button', { name: '知道了' }).click();
+  await expect(news).toHaveCount(0);
+
   // others see it, with the name, and make it theirs
   await explore(boss);
   await expect(sheet(boss)).toContainText('用户分享');
@@ -801,6 +815,15 @@ test('a shared recipe is seen by others only after an admin approved it, and can
   await explore(dad);
   await expect(sheet(dad).locator('.explore-mine')).toHaveText('已加');
 
+  // one more family cooks it
+  await cook();
+  await expect(news).toContainText('有 1 家把你的「云朵水蒸蛋」加到了自己家');
+  await news.getByRole('button', { name: '去看看' }).click();
+  await expect(sheet(mum).locator('.item', { hasText: '云朵水蒸蛋' })).toContainText('已在探索里 · 1 家加了');
+  await shot(mum, 'news-families');
+  await sheet(mum).getByRole('button', { name: '关闭' }).click();
+  await expect(news).toHaveCount(0);
+
   // reported: taken down with a reason, which the author gets to see
   await boss.reload();
   await tab(boss, '家庭');
@@ -811,6 +834,8 @@ test('a shared recipe is seen by others only after an admin approved it, and can
   await sheet(boss).getByLabel('写给分享的人').fill('没写加多少水');
   await sheet(boss).getByRole('button', { name: '下架' }).click();
   await expect(sheet(boss)).toContainText('没有被举报的菜'); // no other test reports anything
+  await cook();
+  await expect(news).toContainText('「云朵水蒸蛋」没有通过：没写加多少水');
   await explore(mum);
   await expect(sheet(mum)).toContainText('没有找到这样的菜');
   await sheet(mum).getByRole('button', { name: '我分享的菜（1 道没有通过）' }).click();
@@ -854,6 +879,7 @@ test('a shared recipe can be taken back, also after it was deleted at home', asy
 });
 
 test('sharing is suggested for own dishes, and not again after a no', async ({ phone }) => {
+  test.setTimeout(60_000);
   const mum = await phone();
   await signIn(mum);
   await createFamily(mum, '提示之家', '妈妈');

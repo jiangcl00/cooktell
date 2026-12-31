@@ -1,4 +1,4 @@
-import { adminWaiting, mySubmissions, publishedRecipes, type SharedRecipe, type Submission } from '@cooktell/core';
+import { adminWaiting, mySubmissions, publishedRecipes, shareNews, toldShared, type ShareNews, type SharedRecipe, type Submission } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { safeStorage, sharedKey } from './config';
@@ -12,10 +12,14 @@ export interface Shared {
   mine: Submission[] | null;
   /** how much waits for an admin; null for everybody else */
   waiting: number | null;
+  /** what became of it that the user has not seen yet */
+  news: ShareNews[];
+  /** the user has seen it */
+  heard(): void;
   refresh(): Promise<void>;
 }
 
-const NONE: Shared = { sb: null, published: [], mine: null, waiting: null, refresh: async () => undefined };
+const NONE: Shared = { sb: null, published: [], mine: null, waiting: null, news: [], heard: () => undefined, refresh: async () => undefined };
 const Ctx = createContext<Shared>(NONE);
 export const SharedProvider = Ctx.Provider;
 export const useShared = () => useContext(Ctx);
@@ -64,5 +68,13 @@ export function useSharedState(sb: SupabaseClient | null, userId: string | null)
     return () => document.removeEventListener('visibilitychange', on);
   }, [sb, refresh]);
 
-  return useMemo(() => ({ sb, published, mine, waiting, refresh }), [sb, published, mine, waiting, refresh]);
+  const news = useMemo(() => shareNews(mine ?? []), [mine]);
+  const heard = useCallback(() => {
+    if (!sb || !news.length) return;
+    const ids = new Set(news.map((n) => n.sub.id));
+    setMine((list) => list && list.map((x) => (ids.has(x.id) ? { ...x, told: true, told_families: x.families } : x)));
+    void toldShared(sb, news).catch(() => undefined); // it is told once more another time
+  }, [sb, news]);
+
+  return useMemo(() => ({ sb, published, mine, waiting, news, heard, refresh }), [sb, published, mine, waiting, news, heard, refresh]);
 }

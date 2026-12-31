@@ -5005,3 +5005,8 @@ body:has(.pick-bar) .toast {
 .banner.share-hint .row {
   margin-top: 8px;
 }
+
+.share-news {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}

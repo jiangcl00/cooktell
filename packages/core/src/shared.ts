@@ -31,6 +31,12 @@ export interface Submission {
   status: SubmissionStatus;
   reason: string | null;
   submitted_at: string;
+  /** how many other families have it among their recipes; this and the next two are missing before migration 0011 */
+  families?: number;
+  /** how many that were when the author last looked */
+  told_families?: number;
+  /** whether the author has seen what was decided */
+  told?: boolean;
 }
 
 export interface AdminEntry {
@@ -74,6 +80,23 @@ export function shareable(own: readonly Recipe[], mine: readonly Submission[], p
     .filter((r) => isOwnWork(r) && !r.note?.startsWith('copy:') && canShare(r) && !offered.has(r.id))
     .map((recipe) => ({ recipe, times: times.get(recipe.id) ?? 0 }))
     .sort((a, b) => b.times - a.times);
+}
+
+export interface ShareNews {
+  sub: Submission;
+  kind: 'published' | 'returned' | 'added';
+}
+
+/** What the author has not heard yet: decisions first, then who else cooks from it now. */
+export function shareNews(mine: readonly Submission[]): ShareNews[] {
+  const out: ShareNews[] = [];
+  for (const sub of mine) {
+    if (sub.status === 'pending') continue;
+    if (sub.told === false) out.push({ sub, kind: sub.status });
+    else if (sub.status === 'published' && (sub.families ?? 0) > (sub.told_families ?? 0)) out.push({ sub, kind: 'added' });
+  }
+  const order = { published: 0, returned: 1, added: 2 };
+  return out.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
 /** Whether the recipe at home still says what was offered. */
@@ -130,6 +153,10 @@ export async function publishedRecipes(sb: SupabaseClient): Promise<SharedRecipe
 }
 
 export const mySubmissions = async (sb: SupabaseClient) => read<Submission>(await call(sb, 'my_shared_recipes'));
+
+/** The author has seen this news, on whichever device. */
+export const toldShared = (sb: SupabaseClient, news: readonly ShareNews[]) =>
+  call<void>(sb, 'shared_told', { p_seen: news.map(({ sub }) => ({ id: sub.id, status: sub.status, families: sub.families ?? 0 })) });
 
 /** `id` is used the first time only: offering the same recipe again replaces what was offered before. */
 export const submitRecipe = (sb: SupabaseClient, id: string, recipeId: string, byline: string, content: SharedContent) =>

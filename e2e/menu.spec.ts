@@ -24,6 +24,33 @@ test('today’s menu says what it lacks, and what to thaw', async ({ app }) => {
   await expect(tip).toHaveCount(0);
 });
 
+test('a dish that is not there yet is written while planning, and lands on that day', async ({ app }) => {
+  await tab(app, '菜单');
+  const today = app.locator('.agenda-day.today');
+  const meals = today.locator('.meal');
+  await expect(meals).toHaveCount(1);
+  await today.getByRole('button', { name: /加菜/ }).click();
+  const search = sheet(app).getByPlaceholder('搜菜名或食材');
+  // a dish that exists is not offered as a new one
+  await search.fill('番茄炒蛋');
+  await expect(sheet(app).getByRole('button', { name: /新建菜谱/ })).toHaveCount(0);
+  await search.fill('外婆的炖菜');
+  await sheet(app).getByRole('button', { name: '新建菜谱「外婆的炖菜」' }).click();
+  await expect(sheet(app).getByLabel('菜名')).toHaveValue('外婆的炖菜');
+  // closing the editor goes back to choosing
+  await sheet(app).getByRole('button', { name: '关闭' }).click();
+  await expect(search).toHaveValue('外婆的炖菜');
+  await sheet(app).getByRole('button', { name: '新建菜谱「外婆的炖菜」' }).click();
+  await sheet(app).getByRole('button', { name: '保存并加到今天的菜单' }).click();
+  await expect(app.locator('.sheet')).toHaveCount(0);
+  await expect(meals).toHaveCount(2);
+  await expect(meals.filter({ hasText: '外婆的炖菜' })).toHaveCount(1);
+  // and it is a recipe like any other
+  await today.getByRole('button', { name: /加菜/ }).click();
+  await sheet(app).getByPlaceholder('搜菜名或食材').fill('外婆的炖菜');
+  await expect(sheet(app).locator('.item-name', { hasText: '外婆的炖菜' })).toHaveCount(1);
+});
+
 test('a dish of our own can be moved between staple, meat and vegetables', async ({ app }) => {
   await app.getByRole('button', { name: '添加我的菜谱' }).click();
   await sheet(app).getByLabel('菜名').fill('鸡腿玉米丸');

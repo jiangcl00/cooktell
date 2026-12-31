@@ -21,6 +21,7 @@ export const CHANGELOG: ChangeDay[] = [
   {
     day: '2026-12-30',
     items: [
+      { zh: ['排菜单时直接写新菜', '在菜单里点「加菜」，搜不到想做的菜，就点「新建菜谱」。只写菜名也行，保存后直接排进那一天。'], en: ['Write a new dish from the menu', 'Tap "Add dish" on the menu; if yours is not there, tap "New recipe". A name is enough, and saving puts it on that day.'] },
       { zh: ['分享的菜有消息会告诉你', '通过了、没通过，或者有别的家加了你的菜，打开「做菜」页就能看到。在探索最下面的「我分享的菜」里，也能看到每道有几家加了。'], en: ['News about dishes you shared', 'The Cook page tells you when one was approved or not, and when other families added it. "Dishes I shared" at the bottom of Explore shows how many did.'] },
     ],
   },

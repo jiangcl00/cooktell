@@ -41,6 +41,7 @@ import { animated, haptic, SwipeRow, vt } from '../interact';
 import { usePlanDrag } from '../planDrag';
 import { Plate } from '../plate';
 import { DishPicker } from './DishPicker';
+import { RecipeEditor } from './RecipeEditor';
 import { ANY_DISH, KindFilter, passes } from './KindFilter';
 import { MealChips } from './MealChips';
 import { DayIntakeSheet, IntakeLine } from './DayIntakeSheet';
@@ -589,7 +590,19 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
     return fresh.length >= 2 ? fresh : near;
   }, [pool, s.plans, today]);
 
-  async function pick(r: Recipe) {
+  // a name no dish has yet: writing it down comes first, before dishes that merely use it as an ingredient
+  const typed = q.trim();
+  const known = recipes.some((r) => [r.title, r.title_en ?? ''].some((x) => normalizeName(x) === needle));
+  const [writing, setWriting] = useState(false);
+  const write = (
+    <button className="pick-me" onClick={() => setWriting(true)}>
+      <Icon name="plus" size={18} />
+      <span>{needle && !known ? t('plan.newDishNamed', { title: typed }) : t('plan.newDish')}</span>
+      <Icon name="chevron" size={16} />
+    </button>
+  );
+
+  async function pick(r: Pick<Recipe, 'id' | 'servings'>) {
     if (!(await run({ t: 'plan.add', items: [{ id: uuid(), day, recipe_id: r.id, servings: r.servings, ...(meal && { meal }) }] }))) return;
     toast(t('plan.added', { day: label }));
     onClose();
@@ -619,6 +632,20 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('cook.search')} type="search" enterKeyHint="search" />
       </div>
       <KindFilter value={only} onChange={setOnly} />
+      {needle && !known && write}
+      {writing && (
+        <RecipeEditor
+          startTitle={known ? '' : typed.slice(0, 80)}
+          saveLabel={t('plan.saveTo', { day: label })}
+          onClose={() => setWriting(false)}
+          onSave={async (r) => {
+            if (!(await run({ t: 'recipe.save', recipe: r }))) return false;
+            // written down by now: if planning it fails, it is in the list to be tapped, not to be written again
+            await pick(r);
+            return true;
+          }}
+        />
+      )}
       {shown.length === 0 && <p className="muted">{t('kind.none')}</p>}
       <ul className="list picker">
         {shown.map((m) => (
@@ -640,6 +667,7 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
           </li>
         ))}
       </ul>
+      {(!needle || known) && write}
     </Sheet>
   );
 }

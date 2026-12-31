@@ -22,10 +22,13 @@ export function parseIngredients(text: string): RecipeIngredient[] {
     });
 }
 
-export function RecipeEditor({ recipe, startWith, onSave, onClose, onSaved }: {
+export function RecipeEditor({ recipe, startWith, startTitle, saveLabel, onSave, onClose, onSaved }: {
   recipe?: Recipe;
   /** first ingredient of a new recipe */
   startWith?: string;
+  /** name of a new recipe, to be changed if need be */
+  startTitle?: string;
+  saveLabel?: string;
   /** where it goes instead of the family's recipes */
   onSave?(r: RecipeInput): Promise<boolean>;
   onClose(): void;
@@ -33,7 +36,7 @@ export function RecipeEditor({ recipe, startWith, onSave, onClose, onSaved }: {
 }) {
   const { t, name, amount } = useI18n();
   const run = useRun();
-  const [title, setTitle] = useState(recipe?.title ?? '');
+  const [title, setTitle] = useState(recipe?.title ?? startTitle ?? '');
   const [servings, setServings] = useState(String(recipe?.servings ?? 2));
   const [minutes, setMinutes] = useState(recipe?.minutes != null ? String(recipe.minutes) : '');
   const [ings, setIngs] = useState(recipe ? recipe.ingredients.map(toLine).join('\n') : startWith ? `${startWith}\n` : '');
@@ -82,7 +85,7 @@ export function RecipeEditor({ recipe, startWith, onSave, onClose, onSaved }: {
       onClose={onClose}
       footer={
         <button className="btn primary wide" disabled={busy || !title.trim() || (keeps && !(batch > 0))} onClick={save}>
-          {t('editor.save')}
+          {saveLabel ?? t('editor.save')}
         </button>
       }
     >

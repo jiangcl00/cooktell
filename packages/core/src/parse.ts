@@ -1,4 +1,5 @@
 import { resolveIngredientKey } from './catalog';
+import { addDays, todayStr } from './dates';
 import { isHomeName } from './home';
 import { parseUsReceipt } from './receipt';
 import type { Location } from './types';
@@ -12,6 +13,8 @@ export interface ParsedLine {
   optional: boolean;
   /** said along with it: "牛腱 2个 冷冻" */
   location?: Location;
+  /** and how long it keeps: "牛奶 1瓶 1月10日到期" */
+  expires?: string;
 }
 
 const CN_DIGIT: Record<string, number> = { 零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
@@ -27,6 +30,22 @@ export function parseChineseNumber(s: string): number | null {
   const half = /^([一二两三四五六七八九])个?半$/.exec(s);
   if (half) return CN_DIGIT[half[1]] + 0.5;
   return null;
+}
+
+/**
+ * A number typed into a box meant for one: 1.5, 1,5, 1/2, 1 1/2, 半, 两个半, 3个. null when it is not one, so that nobody's
+ * stock turns into nothing because of a word.
+ */
+export function readNumber(text: string): number | null {
+  const s = text.normalize('NFKC').replace(/⁄/g, '/').trim();
+  const frac = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(s);
+  if (frac && Number(frac[3])) return Number(frac[1] ?? 0) + Number(frac[2]) / Number(frac[3]);
+  const plain = /^(\d+(?:[.,]\d+)?|[.,]\d+)$/.exec(s);
+  if (plain) return Number(plain[1].replace(',', '.'));
+  const words = unitWords().map(([w]) => w).join('|');
+  const said = new RegExp(`^(\\d+(?:\\.\\d+)?|[零一二两三四五六七八九十百半]+?)\\s*(?:${words})?(半)?$`, 'i').exec(s);
+  const n = said && (/\d/.test(said[1]) ? Number(said[1]) : parseChineseNumber(said[1]));
+  return n == null ? null : n + (said![2] ? 0.5 : 0);
 }
 
 const PLACE_WORDS: Record<string, Location> = { 冷冻: 'freezer', 冷藏: 'fridge', 常温: 'pantry' };
@@ -49,20 +68,114 @@ function splitTrailingNumber(s: string): { rest: string; qty: number } | null {
   return null;
 }
 
+const SAID = '(?:\\d+(?:\\.\\d+)?|[一二两三四五六七八九十百半]+)';
+const UNIT_AFTER = unitWords().map(([w]) => w).filter((w) => /[一-鿿]/.test(w) && w !== '勺').join('|');
+const SIZED = new RegExp(`(${SAID}\\s*)[大小整](?=${UNIT_AFTER})`, 'g');
+const numberOf = (w: string) => (/\d/.test(w) ? parseFloat(w) : parseChineseNumber(w));
+
+/** "牛奶 1瓶 1月10日到期", "酸奶 3天后过期", "milk exp 1/10": the date, and the rest without it. The day nearest to now when no year is said. */
+function dated(line: string): { rest: string; expires: string } | null {
+  const m =
+    /^(.*?)[\s(（]*(?:到期[日是]?\s*[:：]?\s*)?(?:(\d{4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?\s*(?:之?前吃完|到期|过期)[)）]?\s*$/.exec(line) ??
+    /^(.*?)[\s(（]*(?:\bexp(?:ires?|iry)?\b\.?|\bbest before\b|\buse by\b|到期[日是]?)\s*(?:on\s+|[:：]\s*)?(?:(\d{4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?[)）]?\s*$/i.exec(line);
+  const today = todayStr();
+  if (m?.[1].trim()) {
+    const at = (year: number) => `${year}-${m[3].padStart(2, '0')}-${m[4].padStart(2, '0')}`;
+    let expires = at(Number(m[2] ?? today.slice(0, 4)));
+    if (!m[2] && expires < addDays(today, -60)) expires = at(Number(today.slice(0, 4)) + 1);
+    const real = new Date(`${expires}T00:00:00Z`);
+    if (!Number.isNaN(real.getTime()) && real.toISOString().slice(0, 10) === expires) return { rest: m[1].trim(), expires };
+  }
+  const soon = /^(.*?)[\s(（]*(?:(\d{1,3}|[一二两三四五六七八九十]+)\s*天[之以]?后?|(今天|明天|后天))\s*(?:到期|过期)[)）]?\s*$/.exec(line);
+  const days = soon && (soon[3] ? ['今天', '明天', '后天'].indexOf(soon[3]) : numberOf(soon[2]));
+  return soon?.[1].trim() && days != null ? { rest: soon[1].trim(), expires: addDays(today, days) } : null;
+}
+
+/** Ways of counting that are not units here: 俩, 一打, 一板鸡蛋 (a tray of thirty), 一小把. */
+function plainCount(s: string): string {
+  const times = (n: number) => (all: string, w: string) => {
+    const q = numberOf(w.trim());
+    return q == null ? all : `${q * n}个`;
+  };
+  if (CJK.test(s)) {
+    s = s
+      .replace(/(\d?)\s*([½¼¾⅓⅔⅛])/g, (_all, d: string, f: string) => `${d} ${SIGNS[f]}`.trimEnd())
+      .replace(/(?:(\d+)\s+)?(\d+)\s*[/⁄]\s*(\d+)(?![\d/])/g, (all, whole: string | undefined, a: string, b: string) => (Number(b) ? String(Math.round((Number(whole ?? 0) + Number(a) / Number(b)) * 1000) / 1000) : all));
+  }
+  return s
+    .replace(/俩个?/g, '两个')
+    .replace(/仨个?/g, '三个')
+    .replace(SIZED, '$1')
+    .replace(new RegExp(`(${SAID}\\s*)打(?!卤|糕)`, 'g'), times(12))
+    .replace(new RegExp(`(${SAID}\\s*)板(?!栗|鸭|筋|油)`, 'g'), /蛋/.test(s) ? times(30) : (_all: string, w: string) => `${w}盒`);
+}
+
+const SIGNS: Record<string, string> = { '½': '1/2', '¼': '1/4', '¾': '3/4', '⅓': '1/3', '⅔': '2/3', '⅛': '1/8' };
+const CUT = '(?:(?:finely|roughly|thinly|freshly|coarsely)\\s+)?(?:chopped|minced|diced|sliced|shredded|grated|crushed|peeled|cubed|drained|rinsed|melted|softened|divided|beaten|halved|quartered|juiced|trimmed)';
+
+/** An ingredient the way American recipes and shoppers write it, with amounts this file can read: "1 (14 oz) can …", "1/2 tsp …", "1 dozen …" */
+function plainEnglish(line: string): string {
+  if (CJK.test(line)) return line;
+  const num = '(\\d+(?:\\.\\d+)?)';
+  const re = (src: string) => new RegExp(src, 'gi');
+  const by = (n: number, unit: string) => (_all: string, q: string) => `${Math.round((/\d/.test(q) ? Number(q) : 1) * n * 100) / 100}${unit}`;
+  let s = line
+    .replace(/^\s*[-•*·▢]\s+/, '')
+    .replace(/(\d?)\s*([½¼¾⅓⅔⅛])/g, (_all, d: string, f: string) => `${d} ${SIGNS[f]}`.trim())
+    .replace(/(?:\b(\d+)[\s-]+)?\b(\d+)\s*[/⁄]\s*(\d+)(?![\d/])/g, (all, whole: string | undefined, a: string, b: string) => (Number(b) ? String(Math.round((Number(whole ?? 0) + Number(a) / Number(b)) * 1000) / 1000) : all))
+    // 2-3 cloves: enough for either
+    .replace(re(`^${num}\\s*(?:-|–|to)\\s*${num}(?=\\s*[a-z])`), '$2')
+    .replace(re(`^${num}\\s*\\([^)]*\\)\\s*(?=[a-z])`), '$1 ')
+    .replace(re(`^${num}\\s+${num}[\\s-]*(?:oz|ounces?|g|ml|lbs?)\\.?\\s+(?=(?:cans?|bottles?|jars?|bags?|box(?:es)?|packs?|packages?|cartons?|containers?)\\b)`), '$1 ')
+    .replace(/\b(?:fl\.?|fluid)\s*(?:oz|ounces?)\b\.?/gi, 'floz')
+    .replace(/\b(oz|lbs?|tbsps?|tsps?|gal)\.(?=\s|$)/gi, '$1')
+    .replace(/\bhalf an? dozen\b/gi, '6')
+    .replace(re(`(?:${num}|\\b(?:an?|one))\\s+dozen\\b`), by(12, ''))
+    .replace(re(`(?:${num}|\\b(?:an?|one))\\s*(?:quarts?|qts?)\\b`), by(4, ' cups'))
+    .replace(re(`(?:${num}|\\b(?:an?|one))\\s*pints?\\b`), by(2, ' cups'));
+  if (/butter/i.test(s)) s = s.replace(re(`(?:${num}|\\b(?:an?|one))\\s*sticks?\\b`), by(113, 'g'));
+  s = s.replace(re(`^(${num}\\s*[a-z]+)\\s+of\\s+`), '$1 ');
+  const pinch = /^(?:an?\s+|\d+\s+)?(?:(?:small|big|large|good|generous)\s+)?(?:pinch|dash|sprinkle|handful|drizzle|splash)(?:es)?\s+(?:of\s+)?(.+)$/i.exec(s);
+  if (pinch) s = `${pinch[1]} some`;
+  return s.replace(/,?\s+(?:or\s+)?to taste$/i, ' some');
+}
+
+const HOW = new RegExp(`^(?:${CUT}|fresh|large|medium|small|extra|boneless|skinless|ripe|organic|cold|warm|packed|lean)\\s+`, 'i');
+
+/** "garlic, minced" and "large fresh eggs" are garlic and eggs; what is in a can is something else than the fresh food */
+function keyOf(name: string, unit: UnitCode | null): string | null {
+  const as = resolveIngredientKey(name);
+  if (as || CJK.test(name) || unit === 'can') return as;
+  let s = name.replace(/\s*[,(].*$/, '').trim();
+  for (;;) {
+    const key = resolveIngredientKey(s);
+    if (key) return key;
+    const less = s.replace(HOW, '');
+    if (less === s || !less) return null;
+    s = less;
+  }
+}
+
 function cleanName(s: string): string {
-  return s.replace(/[\s:：xX×*]+$/u, '').replace(/^[\s:：-]+/u, '').trim();
+  return s.replace(/[\s:：xX×*\-–—−]+$/u, '').replace(/^[\s:：-]+/u, '').trim();
 }
 
 function result(name: string, qty: number | null, unit: UnitCode | null, optional: boolean): ParsedLine | null {
   const n = cleanName(name);
   if (!n) return null;
-  return { name: n, key: resolveIngredientKey(n), qty, unit, optional };
+  return { name: n, key: keyOf(n, unit), qty, unit, optional };
 }
 
 /**
  * Parse one free-text item: "鸡蛋 6个", "猪肉半斤", "番茄x3", "500g pork", "6 eggs", "葱 1根?", "盐 适量".
  */
 export function parseItemLine(raw: string): ParsedLine | null {
+  const date = dated(raw);
+  if (date) {
+    const p = parseItemLine(date.rest);
+    return p && { ...p, expires: date.expires };
+  }
+  raw = plainEnglish(plainCount(raw));
   const where = /^(.*[^\s（(放存])[\s（(]*[放存]?(冷冻|冷藏|常温)[)）]?$/.exec(raw.trim());
   if (where) {
     const p = parseItemLine(where[1]);
@@ -93,6 +206,12 @@ export function parseItemLine(raw: string): ParsedLine | null {
     const unit = parseUnit(en[2]);
     if (unit || !en[2]) return result(en[3], parseFloat(en[1]), unit, optional);
     return result(`${en[2]} ${en[3]}`, parseFloat(en[1]), null, optional);
+  }
+
+  // "猪肉一斤半", "番茄三个半"
+  if (/[一-鿿]半$/.test(s)) {
+    const a = amountsIn(s);
+    if (a.length === 1 && a[0].end === s.length && cleanName(s.slice(0, a[0].start))) return result(s.slice(0, a[0].start), a[0].qty, a[0].unit, optional);
   }
 
   const lower = s.toLowerCase();
@@ -147,7 +266,7 @@ function amountsIn(s: string): Amount[] {
   return out;
 }
 
-const FILLER_FRONT = /^(?:\s|的|和(?!牛)|跟|还有|还剩|以及|然后(?:是)?|再来|加上|家里有|我家有|有(?!机)|嗯|呃|大概|大约|差不多)+/;
+const FILLER_FRONT = /^(?:\s|的|剩了[点些]?|剩下|还?剩[点些]|还?有[点些]|一[点些]儿?|和(?!牛)|跟|还有|还剩|以及|然后(?:是)?|再来|加上|家里有|我家有|有(?!机)|嗯|呃|大概|大约|差不多)+/;
 const FILLER_BACK = /(?:\s|和|跟|还有|还剩|剩|以及|然后|加上|有|嗯|呃|大概|大约|差不多)+$/;
 
 /** a name that stands for one thing, as it is */
@@ -239,7 +358,7 @@ function parseSpoken(seg: string): ParsedLine[] | null {
   const make = (names: string[], a?: Amount, which = names.length - 1) => names.map((n, i) => result(n, a && i === which ? a.qty : null, a && i === which ? a.unit : null, false)!);
   if (!amounts.length) {
     const names = namesIn(seg);
-    return names.length > 1 ? make(names) : null;
+    return names.length > 1 || (names.length === 1 && names[0] !== seg && isKnown(names[0])) ? make(names) : null;
   }
   const between = amounts.map((a, i) => seg.slice(i ? amounts[i - 1].end : 0, a.start));
   const tail = namesIn(seg.slice(amounts[amounts.length - 1].end));
@@ -264,8 +383,15 @@ const SEP = /[,，、;；。！\n]+/;
 /** Parse a list typed or dictated in one box: "鸡蛋6个，番茄3个、猪肉 500g", "六个鸡蛋三个番茄" or one item per line. */
 export function parseItemList(text: string): ParsedLine[] {
   const out: ParsedLine[] = [];
-  for (const seg of text.split(SEP)) {
-    const t = seg.trim().replace(/([a-z])[.!]$/i, '$1');
+  // "garlic, minced" is one thing
+  for (const seg of text.replace(new RegExp(`,\\s*${CUT}(?=\\s*(?:[,;\\n]|$))`, 'gi'), '').split(SEP)) {
+    const date = dated(seg);
+    if (date) {
+      const p = parseItemLine(seg);
+      if (p) out.push(p);
+      continue;
+    }
+    const t = plainEnglish(plainCount(seg.trim().replace(/([a-z])[.!]$/i, '$1')));
     if (!t) continue;
     const spoken = parseSpoken(t);
     if (spoken) {

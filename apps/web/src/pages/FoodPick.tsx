@@ -1,4 +1,4 @@
-import { convert, getIngredient, stepFor, type IntakeEntry } from '@cooktell/core';
+import { convert, getIngredient, readNumber, stepFor, type IntakeEntry } from '@cooktell/core';
 import { useState, type MouseEvent } from 'react';
 import { useI18n } from '../i18n';
 import { haptic } from '../interact';
@@ -58,8 +58,8 @@ export function HowMuch({ entry, label, onChange, units }: { entry: IntakeEntry;
             onFocus={(e) => e.currentTarget.select()}
             onChange={(e) => {
               setText(e.target.value);
-              const n = parseFloat(e.target.value.replace(',', '.'));
-              if (n > 0) onChange(n); // empty or 0 on the way to another number is not an answer yet
+              const n = readNumber(e.target.value);
+              if (n != null && n > 0) onChange(n); // empty or 0 on the way to another number is not an answer yet
             }}
             onBlur={() => setText(null)}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}

@@ -74,7 +74,7 @@ export function QuickAddSheet({ location, start, onAdd, onClose }: { location: L
     const lines = parseItemList(text);
     if (!lines.length) return false;
     for (const p of lines) {
-      const entry = { name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? null };
+      const entry = { name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? null, ...(p.expires && { expires_on: p.expires }) };
       const { quantity, unit } = planIntake([entry], [], today, uuid)[0].item;
       put(matchKeyOf(p.name, p.key), { ...entry, ...(p.qty == null ? usualAmount(p.key, p.name) : { qty: quantity, unit }) });
     }

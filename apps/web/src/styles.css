@@ -964,6 +964,10 @@ button.chip:hover {
   max-width: 100%;
 }
 
+.picker .item-sub {
+  white-space: normal;
+}
+
 .qty-inline {
   color: var(--muted);
   font-weight: 400;
@@ -1589,6 +1593,18 @@ textarea:focus-visible {
 
 :root:lang(en) .page-title {
   letter-spacing: -0.015em;
+}
+
+/* English titles are long, and nobody can read "What can I c…" */
+@media (max-width: 420px) {
+  :root:lang(en) .page-title {
+    font-size: 24px;
+  }
+}
+@media (max-width: 370px) {
+  :root:lang(en) .topbar-fb span {
+    display: none;
+  }
 }
 
 .eyebrow {
@@ -3278,7 +3294,7 @@ button.chip:active,
 }
 
 .many-rows select {
-  width: 74px;
+  width: 92px;
 }
 
 .unsorted-hint {
@@ -3581,6 +3597,14 @@ button.chip:active,
 .meal .meal-sub .meal-status {
   white-space: normal;
   overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+/* an English word needs the room more than the picture does */
+@media (max-width: 400px) {
+  :root:lang(en) .meal .plate {
+    display: none;
+  }
 }
 
 .meal .meal-sub {

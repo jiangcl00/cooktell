@@ -7,6 +7,8 @@ import {
   undoCooking,
   uuid,
   type InventoryItem,
+  readNumber,
+  noneLeft,
 } from '@cooktell/core';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
@@ -42,7 +44,8 @@ export function PotSheet({ onClose }: { onClose(): void }) {
     s.inventory.filter((i) => i.quantity > 0 && !['seasoning', 'home'].includes(categoryOfItem(i)) && !isAvoided(i, avoid)),
     'category',
   );
-  const picked = stock.filter((i) => i.id in used && Number(used[i.id].replace(',', '.')) > 0);
+  const usedOf = (id: string) => readNumber(used[id] ?? '') ?? 0;
+  const picked = stock.filter((i) => i.id in used && usedOf(i.id) > 0);
   const toggle = (i: InventoryItem) =>
     setUsed((u) => {
       const { [i.id]: was, ...rest } = u;
@@ -52,13 +55,13 @@ export function PotSheet({ onClose }: { onClose(): void }) {
   async function done() {
     if (busy || !picked.length) return;
     setBusy(true);
-    const deductions = picked.map((i) => ({ inventory_id: i.id, amount: Math.min(i.quantity, Number(used[i.id].replace(',', '.'))) }));
+    const deductions = picked.map((i) => ({ inventory_id: i.id, amount: Math.min(i.quantity, usedOf(i.id)) }));
     const cook = { t: 'cook' as const, recipe_id: `free:${kind}`, title: t(`pot.${kind}`), servings: Math.max(1, s.members.length), deductions, log_id: uuid() };
     const ok = await run(cook);
     setBusy(false);
     if (!ok) return;
     onClose();
-    const gone = picked.filter((i, n) => deductions[n].amount >= i.quantity - 1e-9);
+    const gone = picked.filter((i) => noneLeft(i, deductions, s.inventory));
     const restock = planShoppingAdd(gone.map((i) => ({ name: i.name, key: i.ingredient_key, qty: null, unit: null })), s.shopping, cook.title, uuid);
     const takeBack = { label: t('common.undo'), run: () => void run(...undoCooking(cook)).then((back) => back && toast(t('cookSheet.undone'))) };
     if (restock.inserts.length) {

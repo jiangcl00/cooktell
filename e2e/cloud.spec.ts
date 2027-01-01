@@ -78,8 +78,8 @@ test('signs in with the e-mailed code and stays signed in', async ({ phone }) =>
   const code = await mailedCodeOnceSent(p, email);
   await p.getByLabel('邮件里的验证码').fill(code === '12345678' ? '87654321' : '12345678');
   await p.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(p.locator('.banner.bad')).toContainText('出错了');
-  await p.getByLabel('邮件里的验证码').fill(code);
+  await expect(p.locator('.banner.bad')).toContainText('验证码不对');
+  await p.getByLabel('邮件里的验证码').fill(`${code.slice(0, 4)} ${code.slice(4)}`); // pasted with a gap
   await p.getByRole('button', { name: '登录', exact: true }).click();
   await createFamily(p, '新家', '我');
   await tab(p, '库存');
@@ -166,6 +166,7 @@ test('the first minutes: foods, dislikes, a dish for today, the family', async (
 
   await expect(mum.getByRole('heading', { name: '叫上家里人一起用' })).toBeVisible();
   const code = (await mum.locator('.invite-code').innerText()).trim();
+  await mum.waitForTimeout(260);
   await mum.getByRole('button', { name: '以后再叫' }).click();
   await expect(mum.locator('.agenda-day').first().locator('.meal', { hasText: '番茄炒蛋' })).toBeVisible();
   await expect(mum.getByRole('dialog', { name: '做好了，点「扣食材」' })).toBeVisible(); // the pages explain themselves next
@@ -385,9 +386,13 @@ test('someone new can plan a dish from the pool right away', async ({ phone }) =
   await mum.locator('.addbar input').fill('三文鱼 400克');
   await mum.locator('.addbar input').press('Enter');
   await expect(mum.locator('.can-cook')).toContainText(/现在能做 \d+ 道菜/);
-  for (let i = 0; i < 2; i++) await mum.locator('.welcome').getByRole('button', { name: /下一步$/ }).click();
+  for (let i = 0; i < 2; i++) {
+    await mum.waitForTimeout(300); // at a person's pace: a second tap right after the first is taken for a double tap
+    await mum.locator('.welcome').getByRole('button', { name: /下一步$/ }).click();
+  }
   await mum.getByRole('radio', { name: /香煎三文鱼/ }).click();
   await mum.getByRole('button', { name: '放进今天的菜单' }).click();
+  await mum.waitForTimeout(260);
   await mum.getByRole('button', { name: '以后再叫' }).click();
   await mum.getByRole('button', { name: '不用提示了' }).click();
   await mum.locator('.meal', { hasText: '香煎三文鱼' }).locator('.meal-main').click();
@@ -495,7 +500,7 @@ test('nobody else gets in', async ({ phone }) => {
   await signIn(stranger);
   await stranger.getByRole('button', { name: /加入这个家庭/ }).click();
   await stranger.getByRole('button', { name: '加入', exact: true }).click();
-  await expect(stranger.locator('.banner.bad')).toContainText('invalid invite code');
+  await expect(stranger.locator('.banner.bad')).toContainText('没有这个邀请码');
   await stranger.getByRole('button', { name: /建我自己的家庭/ }).click();
   await createFamily(stranger, '别人家', '路人');
   await tab(stranger, '库存');
@@ -530,7 +535,7 @@ test('whoever created the family can remove someone', async ({ phone }) => {
   await dad.reload();
   await dad.getByRole('button', { name: /加入这个家庭/ }).click();
   await dad.getByRole('button', { name: '加入', exact: true }).click();
-  await expect(dad.locator('.banner.bad')).toContainText('invalid invite code');
+  await expect(dad.locator('.banner.bad')).toContainText('没有这个邀请码');
   await dad.getByRole('button', { name: /建我自己的家庭/ }).click();
   await createFamily(dad, '爸爸家', '爸爸');
 });
@@ -668,6 +673,12 @@ test('both say how much of a dish they ate, and see the same', async ({ phone })
   await expect(part(dad)).toContainText('30%');
   await expect(part(mum)).toContainText('60%');
   await expect(sheet(mum)).toContainText('剩 10%');
+  // in quick succession
+  for (let i = 0; i < 3; i++) await part(dad).getByRole('button', { name: '少一点' }).click();
+  await expect(part(dad)).toContainText('0%');
+  await expect(part(mum)).toContainText('60%');
+  await expect(mum.getByText('出错了')).toHaveCount(0);
+  await expect(dad.getByText('出错了')).toHaveCount(0);
 });
 
 test('a recipe of another family can be copied into ours', async ({ phone }) => {
@@ -807,6 +818,7 @@ test('a shared recipe is seen by others only after an admin approved it, and can
   await shot(boss, 'report');
   await sheet(boss).getByRole('button', { name: '提交举报' }).click();
   await expect(boss.getByText('收到，管理员会看')).toBeVisible();
+  await boss.waitForTimeout(300);
   await sheet(boss).getByRole('button', { name: '加到我家' }).click();
   await expect(sheet(boss).getByRole('button', { name: '编辑', exact: true })).toBeVisible();
   await expect(shareEntry(boss)).toHaveCount(0); // not theirs to share
@@ -1060,4 +1072,82 @@ test('somebody can delete their account, and the family they shared goes on', as
   await tab(dad, '家庭');
   await expect(dad.locator('.members li')).toHaveCount(1);
   await expect(dad.locator('.members li')).toContainText('创建者');
+});
+
+test('both take the food for the same dish: it goes once', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  await tab(mum, '库存');
+  await add(mum, '鸡蛋 10个、番茄 10个');
+  await tab(mum, '菜单');
+  await mum.locator('.agenda-day').first().getByRole('button', { name: /加菜/ }).click();
+  await sheet(mum).getByRole('button', { name: /番茄炒蛋/ }).click();
+  await tab(dad, '菜单');
+  const cook = (p: Page) => p.locator('.meal', { hasText: '番茄炒蛋' }).getByRole('button', { name: '扣食材' });
+  await expect(cook(dad)).toBeVisible();
+  // taken back and cooked again, it counts again
+  const eggs = async () => {
+    await tab(mum, '库存');
+    return amountOf(mum, '鸡蛋').innerText();
+  };
+  await cook(mum).click();
+  await expect(mum.locator('.meal')).toContainText('做过了');
+  await mum.getByRole('button', { name: '撤销' }).click();
+  await expect(cook(mum)).toBeVisible();
+  await expect(cook(dad)).toBeVisible();
+  expect(await eggs()).toBe('10个');
+  await tab(mum, '菜单');
+  await dad.context().setOffline(true); // so that his is sure to come second
+  await cook(mum).click();
+  await cook(dad).click();
+  await expect(mum.locator('.meal')).toContainText('做过了');
+  await tab(mum, '库存');
+  await expect(amountOf(mum, '鸡蛋')).not.toHaveText('10个');
+  const left = await eggs();
+  await dad.context().setOffline(false);
+  await tab(dad, '库存');
+  await expect(dad.locator('.conn')).toHaveText('实时同步', { timeout: 15_000 });
+  for (const p of [mum, dad]) await expect(amountOf(p, '鸡蛋')).toHaveText(left);
+
+  await mum.reload();
+  await expect(amountOf(mum, '鸡蛋')).toHaveText(left);
+});
+
+test('a deletion that waited for the network leaves what was added since', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  for (const p of [mum, dad]) await tab(p, '购物');
+  await add(mum, '牛奶 1瓶');
+  await expect(toBuy(dad, '牛奶')).toBeVisible();
+  await dad.context().setOffline(true);
+  await toBuy(dad, '牛奶').getByRole('button', { name: /删除/ }).click();
+  await expect(toBuy(dad, '牛奶')).toHaveCount(0);
+  await add(mum, '牛奶 2瓶');
+  await expect(toBuy(mum, '牛奶')).toContainText('3瓶');
+  await dad.waitForTimeout(5_500); // it has to be a late one
+  await dad.context().setOffline(false);
+  for (const p of [dad, mum]) await expect(toBuy(p, '牛奶')).toContainText('2瓶', { timeout: 15_000 });
+});
+
+test('removed while offline: says so, and what is lost', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  await tab(dad, '库存');
+  await dad.context().setOffline(true);
+  await add(dad, '香蕉 6个');
+  await tab(mum, '家庭');
+  await mum.getByRole('button', { name: '移除 爸爸' }).click();
+  await mum.getByRole('alertdialog').getByRole('button', { name: '移除' }).click();
+  await expect(mum.locator('.members li')).toHaveCount(1);
+  await dad.context().setOffline(false);
+  await expect(dad.getByText('你已经不在「测试之家」里了，有 1 项还没同步的改动没能保存')).toBeVisible({ timeout: 15_000 });
+});
+
+test('something deleted on the other phone while it is being edited', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  for (const p of [mum, dad]) await tab(p, '库存');
+  await add(mum, '苹果 3个');
+  await stock(dad, '苹果').locator('.item-main').click();
+  await expect(sheet(dad)).toBeVisible();
+  await stock(mum, '苹果').locator('.item-main').click();
+  await sheet(mum).getByRole('button', { name: '删除', exact: true }).click();
+  await expect(dad.getByText('家里有人刚把「苹果」删掉了')).toBeVisible();
+  await expect(mum.getByText('家里有人刚把')).toHaveCount(0); // not about one's own
 });

@@ -28,7 +28,8 @@ export type Mutation =
   | { t: 'shop.update'; id: string; patch: ShoppingPatch }
   | { t: 'shop.bump'; id: string; delta: number }
   | { t: 'shop.delete'; ids: string[] }
-  | { t: 'intake'; ops: IntakeOp[] }
+  /** `once`: an id of its own, when another phone may be sending the very same intake */
+  | { t: 'intake'; ops: IntakeOp[]; once?: string }
   | {
       t: 'cook';
       recipe_id: string;

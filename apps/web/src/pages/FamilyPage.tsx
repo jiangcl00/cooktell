@@ -12,6 +12,7 @@ import { AdminSheet } from './AdminSheet';
 import { DeleteAccount } from './DeleteAccount';
 import { PrivacyLink } from './PrivacySheet';
 import { ProblemsSheet } from './ProblemsSheet';
+import { sayError } from '../say';
 
 export type Account =
   | { mode: 'local'; reset(): void; signIn?: () => void }
@@ -158,7 +159,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
       toast(t('fam.rotated'));
     } catch (e) {
       report('family.newCode', e);
-      toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
+      toast(sayError(t, e), { tone: 'error' });
     }
   }
 
@@ -171,18 +172,19 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
       toast(t('fam.removeDone'));
     } catch (e) {
       report('family.remove', e);
-      toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
+      toast(sayError(t, e), { tone: 'error' });
     }
   }
 
   async function saveMyName() {
+    if (!myName.trim()) return setMyName(me?.display_name ?? ''); // nobody is called nothing
     if (account.mode !== 'cloud' || !s.family || myName.trim() === (me?.display_name ?? '')) return;
     try {
       await setDisplayName(account.sb, s.family.id, account.userId, myName.trim());
       await repo.refresh();
     } catch (e) {
       report('family.myName', e);
-      toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
+      toast(sayError(t, e), { tone: 'error' });
     }
   }
 
@@ -194,7 +196,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
       account.afterLeave();
     } catch (e) {
       report('family.leave', e);
-      toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
+      toast(sayError(t, e), { tone: 'error' });
     }
   }
 

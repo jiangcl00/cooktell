@@ -2,6 +2,7 @@ import {
   categoryKey,
   defaultLocation,
   getIngredient,
+  impliedUnit,
   isFrozenName,
   looksLikeReceipt,
   parseItemList,
@@ -10,6 +11,8 @@ import {
   type IntakeEntry,
   type Location,
   report,
+  readNumber,
+  unsaidAmount,
 } from '@cooktell/core';
 import { useRef, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -25,9 +28,12 @@ interface Row {
   unit: string;
   /** chosen for this one alone; otherwise wherever it usually goes */
   loc?: Location;
+  /** the date said along with it */
+  expires?: string;
   /** what the receipt says, to compare with the paper */
   printed?: string;
 }
+const said = (a: { qty: number; unit: string }) => ({ qty: String(a.qty), unit: a.unit });
 type Where = 'auto' | Location;
 
 /** Put a whole shop away: type or paste a list or the text of a receipt, check what was understood, then add it all. */
@@ -78,18 +84,18 @@ export function AddManySheet({
       found.map((p, id) => ({
         id,
         loc: p.location,
+        expires: p.expires,
         // what the till calls BNLS CK BRST goes in as what the family calls it
         name: (receipt && p.key ? name({ name: p.name, key: p.key }) : p.name).slice(0, 80),
         printed: receipt && p.key ? p.name : undefined,
-        qty: String(p.qty ?? 1),
-        unit: p.unit && p.unit !== 'some' ? p.unit : p.qty == null ? (getIngredient(p.key)?.unit ?? 'pcs') : 'pcs',
+        ...(p.unit && p.unit !== 'some' ? { qty: String(p.qty ?? 1), unit: p.unit } : p.qty != null ? { qty: String(p.qty), unit: impliedUnit(p.qty, getIngredient(p.key)) } : said(unsaidAmount(p.key, p.name))),
       })),
     );
     return true;
   }
 
   const set = (id: number, patch: Partial<Row>) => setRows((rs) => rs && rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  const amountOf = (r: Row) => Number(r.qty.replace(',', '.'));
+  const amountOf = (r: Row) => readNumber(r.qty) ?? 0;
   const good = (rows ?? []).filter((r) => r.name.trim() && amountOf(r) > 0);
 
   async function add() {
@@ -101,6 +107,7 @@ export function AddManySheet({
         key: resolveIngredientKey(r.name),
         qty: amountOf(r),
         unit: r.unit,
+        ...(r.expires && { expires_on: r.expires }),
         location: r.loc ?? (where === 'auto' ? null : where),
       })),
       good.every((r) => !r.loc || r.loc === where) ? where : 'auto',
@@ -144,6 +151,7 @@ export function AddManySheet({
                 <li key={r.id}>
                   <div className="many-name">
                     <input value={r.name} onChange={(e) => set(r.id, { name: e.target.value })} maxLength={80} aria-label={t('item.name')} />
+                    {r.expires && <small className="muted many-printed">{t('many.until', { date: r.expires.slice(5).split('-').map(Number).join('/') })}</small>}
                     {r.printed && <small className="muted many-printed">{r.printed}</small>}
                     <select className="many-place" value={place} onChange={(e) => set(r.id, { loc: e.target.value as Location })} aria-label={t('item.location')}>
                       {(['fridge', 'freezer', 'pantry'] as Location[]).map((v) => (

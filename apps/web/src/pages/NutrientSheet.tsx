@@ -1,4 +1,4 @@
-import { matchKeyOf, NUTRIENT_MAX, NUTRIENT_UNIT, per100, shownNutrients, type NutrientKey, type NutrientValues } from '@cooktell/core';
+import { matchKeyOf, NUTRIENT_MAX, NUTRIENT_UNIT, per100, readNumber, shownNutrients, type NutrientKey, type NutrientValues } from '@cooktell/core';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
 import { useRun, useSettings } from '../store';
@@ -30,9 +30,9 @@ export function NutrientSheet({ ing, onClose }: { ing: { name: string; key: stri
     const next: NutrientValues = { ...own }; // values that are not shown now stay as they are
     for (const k of keys) {
       delete next[k];
-      const raw = shown(k).trim().replace(',', '.');
+      const raw = shown(k).trim();
       if (!raw) continue;
-      const v = Number(raw);
+      const v = readNumber(raw) ?? NaN;
       if (!(v >= 0 && v <= NUTRIENT_MAX[k])) return toast(t('health.own.bad', { what: t(`health.${k}`), max: NUTRIENT_MAX[k] }), { tone: 'error' });
       if (v !== usual?.[k]) next[k] = v;
     }

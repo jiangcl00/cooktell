@@ -111,8 +111,7 @@ test('reads a photo of a receipt, without sending it anywhere', async ({ app }) 
 
 test('opens without a connection', async ({ app, context }) => {
   await app.evaluate(() => navigator.serviceWorker.ready);
-  await app.reload(); // from here on the service worker keeps what the page loads
-  await expect(app.getByRole('heading', { name: '现在能做什么' })).toBeVisible();
+  // after the very first visit, without opening it a second time
   await expect.poll(() => app.evaluate(async () => (await (await caches.open('cooktell-shell-v1')).keys()).filter((r) => /index-.*\.(js|css)$/.test(r.url)).length)).toBeGreaterThanOrEqual(2);
   await context.setOffline(true);
   await app.reload();
@@ -127,7 +126,9 @@ test('the welcome can be seen again, and skipped', async ({ app }) => {
   const egg = app.locator('.food-pick').filter({ hasText: '鸡蛋' });
   await expect(egg).toContainText('已有');
   await app.getByRole('button', { name: '下一步' }).click();
+  await app.waitForTimeout(300); // at a person's pace: a second tap right after the first is taken for a double tap
   await app.getByRole('button', { name: '都吃，下一步' }).click();
+  await app.waitForTimeout(300);
   await app.getByRole('button', { name: '先不选，开始用' }).click(); // nobody to invite in the demo
   await expect(app.getByRole('heading', { name: '现在能做什么' })).toBeVisible();
 

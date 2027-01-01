@@ -15,7 +15,7 @@ import { clearWelcome, isBlank, markWelcome, pendingWelcome, Welcome } from './p
 import { RepoProvider, useFamilyState, useToday } from './store';
 import { SharedProvider, useSharedState } from './shared';
 import { startTips, stopTips, Tips } from './tips';
-import { Icon, layerOpen, useFeedback } from './ui';
+import { Icon, layerOpen, useFeedback, setHash } from './ui';
 
 const TABS = ['cook', 'plan', 'inventory', 'shopping', 'family'] as const;
 type Tab = (typeof TABS)[number];
@@ -127,16 +127,16 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
 
   const setTab = (next: Tab) => {
     setTabState(next);
-    history.replaceState(null, '', `#/${next}`);
+    setHash(`#/${next}`);
     window.scrollTo({ top: 0 });
   };
 
   useEffect(() => {
     if (account.mode !== 'cloud' || s.error !== 'family-not-found') return;
     // otherwise the family would just vanish from the screen of someone who was removed
-    if (s.family) say.current.toast(say.current.t('fam.gone', { name: familyLabel(s.family, s.userId) }));
+    if (s.family) say.current.toast(say.current.t(s.lost ? 'fam.goneLost' : 'fam.gone', { name: familyLabel(s.family, s.userId), n: s.lost ?? 0 }), { life: 9000 });
     account.afterLeave();
-  }, [s.error, s.family, account]);
+  }, [s.error, s.family, s.lost, account]);
 
   // keyboard: 1–5 switch pages, / jumps to the page's search or add field
   const setTabRef = useRef(setTab);

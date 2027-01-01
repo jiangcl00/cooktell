@@ -102,6 +102,8 @@ function takeLine(ing: RecipeIngredient, scale: number, stock: Stock[], opts: Pl
   const def = getIngredient(mkey);
   const need = ing.qty == null || ing.unit === 'some' ? null : ing.qty * scale;
   const assumed = isStapleAssumed(def, opts);
+  // what is always there is not waited for: a new bottle on the list does not stop a dish
+  const coming = assumed ? 'assumed' : 'listed';
   const cands = stock.filter((s) => canStandIn(mkey, s.mkey) && (s.open || s.qty > EPS));
   const from: PlanLine['from'] = [];
   const use = (c: Stock, qty: number | null) => {
@@ -115,7 +117,7 @@ function takeLine(ing: RecipeIngredient, scale: number, stock: Stock[], opts: Pl
     // "适量": having any is enough and nothing is used up
     if (cands.length) {
       use(cands[0], null);
-      return { ...base, state: cands[0].listed ? 'listed' : 'ok', deficit: null };
+      return { ...base, state: cands[0].listed ? coming : 'ok', deficit: null };
     }
     return fail(null);
   }
@@ -146,7 +148,7 @@ function takeLine(ing: RecipeIngredient, scale: number, stock: Stock[], opts: Pl
     remaining -= take;
     listed = listed || c.listed;
   }
-  if (remaining <= need * 0.001 + EPS) return { ...base, state: listed ? 'listed' : 'ok', deficit: null };
+  if (remaining <= need * 0.001 + EPS) return { ...base, state: listed ? coming : 'ok', deficit: null };
   return fail(remaining);
 }
 

@@ -155,6 +155,10 @@ class FakeQuery {
     this.filters.push((r) => r[c] >= v);
     return this;
   }
+  lte(c: string, v: any) {
+    this.filters.push((r) => r[c] <= v);
+    return this;
+  }
   order() {
     return this;
   }
@@ -433,5 +437,54 @@ describe('offline write queue', () => {
     expect(srv.tables.families.get(F)!.settings).toEqual({ assumeStaples: false, hideBuiltin: true, hiddenRecipes: ['builtin:mapo-tofu'] });
     expect(r.getState().family!.settings).toMatchObject({ hideBuiltin: true, hiddenRecipes: ['builtin:mapo-tofu'] });
     r.dispose();
+  });
+
+  it('deletes only what was there, when somebody added to it meanwhile', async () => {
+    const srv = new FakeSupabase();
+    const repo = await open(srv, new MemKV());
+    srv.online = false;
+    void repo.mutate({ t: 'inv.delete', ids: [EGG] });
+    await until(() => repo.getState().connection === 'offline', 'offline');
+    expect(repo.getState().inventory).toHaveLength(0);
+    const q = (repo as unknown as { queue: Array<{ at: string }> }).queue;
+    q[0].at = new Date(Date.now() - 60_000).toISOString(); // it has been waiting for a minute
+    Object.assign(srv.tables.inventory_items.get(EGG)!, { quantity: 10, updated_at: srv.stamp() });
+    srv.online = true;
+    await repo.refresh();
+    await until(() => repo.getState().pending === 0, 'sent');
+    expect(srv.tables.inventory_items.get(EGG)?.quantity).toBe(4); // 10 now, 6 of them thrown away
+    expect(repo.getState().inventory.map((i) => i.quantity)).toEqual([4]);
+
+    // the answer gets lost: sent again, it is taken off only once
+    const late = async () => {
+      srv.online = false;
+      void repo.mutate({ t: 'inv.delete', ids: [EGG] });
+      await until(() => repo.getState().connection === 'offline', 'offline again');
+      (repo as unknown as { queue: Array<{ at: string }> }).queue[0].at = new Date(Date.now() - 60_000).toISOString();
+    };
+    await late();
+    Object.assign(srv.tables.inventory_items.get(EGG)!, { quantity: 6, updated_at: srv.stamp() });
+    srv.online = true;
+    srv.loseNext((q) => q.rpc === 'bump_inventory');
+    await repo.refresh();
+    await until(() => srv.tables.inventory_items.get(EGG)?.quantity === 2, 'landed');
+    await repo.refresh();
+    await until(() => repo.getState().pending === 0, 'resent');
+    expect(srv.tables.inventory_items.get(EGG)?.quantity).toBe(2);
+  });
+
+  it('deletes all of it when nothing was added', async () => {
+    const srv = new FakeSupabase();
+    const repo = await open(srv, new MemKV());
+    srv.online = false;
+    void repo.mutate({ t: 'inv.delete', ids: [EGG] });
+    await until(() => repo.getState().connection === 'offline', 'offline');
+    (repo as unknown as { queue: Array<{ at: string }> }).queue[0].at = new Date(Date.now() - 60_000).toISOString();
+    Object.assign(srv.tables.inventory_items.get(EGG)!, { quantity: 2, updated_at: srv.stamp() });
+    srv.online = true;
+    await repo.refresh();
+    await until(() => repo.getState().pending === 0, 'sent');
+    expect(srv.tables.inventory_items.has(EGG)).toBe(false);
+    expect(repo.getState().inventory).toEqual([]);
   });
 });

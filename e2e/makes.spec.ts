@@ -10,7 +10,8 @@ test('a dish that makes an ingredient goes into the freezer, as much as came out
   await sheet(app).getByLabel(/^食材（/).fill('鸡腿 2个\n玉米 1个');
   await sheet(app).getByText('做出来的是食材，放进库存').click();
   const save = sheet(app).getByRole('button', { name: '保存菜谱' });
-  await expect(save).toBeDisabled(); // how much, only the cook knows
+  await save.click(); // how much, only the cook knows
+  await expect(app.getByText('数量没看懂')).toBeVisible();
   await sheet(app).getByLabel('一次做出多少').fill('24');
   await save.click();
 

@@ -74,12 +74,12 @@ function filters(table, query, params) {
       tail = ` order by ${v.split(',').map((o) => `${known(table, o.split('.')[0])} ${o.includes('.desc') ? 'desc' : 'asc'}`)}${tail}`;
     } else if (k === 'limit') tail += ` limit ${Number(v)}`;
     else {
-      const [, op, value] = /^(eq|gte|in)\.(.*)$/s.exec(v) ?? [];
+      const [, op, value] = /^(eq|gte|lte|in)\.(.*)$/s.exec(v) ?? [];
       if (!op) throw Object.assign(new Error(`filter not supported: ${k}=${v}`), { code: 'PGRST100' });
       const col = known(table, k);
       const one = (x) => `$${params.push(x)}::text::${columns[table][k]}`;
       const list = () => value.slice(1, -1).split(',').map((x) => one(x.replace(/^"|"$/g, '')));
-      where.push(op === 'in' ? `${col} in (${list()})` : `${col} ${op === 'eq' ? '=' : '>='} ${one(value)}`);
+      where.push(op === 'in' ? `${col} in (${list()})` : `${col} ${{ eq: '=', gte: '>=', lte: '<=' }[op]} ${one(value)}`);
     }
   }
   return (where.length ? ` where ${where.join(' and ')}` : '') + tail;
@@ -112,7 +112,7 @@ async function rest(user, method, table, query, prefer, body) {
 async function rpc(user, name, args) {
   const given = Object.keys(args);
   const { rows } = await db.query(
-    `select coalesce(proargnames, '{}') names, pronargs n, pronargdefaults d, prorettype = 'void'::regtype void,
+    `select coalesce(proargnames, '{}') names, pronargs n, pronargdefaults d, prorettype = 'void'::regtype void, proretset many,
        array(select format_type(t, null) from unnest(proargtypes) t) types
      from pg_proc where pronamespace = 'public'::regnamespace and proname = $1`,
     [name],
@@ -131,7 +131,7 @@ async function rpc(user, name, args) {
   });
   const sql = f.void ? `select public.${name}(${call})` : `select to_jsonb(r) j from public.${name}(${call}) r`;
   const res = await as(user, (tx) => tx.query(sql, params));
-  return f.void ? undefined : (res.rows[0]?.j ?? null);
+  return f.void ? undefined : f.many ? res.rows.map((r) => r.j) : (res.rows[0]?.j ?? null);
 }
 
 // ---- sign-in ---------------------------------------------------------------------------------------------------

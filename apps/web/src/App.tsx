@@ -9,7 +9,7 @@ import { PRIVACY_HASH, PrivacyPage } from './pages/PrivacySheet';
 import { markWelcome, type WelcomeKind } from './pages/Welcome';
 import { Shell, Splash } from './Shell';
 import { startTips } from './tips';
-import { FeedbackProvider, useFeedback } from './ui';
+import { FeedbackProvider, setHash, useFeedback } from './ui';
 import { UpdateBar } from './update';
 
 export function App() {
@@ -160,6 +160,15 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
     }
   }, [sb, userId]);
   useEffect(() => void load(), [load]);
+  // an invitation opened in a tab where the app is already running
+  useEffect(() => {
+    const on = () => {
+      const code = readJoinCode();
+      if (code) setJoinCode(code);
+    };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
 
   const pick = useCallback(
     (f: Family, kind?: WelcomeKind) => {
@@ -168,7 +177,7 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
       setCurrent(f.id);
       setChoosing(false);
       setJoinCode(null);
-      if (location.hash.startsWith('#join=')) history.replaceState(null, '', '#/cook');
+      if (location.hash.startsWith('#join=')) setHash('#/cook');
       void load();
     },
     [load],
@@ -209,7 +218,7 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
         onBack={() => {
           setChoosing(false);
           setJoinCode(null);
-          if (location.hash.startsWith('#join=')) history.replaceState(null, '', '#/cook');
+          if (location.hash.startsWith('#join=')) setHash('#/cook');
         }}
         onDone={pick}
         onSignOut={() => {

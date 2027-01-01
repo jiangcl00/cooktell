@@ -97,6 +97,7 @@ export const PER_100G: Readonly<Record<string, readonly number[]>> = {
   egg: [143, 12.6, 9.5, 0.72, 0.37, 0, 0, 372, 56, 1.8], // Egg, whole, raw, fresh
   milk: [61, 3.1, 3.2, 4.8, 5, 0, 0, 10, 113, 0.03], // Milk, whole, 3.25% milkfat, with added vitamin D
   butter: [717, 0.85, 81.1, 0.06, 0.06, 0, 0, 215, 24, 0.02], // Butter, salted
+  minced_beef: [254, 17.2, 20, 0, 0, 0, 0, 71, 18, 1.9], // Beef, ground, 80% lean meat / 20% fat, raw
   cheese: [403, 22.9, 33.3, 3.4, 0.48, 0, 0, 99, 710, 0.14], // Cheese, cheddar (Includes foods for USDA's Food Distribution Program)
   yogurt: [61, 3.5, 3.2, 4.7, 4.7, 0, 0, 13, 121, 0.05], // Yogurt, plain, whole milk
   tofu: [76, 8.1, 4.8, 1.9, 0.62, 0, 0.3, 0, 350, 5.4], // Tofu, raw, regular, prepared with calcium sulfate

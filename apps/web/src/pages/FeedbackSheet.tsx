@@ -5,7 +5,7 @@ import { APP_VERSION } from '../config';
 import { useI18n } from '../i18n';
 import { shrinkPicture } from '../picture';
 import { useRun } from '../store';
-import { Icon, Segmented, Sheet, useFeedback } from '../ui';
+import { Icon, Segmented, Sheet, useDiscard, useFeedback } from '../ui';
 
 const KINDS: FeedbackKind[] = ['bug', 'idea', 'other'];
 const MAX_PICTURES = 3;
@@ -21,6 +21,7 @@ export function FeedbackSheet({ sb, page, onClose }: { sb: SupabaseClient | null
   const [mine, setMine] = useState<FeedbackEntry[]>([]);
   const [pictures, setPictures] = useState<string[]>([]);
   const picker = useRef<HTMLInputElement>(null);
+  const close = useDiscard(!!body.trim() || pictures.length > 0, onClose);
 
   useEffect(() => {
     if (!sb) return;
@@ -81,7 +82,7 @@ export function FeedbackSheet({ sb, page, onClose }: { sb: SupabaseClient | null
   return (
     <Sheet
       title={t('fb.title')}
-      onClose={onClose}
+      onClose={close}
       footer={
         <button className="btn primary wide" onClick={() => void send()} disabled={!body.trim() || busy}>
           {t('fb.send')}

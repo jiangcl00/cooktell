@@ -2,6 +2,7 @@ import { report, settingsOf, todayStr, type FamilyRepo, type FamilyState, type M
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { useI18n } from './i18n';
 import { useFeedback } from './ui';
+import { sayError } from './say';
 
 const RepoCtx = createContext<FamilyRepo | null>(null);
 
@@ -47,7 +48,7 @@ export function useRun() {
         return true;
       } catch (e) {
         report(`change.${doing}`, e);
-        toast(t('common.error', { msg: e instanceof Error ? e.message : String(e) }), { tone: 'error' });
+        toast(sayError(t, e), { tone: 'error' });
         return false;
       }
     },

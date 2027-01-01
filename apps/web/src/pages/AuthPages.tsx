@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { Plate } from '../plate';
+import { sayError } from '../say';
 import { Icon, Segmented } from '../ui';
 import { PrivacyLink } from './PrivacySheet';
 import type { WelcomeKind } from './Welcome';
@@ -39,19 +40,24 @@ export function Login({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState('');
+  const [resent, setResent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const digits = code.normalize('NFKC').replace(/\D/g, ''); // pasted as "5517 8681"
   const [err, setErr] = useState<string | null>(null);
   const invited = location.hash.startsWith('#join=');
 
-  async function send() {
+  async function send(again = false) {
     setBusy(true);
     setErr(null);
+    setResent(false);
     try {
       await sendLoginCode(sb, email.trim(), `${location.origin}${location.pathname}${location.hash.startsWith('#join=') ? location.hash : ''}`);
       setSent(true);
+      setCode('');
+      setResent(again);
     } catch (e) {
       report('login.send', e);
-      setErr((e as Error).message);
+      setErr(sayError(t, e));
     } finally {
       setBusy(false);
     }
@@ -61,10 +67,10 @@ export function Login({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void
     setBusy(true);
     setErr(null);
     try {
-      await verifyLoginCode(sb, email.trim(), code.trim());
+      await verifyLoginCode(sb, email.trim(), digits);
     } catch (e) {
       report('login.verify', e);
-      setErr((e as Error).message);
+      setErr(sayError(t, e));
     } finally {
       setBusy(false);
     }
@@ -103,25 +109,25 @@ export function Login({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void
             void verify();
           }}
         >
-          <p className="banner ok">{t('auth.codeSent', { email })}</p>
+          <p className="banner ok">{t(resent ? 'auth.codeResent' : 'auth.codeSent', { email })}</p>
           <label className="field">
             <span>{t('auth.code')}</span>
-            <input inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value)} autoFocus />
+            <input inputMode="numeric" autoComplete="one-time-code" maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} autoFocus />
           </label>
-          <button className="btn primary wide" disabled={busy || code.trim().length < 6}>
+          <button className="btn primary wide" disabled={busy || digits.length < 6}>
             {t('auth.verify')}
           </button>
           <div className="row between">
             <button type="button" className="btn tiny ghost" onClick={() => setSent(false)}>
               {t('auth.back')}
             </button>
-            <button type="button" className="btn tiny ghost" disabled={busy} onClick={send}>
+            <button type="button" className="btn tiny ghost" disabled={busy} onClick={() => void send(true)}>
               {t('auth.resend')}
             </button>
           </div>
         </form>
       )}
-      {err && <p className="banner bad">{t('common.error', { msg: err })}</p>}
+      {err && <p className="banner bad">{err}</p>}
       <button className="link" onClick={onTryDemo}>
         {t('auth.tryDemo')}
       </button>
@@ -165,14 +171,15 @@ export function FamilySetup({
 
   async function submit() {
     if (!mode) return;
+    const me = myName.trim() || email.split('@')[0] || '?';
     setBusy(true);
     setErr(null);
     try {
-      const f = mode === 'create' ? await createFamily(sb, familyName.trim(), myName.trim()) : await joinFamily(sb, code, myName.trim());
+      const f = mode === 'create' ? await createFamily(sb, familyName.trim(), me) : await joinFamily(sb, code, me);
       onDone(f, mode);
     } catch (e) {
       report(`family.${mode}`, e);
-      setErr((e as Error).message);
+      setErr(sayError(t, e));
     } finally {
       setBusy(false);
     }
@@ -262,7 +269,7 @@ export function FamilySetup({
           </button>
         </form>
       )}
-      {err && <p className="banner bad">{t('common.error', { msg: err })}</p>}
+      {err && <p className="banner bad">{err}</p>}
       <button className="link" onClick={onSignOut}>
         {t('fam.signOut')}
       </button>

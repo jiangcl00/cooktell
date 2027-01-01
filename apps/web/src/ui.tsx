@@ -150,8 +150,72 @@ export function Icon({ name, size = 20, className }: { name: keyof typeof PATHS 
 // Bottom sheet / dialog
 // ---------------------------------------------------------------------------
 
-const sheetStack: number[] = [];
+const sheetStack: { id: number; close(): void }[] = [];
 let sheetSeq = 0;
+
+/**
+ * The phone's back button closes what is open on top instead of leaving the app. While something is open there is one
+ * extra entry in the browser's history; going back uses it up, and closing it any other way takes it out again.
+ */
+let extra = typeof window !== 'undefined' && !!history.state?.layer;
+let leaving = false;
+/** the address as the app last set it: an older entry may still have the one from before */
+let here = typeof window === 'undefined' ? '' : location.href;
+
+/** Put `hash` in the address bar. Going back never changes the page, so no entry is added. */
+export function setHash(hash: string) {
+  history.replaceState(history.state, '', hash);
+  here = location.href;
+}
+
+function keepEntry() {
+  if (leaving) return; // looked at again once that is through
+  if (sheetStack.length && !extra) {
+    extra = true;
+    here = location.href;
+    history.pushState({ layer: true }, '');
+  } else if (!sheetStack.length && extra) {
+    extra = false;
+    leaving = true;
+    history.back();
+  }
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener(
+    'popstate',
+    () => {
+      if (!leaving && (!extra || history.state?.layer)) return;
+      // the page may have been changed since the sheet was opened: stay on that one
+      if (here !== location.href) history.replaceState(history.state, '', here);
+      if (leaving) {
+        leaving = false;
+        return keepEntry();
+      }
+      extra = false;
+      sheetStack[sheetStack.length - 1]?.close();
+      if (sheetStack.length > 1) keepEntry();
+      window.setTimeout(keepEntry, 400); // what would not close, or asked first, is still there
+    },
+    true,
+  );
+  // The second tap of a double tap is not meant for whatever has just appeared under the finger
+  let last = { at: 0, x: 0, y: 0, on: null as Element | null };
+  window.addEventListener(
+    'click',
+    (e) => {
+      if (!e.detail) return; // from the keyboard
+      const on = (e.target as Element).closest?.('button, a, label, select, input') ?? null;
+      const again = e.timeStamp - last.at < 250 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 14;
+      if (again && on && on !== last.on && !(on instanceof HTMLInputElement) && !(last.on?.contains(on) || on.contains(last.on))) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      last = { at: e.timeStamp, x: e.clientX, y: e.clientY, on };
+    },
+    true,
+  );
+}
 
 /** true while a sheet or cook mode is open (page shortcuts stay quiet then) */
 export function layerOpen(): boolean {
@@ -167,15 +231,17 @@ export function useLayer(onClose: () => void) {
   closeRef.current = onClose;
   useEffect(() => {
     const id = ++sheetSeq;
-    sheetStack.push(id);
+    sheetStack.push({ id, close: () => closeRef.current() });
+    keepEntry();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && sheetStack[sheetStack.length - 1] === id) closeRef.current();
+      if (e.key === 'Escape' && sheetStack[sheetStack.length - 1]?.id === id) closeRef.current();
     };
     window.addEventListener('keydown', onKey);
     document.body.classList.add('locked');
     return () => {
       window.removeEventListener('keydown', onKey);
-      sheetStack.splice(sheetStack.indexOf(id), 1);
+      sheetStack.splice(sheetStack.findIndex((x) => x.id === id), 1);
+      window.setTimeout(keepEntry, 0); // one sheet may be making way for the next
       if (sheetStack.length === 0) document.body.classList.remove('locked');
     };
   }, []);
@@ -348,14 +414,43 @@ interface ToastAction {
 }
 
 interface Feedback {
-  toast(text: string, opts?: { tone?: 'info' | 'error'; action?: ToastAction | ToastAction[] }): void;
+  toast(text: string, opts?: { life?: number; tone?: 'info' | 'error'; action?: ToastAction | ToastAction[] }): void;
   confirm(text: string, opts?: { danger?: boolean; ok?: string }): Promise<boolean>;
 }
 
 const FeedbackCtx = createContext<Feedback | null>(null);
 
-export function FeedbackProvider({ children }: { children: ReactNode }) {
+function Dialog({ text, danger, ok, answer }: { text: string; danger?: boolean; ok?: string; answer(v: boolean): void }) {
   const { t } = useI18n();
+  useLayer(() => answer(false));
+  return (
+    <div className="sheet-backdrop center" onClick={() => answer(false)}>
+      <div className="dialog" role="alertdialog" onClick={(e) => e.stopPropagation()}>
+        <p>{text}</p>
+        <div className="row end gap">
+          <button className="btn ghost" onClick={() => answer(false)}>
+            {t('common.cancel')}
+          </button>
+          <button className={`btn ${danger ? 'danger' : 'primary'}`} onClick={() => answer(true)} autoFocus>
+            {ok ?? t('common.confirm')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Closing something with words in it that were not saved asks first. */
+export function useDiscard(unsaved: boolean, onClose: () => void): () => void {
+  const { t } = useI18n();
+  const { confirm } = useFeedback();
+  return () => {
+    if (!unsaved) return onClose();
+    void confirm(t('common.discard'), { danger: true, ok: t('common.discardOk') }).then((yes) => yes && onClose());
+  };
+}
+
+export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<ToastMsg | null>(null);
   const [paused, setPaused] = useState(false);
   const [ask, setAsk] = useState<{ text: string; danger?: boolean; ok?: string; resolve(v: boolean): void } | null>(null);
@@ -372,7 +467,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const show = useCallback<Feedback['toast']>(
     (text, opts) => {
       const actions = opts?.action ? ([] as ToastAction[]).concat(opts.action) : [];
-      const msg: ToastMsg = { id: ++seq.current, text, tone: opts?.tone ?? 'info', actions, life: actions.length ? 6000 : Math.min(5000, Math.max(3200, text.length * 180)) };
+      const msg: ToastMsg = { id: ++seq.current, text, tone: opts?.tone ?? 'info', actions, life: opts?.life ?? (actions.length ? 6000 : Math.min(5000, Math.max(3200, text.length * 180))) };
       setToast(msg);
       setPaused(false);
       arm(msg.id, msg.life);
@@ -432,19 +527,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         </div>
       )}
       {ask && (
-        <div className="sheet-backdrop center" onClick={() => answer(false)}>
-          <div className="dialog" role="alertdialog" onClick={(e) => e.stopPropagation()}>
-            <p>{ask.text}</p>
-            <div className="row end gap">
-              <button className="btn ghost" onClick={() => answer(false)}>
-                {t('common.cancel')}
-              </button>
-              <button className={`btn ${ask.danger ? 'danger' : 'primary'}`} onClick={() => answer(true)} autoFocus>
-                {ask.ok ?? t('common.confirm')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <Dialog {...ask} answer={answer} />
       )}
     </FeedbackCtx.Provider>
   );

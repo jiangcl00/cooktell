@@ -28,6 +28,12 @@ export function usualAmount(key: string | null, name = ''): { qty: number; unit:
   return { qty: def.unit === 'g' || def.unit === 'ml' ? (GRAMS[def.cat] ?? 500) : (BY_UNIT[def.unit] ?? 1), unit: def.unit };
 }
 
+/** Named without an amount: one of it, or as much as one buys at a time when it goes by weight. Nobody has 1 g of pork. */
+export function unsaidAmount(key: string | null, name = ''): { qty: number; unit: string } {
+  const unit = getIngredient(key)?.unit;
+  return unit === 'g' || unit === 'ml' || unit === 'kg' ? usualAmount(key, name) : { qty: 1, unit: !unit || unit === 'some' ? 'pcs' : unit };
+}
+
 export interface ShelfFood {
   /** as made by matchKeyOf */
   key: string;

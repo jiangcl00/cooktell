@@ -1,5 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { addDays, todayStr, tsMs } from '../dates';
+import { idFrom } from '../ids';
 import { report } from '../report';
 import type { CookEntry, Family, FamilyData, FamilySettings, InventoryItem, Member, PlanItem, Recipe, ShoppingItem } from '../types';
 import { withAlias, withCategory, withNickname } from '../catalog';
@@ -143,6 +144,8 @@ export interface QueuedOp {
   m: Mutation;
   /** when it was made (ISO) */
   at: string;
+  /** for deletions: how much there was of each when it was deleted here */
+  seen?: Record<string, number | null>;
   /** server errors (5xx) so far: a change that keeps failing on the server is eventually given up */
   fails?: number;
 }
@@ -172,6 +175,8 @@ export function isTransientStatus(status: number | undefined): boolean {
   return !status || status === 401 || status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
+/** a change sent later than this after it was made had to wait, and things may have moved on */
+const LATE_MS = 5_000;
 const MAX_SERVER_FAILS = 5;
 const RETRY_MIN_MS = 2_000;
 const RETRY_MAX_MS = 30_000;
@@ -242,6 +247,10 @@ export class SupabaseFamilyRepo implements FamilyRepo {
   private queue: QueuedOp[] = [];
   /** ops this instance has finished (confirmed or dropped): never written back to storage */
   private done = new Set<string>();
+  /** changes that were still waiting when this user turned out to be no longer in the family */
+  private lost = 0;
+  /** refused by the server since the last complete look at the family */
+  private refused = 0;
   private waiters = new Map<string, { resolve(): void; reject(e: Error): void }>();
   private flushing = false;
   /** the last request got no answer: we are effectively offline until one gets through */
@@ -296,6 +305,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         connection: this.stalled || isOffline() ? 'offline' : this.connection,
         userId: this.userId,
         pending: this.queue.length,
+        lost: this.lost,
       };
     }
     return this.state;
@@ -311,7 +321,12 @@ export class SupabaseFamilyRepo implements FamilyRepo {
    */
   mutate(m: Mutation): Promise<void> {
     if (this.disposed) return Promise.reject(new Error('repo disposed'));
-    const op: QueuedOp = { id: uuid(), m, at: new Date().toISOString() };
+    const op: QueuedOp = { id: (m.t === 'intake' && m.once) || uuid(), m, at: new Date().toISOString() };
+    if (m.t === 'inv.delete' || m.t === 'shop.delete') {
+      const st = this.getState();
+      const rows: Array<{ id: string; quantity: number | null }> = m.t === 'inv.delete' ? st.inventory : st.shopping;
+      op.seen = Object.fromEntries(rows.filter((r) => m.ids.includes(r.id)).map((r) => [r.id, r.quantity]));
+    }
     this.queue.push(op);
     this.persistQueue();
     this.changed();
@@ -384,6 +399,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
     const [fam, mem, inv, shop, rec, plans, cooked] = res;
     if (!fam.data) {
       // removed from the family (or it was deleted): nothing queued for it can ever be applied
+      this.lost ||= this.queue.length + this.refused;
       this.error = 'family-not-found';
       this.dropLocal();
       this.changed();
@@ -397,6 +413,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
     this.replaceTable('recipes', rec.data ?? []);
     this.replaceTable('plans', plans.data ?? []);
     this.replaceTable('cooked', cooked.data ?? []);
+    this.refused = 0;
     this.ready = true;
     this.backOnline(true);
     this.changed();
@@ -580,6 +597,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         this.backOnline(false);
         if (err) {
           report(`sync.refused.${op.m.t}`, err);
+          this.refused++;
           resync = true; // the change was undone locally; make sure we show exactly what the server has
           this.fail(op, err);
         } else {
@@ -748,6 +766,29 @@ export class SupabaseFamilyRepo implements FamilyRepo {
   }
 
   /**
+   * Delete rows. A deletion that waited for the network takes away only what was there when it was made: two more
+   * bottles that somebody put on the list meanwhile stay on it.
+   */
+  private async deleteRows(key: 'inventory' | 'shopping', bump: 'bump_inventory' | 'bump_shopping', ids: string[], op: QueuedOp) {
+    const table = TABLES[key];
+    const seen = op.seen ?? {};
+    const counted = Date.now() - Date.parse(op.at) > LATE_MS ? ids.filter((id) => seen[id] != null) : [];
+    const gone = ids.filter((id) => !counted.includes(id));
+    const kept = new Set<string>();
+    for (const id of counted) {
+      // sent again after a lost answer, this is taken off only once
+      const left: any = await this.request((s) => this.sb.rpc(bump, { p_id: id, p_delta: -seen[id]!, p_op: idFrom(`${op.id}:${id}`) }).abortSignal(s));
+      if (!left?.id) continue; // gone already
+      if (Number(left.quantity) > 0) {
+        kept.add(id);
+        this.upsertRows(key, [left]);
+      } else await this.request((s) => this.sb.from(table).delete().eq('id', id).lte('quantity', 0).abortSignal(s));
+    }
+    if (gone.length) await this.request((s) => this.sb.from(table).delete().in('id', gone).abortSignal(s));
+    this.removeRows(key, ids.filter((id) => !kept.has(id)));
+  }
+
+  /**
    * Change the family settings without losing a family member's change: read the row as it is now,
    * apply `change`, and write only if nobody wrote in between (else read again). The local copy may
    * be stale here, since a refresh sends the queue before its own read comes back.
@@ -795,9 +836,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         return;
       }
       case 'inv.delete': {
-        await this.request((s) => sb.from('inventory_items').delete().in('id', m.ids).abortSignal(s));
-        this.removeRows('inventory', m.ids);
-        return;
+        return this.deleteRows('inventory', 'bump_inventory', m.ids, op);
       }
       case 'shop.add':
         return this.insertRows('shopping', m.items.map((i) => ({ ...i, family_id: fid })));
@@ -812,9 +851,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         return;
       }
       case 'shop.delete': {
-        await this.request((s) => sb.from('shopping_items').delete().in('id', m.ids).abortSignal(s));
-        this.removeRows('shopping', m.ids);
-        return;
+        return this.deleteRows('shopping', 'bump_shopping', m.ids, op);
       }
       case 'intake': {
         const res = (await this.request((s) => sb.rpc('intake_items', { p_family: fid, p_ops: m.ops, p_op: op.id }).abortSignal(s))) as {

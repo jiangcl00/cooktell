@@ -27,6 +27,7 @@ import {
   type Location,
   type MessageKey,
   type Mutation,
+  readNumber,
 } from '@cooktell/core';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
@@ -134,14 +135,14 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   const setPacks = (lines: Array<{ size: string; count: string }>) => setPackEdit({ from: packEdit?.from ?? item, lines });
   const canPack = s.connection === 'local' || item.pack !== undefined; // the database may not know portions yet
   const packLines = packs ?? (item.pack ? [{ size: String(item.pack), count: String(packsOf(item).count) }] : []);
-  const num = (v: string) => Number(v.replace(',', '.')) || 0;
+  const num = (v: string) => readNumber(v) ?? 0;
   // compared with the item as it was: a line nobody changed here must not put back a portion someone just took
   const packPlan = planPacks(packEdit?.from ?? item, num(qty), packLines.map((l) => ({ size: num(l.size), count: Math.floor(num(l.count)) })));
   const packTotal = packLines.reduce((sum, l) => sum + num(l.size) * Math.floor(num(l.count)), 0);
   const setPack = (i: number, patch: Partial<{ size: string; count: string }>) => setPacks(packLines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
   const [part, setPart] = useState('');
-  const partQty = Number(part.replace(',', '.'));
+  const partQty = readNumber(part) ?? 0;
 
   /** Put some of it somewhere else: half of the meat into the freezer. It becomes a row of its own there. */
   async function movePart(to: Location) {
@@ -167,6 +168,8 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   }
 
   async function save() {
+    // an empty or odd amount is not "none left"
+    if (readNumber(qty) == null || packs?.some((l) => (l.size.trim() && readNumber(l.size) == null) || (l.count.trim() && readNumber(l.count) == null))) return toast(t('common.badNumber'), { tone: 'error' });
     if (other.trim() && !(await addAliases())) return;
     // Only send what was changed here (see `edit`), so a family member's change to anything else stays.
     const n = name.trim() || item.name;
@@ -202,8 +205,8 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   }
 
   async function remove() {
+    onClose(); // first, or the page takes it for somebody else's doing
     if (!(await run({ t: 'inv.delete', ids: [item.id] }))) return;
-    onClose();
     undo(t('common.deleted', { name: displayName(item, lang) }), restoreInventory([item], uuid));
   }
 

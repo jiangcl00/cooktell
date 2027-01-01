@@ -204,7 +204,7 @@ describe('shopping → inventory (intake)', () => {
     expect(ops[0]).toMatchObject({ shopping_id: s[0].id, inventory_id: egg.id, add: 10 });
     expect(ops[1]).toMatchObject({ inventory_id: pork.id, add: 500 });
     expect(ops[2].inventory_id).toBeNull();
-    expect(ops[2].item).toMatchObject({ name: '牛奶', ingredient_key: 'milk', quantity: 1, unit: 'ml', expires_on: '2026-11-13' });
+    expect(ops[2].item).toMatchObject({ name: '牛奶', ingredient_key: 'milk', quantity: 1, unit: 'bottle', expires_on: '2026-11-13' });
   });
 
   it('second purchase of a brand-new item merges into the first one', () => {

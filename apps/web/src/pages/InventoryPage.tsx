@@ -22,6 +22,7 @@ import {
   type InventoryItem,
   type Location,
   type Nutrient,
+  readNumber,
 } from '@cooktell/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -115,10 +116,10 @@ export function InventoryPage() {
       const odd = parsed.filter((p) => !p.key && !p.location && !isHome(p));
       if (!(await run(...odd.map((p) => ({ t: 'cat.set' as const, key: categoryKey(p), cat: 'home' as const }))))) return false;
       if (parsed.some((p) => p.key || p.location)) setLoc('all');
-      return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? null, ...(p.key || p.location ? {} : { location: 'pantry' as const, expires_on: null }) })));
+      return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? null, ...(p.expires && { expires_on: p.expires }), ...(p.key || p.location ? {} : { location: 'pantry' as const, expires_on: null }) })));
     }
     if (place && parsed.some((p) => p.location && p.location !== place)) setLoc('all'); // show where it went
-    return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? place })));
+    return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? place, ...(p.expires && { expires_on: p.expires }) })));
   }
 
   async function intake(entries: IntakeEntry[]): Promise<boolean> {
@@ -167,6 +168,15 @@ export function InventoryPage() {
   }
 
   const editing = editId ? s.inventory.find((i) => i.id === editId) : undefined;
+  // somebody else deleted it while it was open here: say so, rather than let the form vanish
+  const lastEdited = useRef<InventoryItem | undefined>(undefined);
+  useEffect(() => {
+    if (editing) lastEdited.current = editing;
+    else if (editId && lastEdited.current?.id === editId) {
+      toast(t('item.goneMeanwhile', { name: name(lastEdited.current) }), { tone: 'error' });
+      setEditId(null);
+    }
+  });
 
   /** how long it still keeps; the last days have a badge of their own */
   const keeps = (i: InventoryItem) => {
@@ -400,7 +410,8 @@ function InventoryRow({ item, sub, fresh, onOpen, hint }: { item: InventoryItem;
   function setAmount(text: string) {
     setTyping(false);
     if (cancelTyping.current) return void (cancelTyping.current = false);
-    const n = parseFloat(text.replace(',', '.'));
+    const n = readNumber(text);
+    if (n == null) return void (text.trim() && toast(t('common.badNumber'), { tone: 'error' }));
     if (pack && n === packsOf(item).count) return;
     const v = Math.round(n * (pack ?? 1) * 1000) / 1000;
     if (!Number.isFinite(v) || v < 0 || v === item.quantity) return;

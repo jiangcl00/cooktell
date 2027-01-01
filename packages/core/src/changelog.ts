@@ -21,6 +21,8 @@ export const CHANGELOG: ChangeDay[] = [
   {
     day: '2027-01-01',
     items: [
+      { zh: ['整篇菜谱可以直接粘贴', '在「添加我的菜谱」里，把备忘录里的整篇粘贴到「食材」，菜名、食材、做法会自动分好。'], en: ['Paste a whole recipe', 'In "Add my recipe", paste the full text from your notes into the ingredients: the name, ingredients and steps are sorted for you.'] },
+      { zh: ['加食材时可以顺便写到期日', '比如「牛奶 1瓶 1月10日到期」，或者「酸奶 3天后到期」。和家里原来的分开记，先坏的先提醒。'], en: ['Say when it goes off while adding it', 'For example "1 gallon milk exp 1/10". It is kept apart from what you already have, so you hear about the first to go off.'] },
       { zh: ['隐私说明，和自己删除账号', '都在「家庭」页最下面：存了什么、谁能看到，写得清清楚楚；不想用了，可以自己删掉账号和数据。'], en: ['Privacy, and deleting your account', 'Both are at the bottom of the Family page: what is stored and who can see it, and a way to delete your account and data yourself.'] },
     ],
   },

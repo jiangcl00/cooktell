@@ -17,6 +17,8 @@ export interface FamilyState extends FamilyData {
   userId: string | null;
   /** changes made on this device that the server has not confirmed yet (queued while offline, or in flight) */
   pending: number;
+  /** removed from the family with so many changes still waiting: they are lost */
+  lost?: number;
 }
 
 /**

@@ -62,7 +62,7 @@ export const INGREDIENTS: IngredientDef[] = [
   d('cauliflower', '花菜', 'Cauliflower', 'veg', 'head', { alias: ['菜花', '花椰菜', '有机花菜'], per: { head: 600, pcs: 600 } }),
   d('carrot', '胡萝卜', 'Carrot', 'veg', 'pcs', { alias: ['红萝卜', 'carrots'], per: { pcs: 150, stalk: 150 }, shelf: 14 }),
   d('white_radish', '白萝卜', 'Daikon', 'veg', 'pcs', { alias: ['萝卜', 'radish', 'daikon radish'], per: { pcs: 800, stalk: 800 }, shelf: 14 }),
-  d('onion', '洋葱', 'Onion', 'veg', 'pcs', { alias: ['onions'], per: { pcs: 200, head: 200 }, shelf: 30, loc: 'pantry' }),
+  d('onion', '洋葱', 'Onion', 'veg', 'pcs', { alias: ['onions', 'yellow onion', 'red onion', 'white onion', 'sweet onion'], per: { pcs: 200, head: 200, cup: 150 }, shelf: 30, loc: 'pantry' }),
   d('scallion', '葱', 'Scallion', 'aromatic', 'stalk', { alias: ['小葱', '香葱', '大葱', '葱花', '青葱', 'green onion', 'spring onion', 'scallions'], per: { stalk: 15, bunch: 150 }, staple: 'aromatic', shelf: 7 }),
   d('ginger', '姜', 'Ginger', 'aromatic', 'piece', { alias: ['生姜', '老姜', '姜片', '姜丝', '姜末'], per: { piece: 20, slice: 3 }, staple: 'aromatic', shelf: 30 }),
   d('garlic', '蒜', 'Garlic', 'aromatic', 'clove', { alias: ['大蒜', '蒜头', '蒜瓣', '蒜末', '蒜蓉', 'garlic clove'], per: { clove: 5, head: 50, pcs: 50 }, staple: 'aromatic', shelf: 60, loc: 'pantry' }),
@@ -103,6 +103,7 @@ export const INGREDIENTS: IngredientDef[] = [
   d('minced_pork', '猪肉末', 'Ground pork', 'meat', 'g', { alias: ['肉末', '肉馅', '猪肉馅', '猪绞肉', 'minced pork'] }),
   d('pork_ribs', '排骨', 'Pork ribs', 'meat', 'g', { alias: ['猪排骨', '小排', '肋排', 'spare ribs', 'ribs'] }),
   d('beef', '牛肉', 'Beef', 'meat', 'g', { alias: ['牛肉片'] }),
+  d('minced_beef', '牛肉末', 'Ground beef', 'meat', 'g', { of: 'beef', alias: ['牛肉馅', '牛绞肉', '牛肉糜', 'minced beef'], per: { cup: 225 } }),
   d('beef_brisket', '牛腩', 'Beef brisket', 'meat', 'g', { alias: ['brisket'] }),
   d('lamb', '羊肉', 'Lamb', 'meat', 'g', { alias: ['mutton'] }),
   d('chicken', '鸡肉', 'Chicken', 'meat', 'g', { alias: ['整鸡', '三黄鸡', '鸡块', 'whole chicken'], per: { whole: 1200 } }),
@@ -137,9 +138,9 @@ export const INGREDIENTS: IngredientDef[] = [
 
   // 蛋奶 egg & dairy
   d('egg', '鸡蛋', 'Egg', 'egg_dairy', 'pcs', { alias: ['蛋', '土鸡蛋', '柴鸡蛋', 'eggs'], per: { pcs: 50, whole: 50 }, shelf: 30 }),
-  d('milk', '牛奶', 'Milk', 'egg_dairy', 'ml', { alias: ['纯牛奶', '鲜奶', '鲜牛奶'], base: 'ml', per: { bottle: 1000, box: 250, bag: 200, can: 250 }, shelf: 7 }),
-  d('butter', '黄油', 'Butter', 'egg_dairy', 'g', { per: { piece: 10, box: 200 }, shelf: 60 }),
-  d('cheese', '奶酪', 'Cheese', 'egg_dairy', 'slice', { alias: ['芝士', '芝士片', '奶酪片'], per: { slice: 20 }, shelf: 30 }),
+  d('milk', '牛奶', 'Milk', 'egg_dairy', 'ml', { alias: ['纯牛奶', '鲜奶', '鲜牛奶', 'whole milk', 'skim milk', 'low fat milk'], base: 'ml', per: { bottle: 1000, box: 250, bag: 200, can: 250 }, shelf: 7 }),
+  d('butter', '黄油', 'Butter', 'egg_dairy', 'g', { alias: ['unsalted butter', 'salted butter'], per: { piece: 10, box: 200, cup: 227 }, shelf: 60 }),
+  d('cheese', '奶酪', 'Cheese', 'egg_dairy', 'slice', { alias: ['芝士', '芝士片', '奶酪片', 'cheddar', 'cheddar cheese', 'mozzarella', 'mozzarella cheese', 'sliced cheese', 'shredded cheese'], per: { slice: 20, cup: 113 }, shelf: 30 }),
   d('yogurt', '酸奶', 'Yogurt', 'egg_dairy', 'box', { alias: ['yoghurt'], base: 'ml', per: { box: 200, bottle: 200, can: 200 }, shelf: 14 }),
 
   // 豆制品 soy
@@ -148,11 +149,11 @@ export const INGREDIENTS: IngredientDef[] = [
   d('tofu_skin', '千张', 'Tofu skin', 'soy', 'g', { alias: ['豆皮', '百叶', '干豆腐'], per: { slice: 30, pack: 250 }, shelf: 4 }),
 
   // 主食 grain & staple food
-  d('rice', '大米', 'Rice', 'grain', 'kg', { alias: ['米', '东北大米', '泰国香米', 'raw rice', 'uncooked rice'], per: { bag: 5000, bowl: 100 } }),
+  d('rice', '大米', 'Rice', 'grain', 'kg', { alias: ['米', '东北大米', '泰国香米', 'raw rice', 'uncooked rice', 'white rice', 'jasmine rice'], per: { bag: 5000, bowl: 100, cup: 185 } }),
   d('black_rice', '紫米', 'Black rice', 'grain', 'g', { alias: ['黑米', '血糯米', '黑糯米', 'purple rice', 'forbidden rice'], per: { bag: 1000, bowl: 100 } }),
   d('cooked_rice', '米饭', 'Cooked rice', 'grain', 'bowl', { alias: ['剩饭', '隔夜饭', '白米饭', 'leftover rice'], per: { bowl: 200 }, shelf: 2, loc: 'fridge' }),
   d('noodles', '面条', 'Noodles', 'grain', 'g', { alias: ['挂面', '面', '鲜面条', '拉面', 'noodle'], per: { pack: 500, bag: 500, bowl: 150 } }),
-  d('flour', '面粉', 'Flour', 'grain', 'kg', { alias: ['中筋面粉', '普通面粉', '高筋面粉', '低筋面粉', 'all-purpose flour'], per: { bag: 2500 } }),
+  d('flour', '面粉', 'Flour', 'grain', 'kg', { alias: ['中筋面粉', '普通面粉', '高筋面粉', '低筋面粉', 'all-purpose flour'], per: { bag: 2500, cup: 125 } }),
   d('dumplings', '速冻饺子', 'Frozen dumplings', 'grain', 'bag', { alias: ['饺子', '水饺', 'dumpling'], per: { bag: 500, pcs: 20 }, shelf: 90, loc: 'freezer' }),
   d('bread', '面包', 'Bread', 'grain', 'slice', { alias: ['吐司', '切片面包', 'toast'], per: { slice: 30, pack: 400, bag: 400 }, shelf: 5 }),
   d('rice_cake', '年糕', 'Rice cake', 'grain', 'g', { alias: ['水磨年糕', 'nian gao'], per: { pack: 500, bag: 500 }, shelf: 30, loc: 'fridge' }),
@@ -185,7 +186,7 @@ export const INGREDIENTS: IngredientDef[] = [
   d('cashew', '腰果', 'Cashews', 'dry', 'g', { alias: ['cashew'] }),
 
   // 调味料 seasoning (staple = assumed if the family says so)
-  d('salt', '盐', 'Salt', 'seasoning', 'pack', { alias: ['食盐', '精盐', '海盐'], staple: S }),
+  d('salt', '盐', 'Salt', 'seasoning', 'pack', { alias: ['食盐', '精盐', '海盐', 'kosher salt', 'sea salt', 'table salt'], staple: S }),
   d('sugar', '糖', 'Sugar', 'seasoning', 'pack', { alias: ['白糖', '白砂糖', '砂糖', 'white sugar'], staple: S }),
   d('oil', '食用油', 'Cooking oil', 'seasoning', 'bottle', { alias: ['油', '植物油', '花生油', '菜籽油', '玉米油', '调和油', 'vegetable oil', 'oil'], staple: S, base: 'ml', per: { bottle: 1800 } }),
   d('soy_sauce', '生抽', 'Light soy sauce', 'seasoning', 'bottle', { alias: ['酱油', '味极鲜', 'soy sauce', 'light soy'], staple: S, base: 'ml', per: { bottle: 500 } }),
@@ -206,7 +207,7 @@ export const INGREDIENTS: IngredientDef[] = [
   d('chili_oil', '辣椒油', 'Chili oil', 'seasoning', 'bottle', { alias: ['红油', '油泼辣子', '辣椒油', 'chilli oil', 'laoganma', '老干妈'] }),
   d('sesame_paste', '芝麻酱', 'Sesame paste', 'seasoning', 'bottle', { alias: ['麻酱', 'tahini'] }),
   d('sweet_bean_sauce', '甜面酱', 'Sweet bean sauce', 'seasoning', 'bottle', { alias: ['黄豆酱', '大酱', 'hoisin'] }),
-  d('fermented_black_bean', '豆豉', 'Fermented black beans', 'seasoning', 'pack', { alias: ['阳江豆豉', 'black bean'] }),
+  d('fermented_black_bean', '豆豉', 'Fermented black beans', 'seasoning', 'pack', { alias: ['阳江豆豉', 'fermented black bean'] }),
   d('bay_leaf', '香叶', 'Bay leaf', 'seasoning', 'pack', { alias: ['月桂叶', 'bay leaves'] }),
   d('cinnamon', '桂皮', 'Cinnamon bark', 'seasoning', 'pack', { alias: ['肉桂', 'cinnamon'] }),
 
@@ -220,7 +221,7 @@ const BY_KEY = new Map(INGREDIENTS.map((i) => [i.key, i]));
 /** what to offer when someone just says "牛肉": the cuts shops sell, most common first */
 const CUTS: Record<string, string[]> = {
   pork: ['pork_belly', 'pork_ribs', 'pork_tenderloin', 'pork_shoulder', 'pork_leg', 'minced_pork', 'pork_trotter'],
-  beef: ['beef_shank', 'beef_brisket', 'beef_steak', 'beef_rolls', 'beef_tenderloin', 'beef_ribs'],
+  beef: ['minced_beef', 'beef_shank', 'beef_brisket', 'beef_steak', 'beef_rolls', 'beef_tenderloin', 'beef_ribs'],
   lamb: ['lamb_rolls', 'lamb_chop', 'lamb_leg'],
   chicken: ['chicken_wing', 'chicken_thigh', 'chicken_breast', 'chicken_feet'],
 };

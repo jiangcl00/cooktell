@@ -1,3 +1,4 @@
+import { unsaidAmount } from './bought';
 import { canStandIn, CATEGORY_ORDER, categoryOfItem, defaultLocation, foodKey, getIngredient, isFrozenName, normalizeName, shelfDays, type IngredientDef } from './catalog';
 import { addDays, daysBetween } from './dates';
 import { isMadeBy } from './makes';
@@ -206,6 +207,8 @@ export interface WantItem {
   key: string | null;
   qty: number | null;
   unit: string | null;
+  /** written down by somebody, rather than worked out from a recipe */
+  typed?: boolean;
 }
 
 /** Dishes that the change from `before` to `after` stock makes cookable, best match first. */
@@ -254,6 +257,14 @@ export interface ShoppingPlan {
   already: number;
 }
 
+/** The unit meant by a bare number: 鸡蛋 6 is six of them, 五花肉 500 is grams, but 鸡胸肉 2 is two pieces and not 2 g. */
+export function impliedUnit(qty: number | null, def: IngredientDef | undefined): string {
+  const unit = def?.unit ?? 'pcs';
+  if (qty == null || qty >= 20 || (unit !== 'g' && unit !== 'ml')) return unit === 'some' ? 'pcs' : unit;
+  const sold = Object.keys(def?.per ?? {}).filter((u) => unitDim(u) === 'count');
+  return sold.includes('pcs') ? 'pcs' : (sold.find((u) => u !== 'slice') ?? 'pcs');
+}
+
 /** Merge wanted items into the existing (unchecked) shopping list. */
 /** A want in the unit people buy it in: 165 ml of cola → 1 can, 250 ml of milk → 1 box. */
 function inBuyingUnit(qty: number, unit: string, def: IngredientDef | undefined): { qty: number; unit: string } {
@@ -267,9 +278,10 @@ function inBuyingUnit(qty: number, unit: string, def: IngredientDef | undefined)
 export function planShoppingAdd(wants: WantItem[], existing: ShoppingItem[], source: string | null, newId: () => string): ShoppingPlan {
   const plan: ShoppingPlan = { inserts: [], bumps: [], already: 0 };
   const open = existing.filter((s) => !s.checked);
-  for (const w of wants) {
-    const mk = matchKeyOf(w.name, w.key);
+  for (const want of wants) {
+    const mk = matchKeyOf(want.name, want.key);
     const def = getIngredient(mk);
+    const w = want.qty != null && want.unit == null ? { ...want, unit: impliedUnit(want.qty, def) } : want;
     const same = [
       ...open.filter((s) => matchKeyOf(s.name, s.ingredient_key) === mk),
       ...plan.inserts.filter((s) => matchKeyOf(s.name, s.ingredient_key) === mk),
@@ -293,7 +305,8 @@ export function planShoppingAdd(wants: WantItem[], existing: ShoppingItem[], sou
         continue;
       }
     }
-    const buy = w.qty == null || w.unit == null || w.unit === 'some' ? null : inBuyingUnit(w.qty, w.unit, def);
+    // what somebody typed stays as they said it: 白菜两斤 is not one head
+    const buy = w.qty == null || w.unit == null || w.unit === 'some' ? null : w.typed ? { qty: w.qty, unit: w.unit } : inBuyingUnit(w.qty, w.unit, def);
     plan.inserts.push({
       id: newId(),
       name: w.name,
@@ -397,8 +410,13 @@ export function planIntake(entries: IntakeEntry[], inventory: InventoryItem[], t
     const def = getIngredient(mk);
     // no unit said: as it is counted here already, or as it is usually sold
     const counted = def ? undefined : (work.find((i) => !i.pack && matchKeyOf(i.name, i.ingredient_key) === mk)?.unit ?? homeKind(e.name)?.unit);
-    let unit = e.unit && e.unit !== 'some' ? e.unit : def?.unit ?? counted ?? 'pcs';
-    const qty = e.qty != null && e.unit !== 'some' ? e.qty : 1;
+    let unit = e.unit && e.unit !== 'some' ? e.unit : def ? impliedUnit(e.qty, def) : (counted ?? 'pcs');
+    let qty = e.qty != null && e.unit !== 'some' ? e.qty : 1;
+    if (def && (e.qty == null || e.unit === 'some') && (!e.unit || e.unit === 'some')) {
+      // milk, and a bottle of it is there: one more bottle
+      const as = work.find((i) => !i.pack && i.quantity > 0 && unitDim(i.unit) === 'count' && matchKeyOf(i.name, i.ingredient_key) === mk);
+      ({ qty, unit } = as ? { qty: 1, unit: as.unit } : unsaidAmount(def.key));
+    }
     if (unit === 'some') unit = 'pcs';
     const place = e.location ?? (isFrozenName(e.name) ? 'freezer' : null);
     const loc: Location = place ?? defaultLocation(mk);
@@ -410,13 +428,18 @@ export function planIntake(entries: IntakeEntry[], inventory: InventoryItem[], t
     const candidates = work.filter(
       (i) =>
         !i.pack &&
+        // another date was given for these: a batch of its own
+        !(typeof e.expires_on === 'string' && i.quantity > 0 && i.expires_on !== e.expires_on) &&
         (matchKeyOf(i.name, i.ingredient_key) === mk || normalizeName(i.name) === normalizeName(e.name)) &&
         (place ? i.location === place : (i.location === 'freezer') === (loc === 'freezer')),
     );
     candidates.sort((a, b) => Number(b.unit === unit) - Number(a.unit === unit) || Number(b.location === loc) - Number(a.location === loc));
     const target = candidates.find((i) => convert(qty, unit, i.unit, def) != null);
     if (target) {
-      const add = roundQty(convert(qty, unit, target.unit, def)!);
+      const exact = convert(qty, unit, target.unit, def)!;
+      // ten pounds of onions are about 23 of them, not 22.68
+      const guessed = unitDim(unit) !== 'count' && unitDim(target.unit) === 'count';
+      const add = guessed ? Math.max(0.5, exact >= 3 ? Math.round(exact) : Math.round(exact * 2) / 2) : roundQty(exact);
       const wasEmpty = !(target.quantity > 0);
       ops.push({
         shopping_id: e.shopping_id ?? null,
@@ -454,6 +477,13 @@ export interface CookLine {
   manual: boolean;
   /** how many portions of item.pack that takes; 0 when it is not stored in portions */
   portions: number;
+}
+
+/** Nothing is left of this food anywhere once `taken` is taken: 500 g out of the fridge is not the end of it with a bag in the freezer. */
+export function noneLeft(item: InventoryItem, taken: { inventory_id: string; amount: number }[], inventory: InventoryItem[]): boolean {
+  const key = matchKeyOf(item.name, item.ingredient_key);
+  const out = new Map(taken.map((d) => [d.inventory_id, d.amount]));
+  return inventory.every((i) => !(i.quantity > 0) || matchKeyOf(i.name, i.ingredient_key) !== key || (out.get(i.id) ?? 0) >= i.quantity - 1e-9);
 }
 
 /** Suggest deductions for a cooked recipe, using soonest-expiring stock first, or the fewest portions of what is stored in portions. Staples measured "适量" are not deducted. */

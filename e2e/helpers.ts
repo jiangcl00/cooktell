@@ -15,7 +15,10 @@ export const test = base.extend<{ app: Page }>({
   },
 });
 
-export const tab = (p: Page, name: string) => p.getByRole('navigation').getByRole('button', { name }).click();
+export async function tab(p: Page, name: string) {
+  await p.waitForTimeout(260); // at a person's pace: a second tap on the same spot right after the first is ignored
+  await p.getByRole('navigation').getByRole('button', { name }).click();
+}
 export const stock = (p: Page, name: string) => p.locator('.item').filter({ has: p.locator('.item-name', { hasText: name }) });
 export const amountOf = (p: Page, name: string) => stock(p, name).locator('.qty');
 

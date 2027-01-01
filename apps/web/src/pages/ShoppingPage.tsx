@@ -109,7 +109,7 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
     const parsed = parseItemList(text);
     if (!parsed.length) return false;
     const plan = planShoppingAdd(
-      parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit })),
+      parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, typed: true })),
       s.shopping,
       null,
       uuid,

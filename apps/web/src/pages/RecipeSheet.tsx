@@ -34,6 +34,10 @@ import {
   type NutrientKey,
   type Recipe,
   type RecipeIngredient,
+  readNumber,
+  cookingId,
+  idFrom,
+  noneLeft,
 } from '@cooktell/core';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -525,11 +529,11 @@ export function useCookNow() {
     const meal =
       (plan && !plan.done ? plan : undefined) ??
       s.plans.filter((p) => p.recipe_id === recipe.id && !p.done && p.day <= today).sort((a, b) => a.day.localeCompare(b.day))[0];
-    const cook = { t: 'cook' as const, recipe_id: recipe.id, title: recipe.title, servings, deductions, log_id: uuid() };
+    const cook = { t: 'cook' as const, recipe_id: recipe.id, title: recipe.title, servings, deductions, log_id: meal ? cookingId(meal) : uuid() };
     const before = s.inventory;
     const stocked = made ? stockMade(recipe, made, before, today, uuid) : [];
-    if (!(await run(cook, meal && { t: 'plan.update', id: meal.id, patch: { done: true } }, stocked.length > 0 && { t: 'intake', ops: stocked }))) return false;
-    const usedUp = used.filter((x) => x.amount >= x.line.item.quantity - 1e-9).map((x) => x.line.item);
+    if (!(await run(cook, meal && { t: 'plan.update', id: meal.id, patch: { done: true } }, stocked.length > 0 && { t: 'intake', ops: stocked, once: idFrom(`made:${cook.log_id}`) }))) return false;
+    const usedUp = used.map((x) => x.line.item).filter((i) => noneLeft(i, deductions, s.inventory));
     const restock = planShoppingAdd(
       usedUp.map((i) => ({ name: i.name, key: i.ingredient_key, qty: null, unit: null })),
       s.shopping,
@@ -565,6 +569,7 @@ export function CookSheet({
   onDone?(): void;
 }) {
   const { t, name, amount, title } = useI18n();
+  const { toast } = useFeedback();
   const cookNow = useCookNow();
   const cookLines = useCookLines();
   const [busy, setBusy] = useState(false);
@@ -576,8 +581,10 @@ export function CookSheet({
   const [out, setOut] = useState(() => String(makes?.qty ?? ''));
 
   async function confirmCook() {
+    // left empty: nothing of it was used
+    if ([...amounts, out].some((v) => v.trim() && readNumber(v) == null)) return toast(t('common.badNumber'), { tone: 'error' });
     setBusy(true);
-    const ok = await cookNow(recipe, servings, lines.map((line, i) => ({ line, amount: Math.max(0, Number(amounts[i]) || 0) })), plan, false, makes && { ...makes, qty: Math.max(0, Number(out) || 0) });
+    const ok = await cookNow(recipe, servings, lines.map((line, i) => ({ line, amount: Math.max(0, readNumber(amounts[i]) ?? 0) })), plan, false, makes && { ...makes, qty: Math.max(0, readNumber(out) ?? 0) });
     setBusy(false);
     if (!ok) return;
     onClose();
@@ -606,6 +613,7 @@ export function CookSheet({
                   {name(l.item)}
                   <span className="muted small">
                     {' '}
+                    {lines.some((x) => x !== l && x.item.name === l.item.name) && `· ${t(`inv.loc.${l.item.location}`)} `}
                     {l.portions > 0 && `· ${t('pack.take', { what: t('pack.of', { n: l.portions, amt: amount(l.item.pack, l.item.unit) }) })} `}· {l.manual ? t('cookSheet.manual') : t('cookSheet.left', { amt: amount(l.item.quantity, l.item.unit) })}
                   </span>
                 </span>

@@ -16,6 +16,8 @@ import {
   overduePlans,
   planOutlook,
   planShoppingAdd,
+  POT_DISHES,
+  potKindOf,
   rankRecipes,
   restorePlans,
   uuid,
@@ -45,22 +47,23 @@ import { RecipeEditor } from './RecipeEditor';
 import { ANY_DISH, KindFilter, passes } from './KindFilter';
 import { MealChips } from './MealChips';
 import { DayIntakeSheet, IntakeLine } from './DayIntakeSheet';
+import { PotSheet } from './PotSheet';
 import { CookSheet, RecipeSheet, useCookLines, useCookNow } from './RecipeSheet';
 
 export const PLAN_DAYS = 7;
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Every recipe a plan can point at: the family's own plus all built-ins (even when hidden from the cook page). */
+/** Every recipe a plan can point at: the family's own, all built-ins (even when hidden from the cook page), hot pot and the like. */
 export function useAllRecipes(): Recipe[] {
   const s = useFamily();
-  return useMemo(() => [...s.recipes, ...BUILTIN_RECIPES], [s.recipes]);
+  return useMemo(() => [...s.recipes, ...BUILTIN_RECIPES, ...POT_DISHES], [s.recipes]);
 }
 
 /** The plan walked against the inventory for the next PLAN_DAYS days. */
 export function outlookOf(s: FamilyState, today: string, nameOf?: (ing: RecipeIngredient) => string): PlanOutlook {
   const settings = settingsOf(s.family);
-  return planOutlook(s.plans, [...s.recipes, ...BUILTIN_RECIPES], s.inventory, s.shopping, {
+  return planOutlook(s.plans, [...s.recipes, ...BUILTIN_RECIPES, ...POT_DISHES], s.inventory, s.shopping, {
     today,
     days: PLAN_DAYS,
     assumeStaples: settings.assumeStaples,
@@ -129,6 +132,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
   async function deduct(p: PlanItem) {
     const recipe = recipeOf(p.recipe_id);
     if (!recipe || busy) return;
+    if (potKindOf(recipe.id)) return setCookingId(p.id);
     const { lines, canMake } = cookLines(recipe, p.servings);
     // what it makes goes into the stock too, and only the cook knows how much came out
     if (makesOf(recipe) || !canMake || !lines.length || lines.some((l) => l.manual)) return setCookingId(p.id);
@@ -157,7 +161,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
 
   return (
     <div className={`page${drag ? ' plan-dragging' : ''}`} ref={root}>
-      {outlook.meals.length > 0 &&
+      {outlook.meals.some((m) => !potKindOf(m.plan.recipe_id)) &&
         (wants.length > 0 ? (
           <button className="btn primary wide" disabled={busy} onClick={addWants}>
             <Icon name="cart" size={18} /> {t('plan.addWants', { n: wants.length })}
@@ -321,11 +325,21 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
         })}
       </ol>
 
-      {open && openRecipe && <RecipeSheet key={open.id} recipe={openRecipe} plan={open} onClose={() => setOpenId(null)} />}
+      {open &&
+        openRecipe &&
+        (potKindOf(openRecipe.id) ? (
+          !open.done && <PotSheet key={open.id} plan={open} onClose={() => setOpenId(null)} />
+        ) : (
+          <RecipeSheet key={open.id} recipe={openRecipe} plan={open} onClose={() => setOpenId(null)} />
+        ))}
       {showHistory && <HistorySheet history={history} onClose={() => setShowHistory(false)} />}
-      {cooking && cookingRecipe && (
-        <CookSheet key={cooking.id} recipe={cookingRecipe} servings={cooking.servings} plan={cooking} onClose={() => setCookingId(null)} />
-      )}
+      {cooking &&
+        cookingRecipe &&
+        (potKindOf(cookingRecipe.id) ? (
+          <PotSheet key={cooking.id} plan={cooking} onClose={() => setCookingId(null)} />
+        ) : (
+          <CookSheet key={cooking.id} recipe={cookingRecipe} servings={cooking.servings} plan={cooking} onClose={() => setCookingId(null)} />
+        ))}
       {moving && (
         <Sheet title={t('plan.moveTitle', { title: titleOf(recipeOf(moving.recipe_id)) })} onClose={() => setMovingId(null)}>
           <div className="move-days">
@@ -370,7 +384,7 @@ function HistorySheet({ history, onClose }: { history: ReturnType<typeof cookHis
               const r = recipes.find((x) => x.id === d.recipe_id) ?? null;
               return (
                 <li key={d.id} className="item">
-                  <button className="item-main with-plate" disabled={!r} onClick={() => setOpen(r)}>
+                  <button className="item-main with-plate" disabled={!r || !!potKindOf(r.id)} onClick={() => setOpen(r)}>
                     <Plate recipe={r} size={40} />
                     <span className="meal-text">
                       <span className="item-name">{r ? title(r) : (d.title ?? t('plan.status.unknown'))}</span>
@@ -527,7 +541,7 @@ function MealRow({
           <span className="meal-name">{recipe ? title(recipe) : t('plan.status.unknown')}</span>
           <span className="meal-sub">
             <span>{t('plan.servings', { n: plan.servings })}</span>
-            {status === 'ready' && <span className="meal-status ok">{t('plan.status.ready')}</span>}
+            {recipe && potKindOf(recipe.id) ? <span>{t('pot.later')}</span> : status === 'ready' && <span className="meal-status ok">{t('plan.status.ready')}</span>}
             {status === 'listed' && <span className="meal-status warn">{t('plan.status.listed')}</span>}
             {status === 'missing' && (
               <span className="meal-status bad">{t('cook.missingList', { names: list(missing.map((l) => name(l.ing))) })}</span>
@@ -592,7 +606,9 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
 
   // a name no dish has yet: writing it down comes first, before dishes that merely use it as an ingredient
   const typed = q.trim();
-  const known = recipes.some((r) => [r.title, r.title_en ?? ''].some((x) => normalizeName(x) === needle));
+  const isNamed = (r: Recipe) => [r.title, r.title_en ?? ''].some((x) => normalizeName(x).includes(needle));
+  const pots = only.kind || only.course ? [] : POT_DISHES.filter(isNamed);
+  const known = [...recipes, ...POT_DISHES].some((r) => [r.title, r.title_en ?? ''].some((x) => normalizeName(x) === needle));
   const [writing, setWriting] = useState(false);
   const write = (
     <button className="pick-me" onClick={() => setWriting(true)}>
@@ -646,7 +662,20 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
           }}
         />
       )}
-      {shown.length === 0 && <p className="muted">{t('kind.none')}</p>}
+      {pots.length > 0 && (
+        <div className="balance">
+          <span className="small muted">{t('pot.plan')}</span>
+          <div className="chips">
+            {pots.map((r) => (
+              <button key={r.id} className="chip idea" onClick={() => void pick({ id: r.id, servings: eatersOn(day, settings, s.members.length) })}>
+                <Icon name="plus" size={13} />
+                {title(r)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {shown.length === 0 && pots.length === 0 && <p className="muted">{t('kind.none')}</p>}
       <ul className="list picker">
         {shown.map((m) => (
           <li key={m.recipe.id} className="item">

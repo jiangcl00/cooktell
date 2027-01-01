@@ -7,6 +7,7 @@ import {
   eaters,
   eatersOn,
   NUTRIENT_UNIT,
+  potKindOf,
   roundNutrient,
   shownNutrients,
   splitDish,
@@ -194,7 +195,7 @@ export function DayIntakeSheet({ day: first, onClose }: { day: string; onClose()
                 const name = recipe ? title(recipe) : t('plan.status.unknown');
                 return (
                   <li key={dish.id} className="item">
-                    <button className="item-main with-plate" disabled={!recipe} onClick={() => setOpen(recipe)}>
+                    <button className="item-main with-plate" disabled={!recipe || !!potKindOf(recipe.id)} onClick={() => setOpen(recipe)}>
                       <Plate recipe={recipe} size={40} />
                       <span className="meal-text">
                         <span className="item-name">{name}</span>

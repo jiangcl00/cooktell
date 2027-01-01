@@ -1,12 +1,18 @@
 import {
   CATEGORY_ORDER,
   categoryOfItem,
+  cookingId,
   isAvoided,
   planShoppingAdd,
+  POT_KINDS,
+  potId,
+  potKindOf,
   sortInventory,
   undoCooking,
   uuid,
   type InventoryItem,
+  type PlanItem,
+  type PotKind,
   readNumber,
   noneLeft,
 } from '@cooktell/core';
@@ -17,9 +23,7 @@ import { sayKeeps } from '../say';
 import { FoodTile } from '../tile';
 import { Icon, Segmented, Sheet, useFeedback } from '../ui';
 import { ExpiryBadge } from './InventoryPage';
-
-const KINDS = ['hotpot', 'malatang', 'bbq', 'mixed'] as const;
-type Kind = (typeof KINDS)[number];
+import { MealChips } from './MealChips';
 
 /** a first guess at how much goes in; everything can be changed */
 function portion(i: InventoryItem): number {
@@ -29,15 +33,15 @@ function portion(i: InventoryItem): number {
 
 /**
  * Hot pot and the like: no recipe, whatever is at home goes in, also things the app has never heard of. Tick what was
- * used, correct the amounts, and it comes off the pantry like any other dish.
+ * used, correct the amounts, and it comes off the pantry like any other dish. `plan` when opened from the menu.
  */
-export function PotSheet({ onClose }: { onClose(): void }) {
+export function PotSheet({ plan, onClose }: { plan?: PlanItem; onClose(): void }) {
   const s = useFamily();
   const { avoid } = useSettings();
   const { t, name, amount, list } = useI18n();
   const { toast } = useFeedback();
   const run = useRun();
-  const [kind, setKind] = useState<Kind>('hotpot');
+  const [kind, setKind] = useState<PotKind>((plan && potKindOf(plan.recipe_id)) ?? 'hotpot');
   const [used, setUsed] = useState<Record<string, string>>({});
   const today = useToday();
   const [busy, setBusy] = useState(false);
@@ -55,17 +59,19 @@ export function PotSheet({ onClose }: { onClose(): void }) {
     });
 
   async function done() {
-    if (busy || !picked.length) return;
+    if (busy || (!plan && !picked.length)) return;
     setBusy(true);
     const deductions = picked.map((i) => ({ inventory_id: i.id, amount: Math.min(i.quantity, usedOf(i.id)) }));
-    const cook = { t: 'cook' as const, recipe_id: `free:${kind}`, title: t(`pot.${kind}`), servings: Math.max(1, s.members.length), deductions, log_id: uuid() };
-    const ok = await run(cook);
+    // the meal this fulfils: the one it was opened from, else the earliest one due by today
+    const meal = plan ?? s.plans.filter((p) => p.recipe_id === potId(kind) && !p.done && p.day <= today).sort((a, b) => a.day.localeCompare(b.day))[0];
+    const cook = { t: 'cook' as const, recipe_id: potId(kind), title: t(`pot.${kind}`), servings: meal?.servings ?? Math.max(1, s.members.length), deductions, log_id: meal ? cookingId(meal) : uuid() };
+    const ok = await run(cook, meal && { t: 'plan.update', id: meal.id, patch: { done: true } });
     setBusy(false);
     if (!ok) return;
     onClose();
     const gone = picked.filter((i) => noneLeft(i, deductions, s.inventory));
     const restock = planShoppingAdd(gone.map((i) => ({ name: i.name, key: i.ingredient_key, qty: null, unit: null })), s.shopping, cook.title, uuid);
-    const takeBack = { label: t('common.undo'), run: () => void run(...undoCooking(cook)).then((back) => back && toast(t('cookSheet.undone'))) };
+    const takeBack = { label: t('common.undo'), run: () => void run(...undoCooking(cook, meal?.id)).then((back) => back && toast(t('cookSheet.undone'))) };
     if (restock.inserts.length) {
       toast(`${t('cookSheet.done')} ${t('cookSheet.usedUp', { names: list(gone.map((i) => name(i))) })}`, {
         action: [{ label: t('cookSheet.addUsedUp'), run: () => void run({ t: 'shop.add', items: restock.inserts }) }, takeBack],
@@ -75,15 +81,19 @@ export function PotSheet({ onClose }: { onClose(): void }) {
 
   return (
     <Sheet
-      title={t('pot.title')}
+      title={plan ? t(`pot.${kind}`) : t('pot.title')}
       onClose={onClose}
       footer={
-        <button className="btn primary wide" disabled={busy || !picked.length} onClick={() => void done()}>
-          <Icon name="check" size={18} /> {t('pot.done', { n: picked.length })}
+        <button className="btn primary wide" disabled={busy || (!plan && !picked.length)} onClick={() => void done()}>
+          <Icon name="check" size={18} /> {plan && !picked.length ? t('pot.doneNone') : t('pot.done', { n: picked.length })}
         </button>
       }
     >
-      <Segmented<Kind> value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: t(`pot.${k}`) }))} />
+      {plan ? (
+        <MealChips value={plan.meal ?? null} onChange={(meal) => void run({ t: 'plan.update', id: plan.id, patch: { meal } })} />
+      ) : (
+        <Segmented<PotKind> value={kind} onChange={setKind} options={POT_KINDS.map((k) => ({ value: k, label: t(`pot.${k}`) }))} />
+      )}
       <p className="muted small">{t('pot.hint')}</p>
       {CATEGORY_ORDER.map((cat) => {
         const items = stock.filter((i) => categoryOfItem(i) === cat);

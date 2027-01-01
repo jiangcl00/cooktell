@@ -1,6 +1,7 @@
 import { categoryOfItem, getIngredient, normalizeName } from './catalog';
 import { guessCategory } from './guess';
 import { makesOf } from './makes';
+import { potKindOf } from './pot';
 import { matchKeyOf, type RecipeMatch } from './match';
 import { nutrientOf, type Nutrient } from './nutrition';
 import type { PlanItem, Recipe, RecipeIngredient } from './types';
@@ -72,7 +73,7 @@ export function lackingGroups(plans: readonly PlanItem[], recipes: readonly Reci
   let servings = 0;
   for (const p of plans) {
     const r = recipes.find((x) => x.id === p.recipe_id);
-    if (!r) return []; // a dish we know nothing about: say nothing
+    if (!r || potKindOf(r.id)) return []; // a dish we know nothing about: say nothing
     if (makesOf(r)) continue; // goes into the freezer, not onto the table
     const g = groupsIn(r, p.servings / (r.servings || 1));
     for (const k of GROUPS) sum[k] += g[k];

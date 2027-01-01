@@ -1,6 +1,7 @@
 import { getIngredient } from './catalog';
 import { addDays } from './dates';
 import { makesOf } from './makes';
+import { potKindOf } from './pot';
 import { matchKeyOf } from './match';
 import type { DishKind, FamilySettings, PlanItem, Recipe } from './types';
 import { convert } from './units';
@@ -102,7 +103,7 @@ export function dayPortion(plans: readonly PlanItem[], recipes: readonly Recipe[
   for (const p of plans) {
     const r = recipes.find((x) => x.id === p.recipe_id);
     if (r && makesOf(r)) continue;
-    const w = r && weigh(r, p.servings / (r.servings || 1));
+    const w = r && !potKindOf(r.id) && weigh(r, p.servings / (r.servings || 1));
     if (!w || w.unknown) unknown++;
     else {
       animal += w.animal;

@@ -21,6 +21,7 @@ export const CHANGELOG: ChangeDay[] = [
   {
     day: '2027-01-01',
     items: [
+      { zh: ['火锅、麻辣烫、烧烤可以排进菜单了', '在菜单里点「加菜」就能选。食材不用提前定，吃的时候点「扣食材」，勾上放了什么，一起扣库存。'], en: ['Hot pot, malatang and barbecue on the menu', 'Tap "Add dish" on the menu to choose one. Nothing has to be decided ahead: when you eat it, tap "Deduct" and tick what went in.'] },
       { zh: ['新买的和旧的，按到期日分开记', '冰箱里还有快到期的鸡蛋，再买一盒就会单独成一行，各有各的到期日。做菜扣食材时先用先到期的。到期日差不多的还是合在一起。'], en: ['New and old food, each with its own date', 'Buy more eggs while some are about to go off, and the new ones get a row and a date of their own. Cooking uses up the older ones first. Food that goes off at about the same time still shares a row.'] },
       { zh: ['整篇菜谱可以直接粘贴', '在「添加我的菜谱」里，把备忘录里的整篇粘贴到「食材」，菜名、食材、做法会自动分好。'], en: ['Paste a whole recipe', 'In "Add my recipe", paste the full text from your notes into the ingredients: the name, ingredients and steps are sorted for you.'] },
       { zh: ['加食材时可以顺便写到期日', '比如「牛奶 1瓶 1月10日到期」，或者「酸奶 3天后到期」。和家里原来的分开记，先坏的先提醒。'], en: ['Say when it goes off while adding it', 'For example "1 gallon milk exp 1/10". It is kept apart from what you already have, so you hear about the first to go off.'] },

@@ -1,4 +1,4 @@
-import { add, expect, sheet, tab, test } from './helpers';
+import { add, amountOf, expect, sheet, tab, test } from './helpers';
 
 test('today’s menu says what it lacks, and what to thaw', async ({ app }) => {
   await tab(app, '库存');
@@ -74,4 +74,28 @@ test('a dish says whether it is a staple, meat or vegetables, on its card and wh
   await card.click();
   await expect(sheet(app).locator('.meta')).toContainText('主食');
   await expect(sheet(app).locator('.line', { hasText: '饺子' }).first()).toContainText('10个');
+});
+
+test('hot pot goes on the menu, and what went in is ticked when it is eaten', async ({ app }) => {
+  await tab(app, '菜单');
+  const today = app.locator('.agenda-day.today');
+  await today.getByRole('button', { name: /加菜/ }).click();
+  await sheet(app).getByPlaceholder('搜菜名或食材').fill('火锅');
+  await expect(sheet(app).getByRole('button', { name: /新建菜谱「/ })).toHaveCount(0);
+  await sheet(app).getByRole('button', { name: '火锅', exact: true }).click();
+  const meal = today.locator('.meal', { hasText: '火锅' });
+  await expect(meal).toContainText('食材做时再选');
+  await expect(today.locator('.balance')).toHaveCount(0);
+  await meal.getByRole('button', { name: '扣食材' }).click();
+  await sheet(app).getByRole('checkbox', { name: /鸡翅/ }).click();
+  await sheet(app).getByRole('textbox', { name: '鸡翅' }).fill('4');
+  await sheet(app).getByRole('button', { name: '吃完了，扣库存（1 样）' }).click();
+  await expect(app.locator('.sheet')).toHaveCount(0);
+  await expect(today.locator('.meal.done', { hasText: '火锅' })).toHaveCount(1);
+  // undone, it is due again and the food is back
+  await app.getByRole('button', { name: '撤销' }).click();
+  await expect(today.locator('.meal.done')).toHaveCount(0);
+  await expect(meal).toHaveCount(1);
+  await tab(app, '库存');
+  await expect(amountOf(app, '鸡翅')).toHaveText('10个');
 });

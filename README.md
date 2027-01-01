@@ -47,17 +47,10 @@ npm run test:e2e  # 在 Chrome 里点一遍页面，需要已安装 Chrome
 
 推送到 `main` 时会自动运行全部测试，通过后才发布。
 
-## 自己部署
+本地连接 Supabase：把 `apps/web/.env.example` 复制为 `apps/web/.env.local`，填上项目地址和 publishable key。
 
-1. 在 [Supabase](https://supabase.com) 新建项目，在 SQL Editor 里按编号顺序运行 `supabase/migrations/` 下的文件。
-2. 在 Authentication 里：
-   - 给 *Magic Link* 和 *Confirm signup* 邮件模板加上验证码 `{{ .Token }}`；
-   - 把 Site URL 和 Redirect URLs 设为网站地址；
-   - 配置 SMTP，否则验证码只能发给项目成员。
-3. Fork 本仓库，把 **Settings → Pages → Source** 设为 **GitHub Actions**。
-4. 在 **Settings → Secrets and variables → Actions → Variables** 添加：
-   - `VITE_SUPABASE_URL`：项目地址
-   - `VITE_SUPABASE_ANON_KEY`：anon 或 publishable key。不要填 secret 或 service_role key。
-5. 推送到 `main`，自动测试并发布。
+## 版权
 
-本地连接 Supabase：把 `apps/web/.env.example` 复制为 `apps/web/.env.local`，填上同样两个值。
+© 2026 jiangcl00，保留所有权利。代码和菜谱内容公开仅供查看，未经书面许可，不得复制、修改、分发、部署或用于商业用途。详见 [LICENSE](LICENSE)。
+
+*All rights reserved. The source is public for viewing only; see [LICENSE](LICENSE).*

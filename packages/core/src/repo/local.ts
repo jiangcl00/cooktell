@@ -1,4 +1,5 @@
 import { addDays, todayStr } from '../dates';
+import { report } from '../report';
 import type { FamilyData, InventoryItem, PlanItem, ShoppingItem } from '../types';
 import { applyMutation, type Mutation } from './mutations';
 import { emptyData, Emitter, uuid, type FamilyRepo, type FamilyState, type KV } from './repo';
@@ -51,7 +52,8 @@ export class LocalFamilyRepo implements FamilyRepo {
       const raw = this.opts.storage.getItem(this.key);
       // data saved by older versions lacks the newer lists
       return raw ? { ...emptyData(), ...(JSON.parse(raw) as Partial<FamilyData>) } : null;
-    } catch {
+    } catch (e) {
+      report('demo.read', e);
       return null;
     }
   }
@@ -59,7 +61,8 @@ export class LocalFamilyRepo implements FamilyRepo {
   private save() {
     try {
       this.opts.storage.setItem(this.key, JSON.stringify(this.data));
-    } catch {
+    } catch (e) {
+      report('demo.write', e);
       /* storage full or blocked: keep in memory */
     }
   }

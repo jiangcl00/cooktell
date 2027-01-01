@@ -1,4 +1,4 @@
-import { familyLabel, fromFamily, normalizeName, recipesOf, takenFromFamily, usesAvoided, uuid, type Family, type Recipe } from '@cooktell/core';
+import { familyLabel, fromFamily, normalizeName, recipesOf, report, takenFromFamily, usesAvoided, uuid, type Family, type Recipe } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -33,7 +33,8 @@ export function BorrowSheet({ others, onClose }: { others: Others; onClose(): vo
     setFailed(false);
     try {
       setTheirs(await recipesOf(sb, ids.split(',')));
-    } catch {
+    } catch (e) {
+      report('borrow.load', e);
       setFailed(true);
     }
   }, [sb, ids]);

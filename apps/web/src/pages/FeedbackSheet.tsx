@@ -1,4 +1,4 @@
-import { uuid, type FeedbackEntry, type FeedbackKind } from '@cooktell/core';
+import { report, uuid, type FeedbackEntry, type FeedbackKind } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useRef, useState } from 'react';
 import { APP_VERSION } from '../config';
@@ -45,7 +45,8 @@ export function FeedbackSheet({ sb, page, onClose }: { sb: SupabaseClient | null
       try {
         const b64 = await shrinkPicture(f);
         setPictures((ps) => (ps.length < MAX_PICTURES ? [...ps, b64] : ps));
-      } catch {
+      } catch (e) {
+        report('feedback.picture', e);
         toast(t('fb.badPicture'), { tone: 'error' });
       }
     }

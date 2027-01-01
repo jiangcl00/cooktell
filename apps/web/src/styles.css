@@ -5091,3 +5091,97 @@ body:has(.pick-bar) .toast {
   color: var(--warn);
   font-weight: 500;
 }
+
+/* ---- when something fails ---- */
+.crash {
+  text-align: center;
+}
+.crash.splash {
+  gap: 10px;
+  padding: 0 24px;
+}
+.crash h2 {
+  font-size: 1.15rem;
+}
+.crash.card {
+  margin-top: 24px;
+  padding: 28px 20px;
+}
+.crash.card > * + * {
+  margin-top: 12px;
+}
+
+/* ---- privacy, account ---- */
+.privacy section {
+  margin-top: 20px;
+}
+.privacy h3 {
+  font-size: 1rem;
+  margin-bottom: 6px;
+}
+.privacy ul,
+.plain-list {
+  margin: 0;
+  padding-left: 1.2em;
+  line-height: 1.65;
+}
+.privacy li + li,
+.plain-list li + li {
+  margin-top: 6px;
+}
+.privacy-page {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+}
+.privacy-page h1 {
+  font-size: 1.5rem;
+}
+.privacy-page > .btn {
+  margin-top: 28px;
+}
+.link.danger-text {
+  color: var(--bad);
+}
+.page-links {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+
+/* ---- errors, for the admins ---- */
+.badge.warn {
+  background: var(--bad);
+  color: var(--ink-text);
+}
+.item.problem {
+  display: block;
+}
+.problem .item-main {
+  width: 100%;
+  text-align: left;
+}
+.problem-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.problem-message {
+  display: block;
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.problem-more pre {
+  margin: 8px 0;
+  padding: 10px;
+  max-height: 40vh;
+  overflow: auto;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

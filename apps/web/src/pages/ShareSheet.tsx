@@ -1,6 +1,7 @@
 import {
   BYLINE_MAX, canShare, REPORT_KINDS, reportRecipe, sameContent, shareable, sharedContent, submitRecipe, uuid, withdrawRecipe,
   type MessageKey, type Recipe, type ReportKind, type SharedContent, type Submission,
+  report,
 } from '@cooktell/core';
 import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -61,6 +62,7 @@ export function ShareSheet({ recipe, sub, onClose }: { recipe?: Recipe; sub?: Su
       toast(t(done));
       onClose();
     } catch (e) {
+      report('share.act', e);
       toast(t(PROBLEMS[(e as { code?: string }).code ?? ''] ?? 'share.err.other'), { tone: 'error' });
       setBusy(false);
     }
@@ -270,7 +272,8 @@ export function ReportSheet({ id, title, onClose }: { id: string; title: string;
       await reportRecipe(sb, id, [t(`report.${kind}`), text.trim()].filter(Boolean).join('：'));
       toast(t('report.sent'));
       onClose();
-    } catch {
+    } catch (e) {
+      report('share.reportRecipe', e);
       toast(t('share.err.other'), { tone: 'error' });
       setBusy(false);
     }

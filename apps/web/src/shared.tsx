@@ -1,4 +1,4 @@
-import { adminWaiting, mySubmissions, publishedRecipes, shareNews, toldShared, type ShareNews, type SharedRecipe, type Submission } from '@cooktell/core';
+import { adminProblemsOpen, adminWaiting, mySubmissions, publishedRecipes, report, shareNews, toldShared, type ShareNews, type SharedRecipe, type Submission } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { safeStorage, sharedKey } from './config';
@@ -12,6 +12,8 @@ export interface Shared {
   mine: Submission[] | null;
   /** how much waits for an admin; null for everybody else */
   waiting: number | null;
+  /** kinds of errors nobody has dealt with yet; null for everybody who is not an admin */
+  problems: number | null;
   /** what became of it that the user has not seen yet */
   news: ShareNews[];
   /** the user has seen it */
@@ -19,7 +21,7 @@ export interface Shared {
   refresh(): Promise<void>;
 }
 
-const NONE: Shared = { sb: null, published: [], mine: null, waiting: null, news: [], heard: () => undefined, refresh: async () => undefined };
+const NONE: Shared = { sb: null, published: [], mine: null, waiting: null, problems: null, news: [], heard: () => undefined, refresh: async () => undefined };
 const Ctx = createContext<Shared>(NONE);
 export const SharedProvider = Ctx.Provider;
 export const useShared = () => useContext(Ctx);
@@ -30,7 +32,8 @@ function cached(key: string): SharedRecipe[] {
   try {
     const list = JSON.parse(safeStorage.getItem(key) ?? '[]');
     return Array.isArray(list) ? list : [];
-  } catch {
+  } catch (e) {
+    report('shared.read', e);
     return [];
   }
 }
@@ -41,6 +44,7 @@ export function useSharedState(sb: SupabaseClient | null, userId: string | null)
   const [published, setPublished] = useState(() => (sb ? cached(key) : []));
   const [mine, setMine] = useState<Submission[] | null>(null);
   const [waiting, setWaiting] = useState<number | null>(null);
+  const [problems, setProblems] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
     if (!sb) return;
@@ -51,8 +55,11 @@ export function useSharedState(sb: SupabaseClient | null, userId: string | null)
         safeStorage.setItem(key, JSON.stringify(list));
       }),
       mySubmissions(sb).then(setMine),
-      adminWaiting(sb).then(setWaiting),
-    ].map((p) => p.catch(() => undefined)));
+      adminWaiting(sb).then(async (n) => {
+        setWaiting(n);
+        if (n != null) setProblems(await adminProblemsOpen(sb)); // an admin
+      }),
+    ].map((p) => p.catch((e) => report('shared.load', e))));
   }, [sb, key]);
 
   useEffect(() => {
@@ -73,8 +80,8 @@ export function useSharedState(sb: SupabaseClient | null, userId: string | null)
     if (!sb || !news.length) return;
     const ids = new Set(news.map((n) => n.sub.id));
     setMine((list) => list && list.map((x) => (ids.has(x.id) ? { ...x, told: true, told_families: x.families } : x)));
-    void toldShared(sb, news).catch(() => undefined); // it is told once more another time
+    void toldShared(sb, news).catch((e) => report('shared.told', e)); // it is told once more another time
   }, [sb, news]);
 
-  return useMemo(() => ({ sb, published, mine, waiting, news, heard, refresh }), [sb, published, mine, waiting, news, heard, refresh]);
+  return useMemo(() => ({ sb, published, mine, waiting, problems, news, heard, refresh }), [sb, published, mine, waiting, problems, news, heard, refresh]);
 }

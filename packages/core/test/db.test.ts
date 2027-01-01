@@ -509,3 +509,108 @@ describe('news for the author of a shared recipe (0011)', () => {
     await expect(as(U1, `select public.shared_told('{}')`)).rejects.toThrow(/not a list/);
   });
 });
+
+describe('errors (0012)', () => {
+  const ADMIN = '66666666-6666-4666-8666-666666666666';
+  const ONE = '77777777-7777-4777-8777-777777777777';
+  const TOKEN = 'reader-for-errors';
+  const item = (n: number, more: object = {}) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, place: 'sync.send', level: 'error', message: `row ${n} is bad`, stack: 'at x', context: { page: 'cook' }, times: 1, at: new Date().toISOString(), ...more });
+  const send = (user: string | null, items: unknown) => as(user, 'select public.report_errors($1::text::jsonb)', [JSON.stringify(items)]);
+  const problems = async (user = ADMIN) => (await as<{ j: any[] }>(user, 'select public.admin_errors() j'))[0].j;
+
+  beforeAll(async () => {
+    await db.query('insert into auth.users values ($1), ($2)', [ADMIN, ONE]);
+    await db.query('insert into public.app_admins (user_id) values ($1)', [ADMIN]);
+    await db.query("insert into public.feedback_readers values (encode(sha256(convert_to($1, 'UTF8')), 'hex'))", [TOKEN]);
+  });
+
+  it('come from anybody, signed in or not, once each, and are one problem when only numbers differ', async () => {
+    await send(null, [item(1), item(2, { times: 4 })]);
+    await send(ONE, [item(3)]);
+    await send(ONE, [item(3)]);
+    const list = await problems();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ place: 'sync.send', times: 6, people: 1, open: true, handled_at: null });
+  });
+
+  it('are read only by admins and with the token', async () => {
+    await expect(problems(ONE)).rejects.toThrow();
+    await expect(as(null, 'select public.admin_errors()')).rejects.toThrow(/permission denied/);
+    await expect(as(ONE, 'select * from public.app_errors')).rejects.toThrow(/permission denied/);
+    await expect(as(ONE, 'select public.ct_error_problems()')).rejects.toThrow(/permission denied/);
+    await expect(as(null, `select public.error_inbox('wrong')`)).rejects.toThrow(/bad reader token/);
+    expect((await as<{ j: any[] }>(null, 'select public.error_inbox($1) j', [TOKEN]))[0].j).toHaveLength(1);
+    expect((await as<{ n: number | null }>(ONE, 'select public.admin_errors_open() n'))[0].n).toBe(null);
+    expect((await as<{ n: number | null }>(ADMIN, 'select public.admin_errors_open() n'))[0].n).toBe(1);
+  });
+
+  it('come back when it happens again after somebody dealt with it', async () => {
+    const [p] = await problems();
+    await as(ADMIN, 'select public.admin_error_handled($1, $2::timestamptz)', [p.fingerprint, p.last_received]);
+    expect((await problems())[0].open).toBe(false);
+    await expect(as(ONE, 'select public.admin_error_handled($1, now())', [p.fingerprint])).rejects.toThrow();
+    await send(null, [item(4)]);
+    expect((await problems())[0]).toMatchObject({ open: true, times: 7 });
+    expect((await as<{ ok: boolean }>(null, 'select public.error_answer($1, $2, now()) ok', [TOKEN, p.fingerprint]))[0].ok).toBe(true);
+    expect((await problems())[0].open).toBe(false);
+    await as(ADMIN, 'select public.admin_error_handled($1, null)', [p.fingerprint]);
+    expect((await problems())[0].open).toBe(true);
+  });
+
+  it('skip what makes no sense, and refuse nothing', async () => {
+    await send(null, 'no list');
+    await send(null, [null, 5, {}, item(5, { id: 'x' }), item(6, { level: 'loud' }), item(7, { place: '' }), item(8, { times: 'many' }), item(9, { at: 'yesterday' }), item(10, { context: { big: 'x'.repeat(3000) + Math.random() } }), item(11, { place: 'other', message: 'y'.repeat(900), at: '2999-01-01T00:00:00Z' })]);
+    const list = await problems();
+    expect(list.map((p) => p.place).sort()).toEqual(['other', 'sync.send']);
+    const other = list.find((p) => p.place === 'other');
+    expect(other.message).toHaveLength(500);
+    expect(Date.parse(other.last_at)).toBeLessThan(Date.now() + 60_000);
+  });
+
+  it('cannot fill the database, and go after 90 days', async () => {
+    for (let k = 0; k < 12; k++) await send(null, Array.from({ length: 60 }, (_, i) => item(1000 + k * 60 + i, { place: 'flood' })));
+    const [{ n }] = (await db.query<{ n: number }>('select count(*)::int n from public.app_errors where user_id is null')).rows;
+    expect(n).toBe(500);
+    await send(ONE, [item(5000, { place: 'mine' })]); // somebody signed in still gets through
+    expect((await problems()).some((p) => p.place === 'mine')).toBe(true);
+    await db.query(`update public.app_errors set created_at = now() - interval '91 days' where place = 'flood'`);
+    await send(ONE, []);
+    expect((await problems()).some((p) => p.place === 'flood')).toBe(false);
+  });
+});
+
+describe('deleting an account (0012)', () => {
+  const A = '88888888-8888-4888-8888-888888888888';
+  const B = '99999999-9999-4999-8999-999999999999';
+
+  it('takes what is theirs alone, and leaves what is shared', async () => {
+    await db.query('insert into auth.users values ($1), ($2)', [A, B]);
+    const [alone] = await as<{ id: string }>(A, `select * from public.create_family('自己的', '甲')`);
+    const [both] = await as<{ id: string; invite_code: string }>(A, `select * from public.create_family('一起的', '甲')`);
+    await as(B, `select * from public.join_family($1, '乙')`, [both.invite_code]);
+    for (const f of [alone.id, both.id]) await as(A, `insert into public.inventory_items (family_id, name, quantity, unit) values ($1, '鸡蛋', 6, 'pcs')`, [f]);
+    await as(A, `update public.families set settings = jsonb_build_object('people', 2, 'personal', jsonb_build_object($2::text, '{"health": true}'::jsonb, $3::text, '{"health": false}'::jsonb)) where id = $1`, [both.id, A, B]);
+    await as(A, `select public.send_feedback('aaaaaaaa-0000-4000-8000-000000000001', 'bug', 'x')`);
+    await as(A, `select public.report_errors('[{"id": "aaaaaaaa-0000-4000-8000-000000000002", "place": "by-a", "level": "error", "message": "m"}]')`);
+
+    await expect(as(null, 'select public.delete_my_account()')).rejects.toThrow(/permission denied/);
+    await as(A, 'select public.delete_my_account()');
+
+    const count = async (sql: string, p: unknown[] = []) => (await db.query<{ n: number }>(`select count(*)::int n from ${sql}`, p)).rows[0].n;
+    expect(await count('auth.users where id = $1', [A])).toBe(0);
+    expect(await count('public.families where id = $1', [alone.id])).toBe(0);
+    expect(await count('public.inventory_items where family_id = $1', [alone.id])).toBe(0);
+    expect(await count('public.family_members where user_id = $1', [A])).toBe(0);
+    expect(await count('public.feedback where user_id = $1', [A])).toBe(0);
+    expect(await count(`public.app_errors where place = 'by-a' and user_id is null`)).toBe(1); // known, but no longer whose
+    // the other one keeps everything and owns it now
+    expect(await as(B, 'select user_id, role from public.family_members where family_id = $1', [both.id])).toEqual([{ user_id: B, role: 'owner' }]);
+    expect(await as(B, 'select name from public.inventory_items where family_id = $1', [both.id])).toEqual([{ name: '鸡蛋' }]);
+    expect(await as(B, 'select settings from public.families where id = $1', [both.id])).toEqual([{ settings: { people: 2, personal: { [B]: { health: false } } } }]);
+  });
+
+  it('with an old sign-in, nothing can be made any more', async () => {
+    await expect(as(A, `select * from public.create_family('又来', '甲')`)).rejects.toThrow();
+    await as(A, 'select public.delete_my_account()'); // once more is harmless
+  });
+});

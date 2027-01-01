@@ -1,10 +1,12 @@
 /**
- * Read and answer the feedback people send from the app.
+ * Read and answer the feedback people send from the app, and the errors it notes down.
  *
  *   node scripts/feedback.mjs setup                          make the reader token and feedback-setup.local.sql
  *   node scripts/feedback.mjs list [--all]                   new and planned feedback, as JSON
  *   node scripts/feedback.mjs pictures <id>                  save its pictures in feedback-pictures.local/
  *   node scripts/feedback.mjs answer <id> <status> [reply]   status: new | planned | done | declined
+ *   node scripts/feedback.mjs errors [--all]                 errors nobody has dealt with, as JSON
+ *   node scripts/feedback.mjs error-done <fingerprint> <last_received>   dealt with, as far as that report
  *
  * Every entry says whether it comes from an admin: a sender listed in .feedback-admins.local, a JSON array of the
  * "sender" values this script prints. Only the owner decides who is on it. No file means no admins.
@@ -60,6 +62,12 @@ try {
     const admins = existsSync(ADMINS) ? JSON.parse(readFileSync(ADMINS, 'utf8')) : [];
     const rows = await rpc('feedback_inbox', { p_all: args.includes('--all') });
     console.log(JSON.stringify(rows.map((r) => ({ admin: admins.includes(r.sender), ...r })), null, 2));
+  } else if (cmd === 'errors') {
+    const rows = await rpc('error_inbox', {});
+    console.log(JSON.stringify(args.includes('--all') ? rows : rows.filter((r) => r.open), null, 2));
+  } else if (cmd === 'error-done' && /^[0-9a-f]{32}$/.test(args[0] ?? '') && !Number.isNaN(Date.parse(args[1] ?? ''))) {
+    if (!(await rpc('error_answer', { p_fingerprint: args[0], p_seen: args[1] }))) throw new Error('no such error');
+    console.log('saved');
   } else if (cmd === 'pictures' && /^[0-9a-f-]{36}$/.test(args[0] ?? '')) {
     mkdirSync(PICTURES, { recursive: true });
     const rows = await rpc('feedback_pictures', { p_id: args[0] });
@@ -78,7 +86,7 @@ try {
     }
     console.log('saved');
   } else {
-    console.error('usage: setup | list [--all] | pictures <id> | answer <id> <new|planned|done|declined> [reply]');
+    console.error('usage: setup | list [--all] | pictures <id> | answer <id> <new|planned|done|declined> [reply] | errors [--all] | error-done <fingerprint> <last_received>');
     process.exitCode = 2;
   }
 } catch (e) {

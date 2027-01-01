@@ -1,4 +1,4 @@
-import { clock } from '@cooktell/core';
+import { clock, reportOnce } from '@cooktell/core';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n';
 import { haptic } from './interact';
@@ -55,7 +55,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     }
   }, [now, timers]);
 
-  useEffect(() => () => void audio.current?.close().catch(() => undefined), []);
+  useEffect(() => () => void audio.current?.close().catch((e) => reportOnce('timer.soundClose', e)), []);
   useWakeLock(timers.length > 0);
   useTitleCountdown(timers, now);
 
@@ -63,8 +63,9 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     try {
       // made inside the tap, so the browser lets it play later
       audio.current ??= new AudioContext();
-      void audio.current.resume();
-    } catch {
+      audio.current.resume().catch((e) => reportOnce('timer.sound', e));
+    } catch (e) {
+      reportOnce('timer.sound', e);
       // no sound on this browser; the buzz and the screen still tell
     }
     haptic('tap');
@@ -145,14 +146,14 @@ export function useWakeLock(on: boolean) {
           if (alive) lock = l;
           else void l.release();
         })
-        .catch(() => undefined);
+        .catch((e) => reportOnce('wakeLock', e));
     void get();
     const onVisible = () => document.visibilityState === 'visible' && void get();
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       alive = false;
       document.removeEventListener('visibilitychange', onVisible);
-      void lock?.release().catch(() => undefined);
+      void lock?.release().catch((e) => reportOnce('wakeLock.release', e));
     };
   }, [on]);
 }
@@ -196,7 +197,8 @@ function ring(ctx: AudioContext | null) {
       osc.start(t0 + at);
       osc.stop(t0 + at + 0.24);
     }
-  } catch {
+  } catch (e) {
+    reportOnce('timer.ring', e);
     // sound is a nicety
   }
 }

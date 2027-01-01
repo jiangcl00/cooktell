@@ -16,6 +16,52 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // The app itself cannot say that it did not start: too old a browser, or its files did not arrive. In plain old
+      // JavaScript, so that any browser can read it. What happened is kept for errors.ts to send once the app runs.
+      (function () {
+        var shown = false;
+        function started() {
+          return document.documentElement.hasAttribute('data-started');
+        }
+        function show(why, level) {
+          if (shown || started()) return;
+          shown = true;
+          var en = false;
+          try {
+            en = localStorage.getItem('cooktell.lang') === 'en';
+            var list = JSON.parse(localStorage.getItem('cooktell.errors') || '[]');
+            var id = 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, function () {
+              return Math.floor(Math.random() * 16).toString(16);
+            });
+            list.push({ id: id, place: 'boot', level: level, message: String(why).slice(0, 300), stack: null, context: { device: navigator.userAgent.slice(0, 250) }, times: 1, at: new Date().toISOString() });
+            localStorage.setItem('cooktell.errors', JSON.stringify(list.slice(-60)));
+          } catch (e) {}
+          var root = document.getElementById('root');
+          root.innerHTML = '<div style="padding:30vh 24px 0;text-align:center;font:16px/1.7 sans-serif"><p></p><button style="margin-top:16px;padding:10px 22px;font:inherit;color:#fff;background:#1c1a17;border:0;border-radius:12px"></button></div>';
+          root.querySelector('p').textContent = en
+            ? 'Cooktell could not start. Check the connection and try again. If that does not help, the browser may be too old: update it or use another one.'
+            : 'Cooktell 没能打开。先看看网络再试一次；还是不行，可能是浏览器太旧了，请更新或换一个浏览器。';
+          var b = root.querySelector('button');
+          b.textContent = en ? 'Try again' : '再试一次';
+          b.onclick = function () {
+            location.reload();
+          };
+        }
+        window.addEventListener(
+          'error',
+          function (e) {
+            var el = e.target;
+            if (el && el.tagName === 'SCRIPT') show('not loaded: ' + el.getAttribute('src'), 'network');
+            else if (!el || el === window) show(e.message + ' (' + e.filename + ':' + e.lineno + ')', 'crash');
+          },
+          true // no comma after it: old browsers would not read any of this
+        );
+        setTimeout(function () {
+          show('nothing after 30 s', 'network');
+        }, 30000);
+      })();
+    </script>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

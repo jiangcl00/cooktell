@@ -1,3 +1,4 @@
+import { reportOnce } from '@cooktell/core';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useI18n } from './i18n';
@@ -38,7 +39,8 @@ export function haptic(kind: 'tick' | 'tap' | 'success' | 'alarm' = 'tap'): void
   const pattern = { tick: 6, tap: 12, success: [12, 50, 24], alarm: [200, 120, 200, 120, 400] }[kind];
   try {
     navigator.vibrate?.(pattern);
-  } catch {
+  } catch (e) {
+    reportOnce('haptic', e);
     // some browsers throw before the first user gesture
   }
 }
@@ -47,7 +49,8 @@ export function haptic(kind: 'tick' | 'tap' | 'success' | 'alarm' = 'tap'): void
 function capture(el: Element | null, pointerId: number) {
   try {
     el?.setPointerCapture(pointerId);
-  } catch {
+  } catch (e) {
+    reportOnce('pointer.swipe', e);
     // e.g. the pointer is already gone
   }
 }
@@ -121,7 +124,8 @@ export function SwipeRow({
         if (/stockRow|buyTick/.test(localStorage.getItem('cooktell.tips') ?? '')) return;
         if (localStorage.getItem(HINT_KEY)) return;
         localStorage.setItem(HINT_KEY, '1');
-      } catch {
+      } catch (e) {
+        reportOnce('storage.hint', e);
         return;
       }
       explainRef.current();

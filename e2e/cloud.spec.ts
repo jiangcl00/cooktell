@@ -933,3 +933,131 @@ test('sharing is suggested for own dishes, and not again after a no', async ({ p
   await expect(shareEntry(mum)).toContainText('等管理员审核');
   await expect(hint).toHaveCount(0);
 });
+
+const problemsEntry = (p: Page) => p.getByRole('button', { name: /^报错记录/ });
+const problem = (p: Page, text: string) => sheet(p).locator('.problem').filter({ hasText: text });
+
+test('what goes wrong on a phone reaches the admin, who can tick it off', async ({ phone }) => {
+  const boss = await phone();
+  await makeAdmin(await signIn(boss));
+  await createFamily(boss, '管家', '管');
+
+  // not even signed in yet: the code is wrong
+  const guest = await phone();
+  await guest.getByLabel('邮箱').fill(newEmail());
+  await guest.getByRole('button', { name: '发送验证码' }).click();
+  await guest.getByLabel('邮件里的验证码').fill('00000000');
+  const told = guest.waitForResponse((r) => r.url().endsWith('/rpc/report_errors'));
+  await guest.getByRole('button', { name: '登录', exact: true }).click();
+  await expect(guest.locator('.banner.bad')).toBeVisible();
+  expect((await told).ok()).toBe(true);
+
+  // a page that cannot be drawn says so, and the rest of the app stays
+  const p = await phone();
+  const email = await signIn(p);
+  await createFamily(p, '出错之家', '试');
+  await tab(p, '库存');
+  await add(p, '鸡蛋 3个');
+  await tab(p, '购物');
+  const mark = `boom${randomUUID().slice(0, 4).replace(/[0-9]/g, 'z')}`;
+  await p.evaluate((m) => {
+    const realMap = Array.prototype.map;
+    Object.assign(window, { heal: () => (Array.prototype.map = realMap) });
+    // drawing the stock page is the only thing that will meet this
+    Array.prototype.map = function (this: unknown[], ...a: Parameters<typeof realMap>) {
+      const out = realMap.apply(this, a);
+      const rows = !!(out[0] as { $$typeof?: unknown } | null | undefined)?.$$typeof;
+      if (rows && location.hash === '#/inventory' && this.some((x) => (x as { name?: string } | null)?.name === '鸡蛋')) throw new Error(`${m} 鸡蛋 ${'me@example.test'}`);
+      return out as never;
+    } as typeof realMap;
+  }, mark);
+  const reported = p.waitForResponse((r) => r.url().endsWith('/rpc/report_errors'));
+  await tab(p, '库存');
+  await expect(p.getByRole('alert')).toContainText('这一页没能显示出来');
+  await reported;
+  await shot(p, 'crash-page');
+  await p.evaluate(() => (window as unknown as { heal(): void }).heal());
+  await p.getByRole('button', { name: '重试' }).click();
+  await expect(stock(p, '鸡蛋')).toBeVisible();
+
+  await boss.reload();
+  await tab(boss, '家庭');
+  await problemsEntry(boss).click();
+  await expect(problem(boss, 'login.verify').or(problem(boss, 'server.auth.verify')).first()).toBeVisible();
+  const row = problem(boss, mark);
+  await expect(row).toContainText('崩溃');
+  await expect(row).toContainText('page.inventory');
+  await row.locator('.item-main').click();
+  await expect(row.locator('pre')).toContainText('signed-in');
+  await expect(row.locator('pre')).not.toContainText('鸡蛋');
+  await expect(row.locator('pre')).not.toContainText('example.test');
+  await expect(row.locator('pre')).not.toContainText(email);
+  await shot(boss, 'problems');
+  await row.getByRole('button', { name: '处理好了' }).click();
+  await expect(row).toHaveCount(0);
+  await sheet(boss).getByRole('tab', { name: /^已处理/ }).click();
+  await expect(row).toBeVisible();
+  await closeSheet(boss);
+  await tab(p, '家庭');
+  await expect(problemsEntry(p)).toHaveCount(0); // for admins only
+});
+const closeSheet = async (p: Page) => {
+  await sheet(p).getByRole('button', { name: '关闭' }).click();
+  await expect(p.locator('.sheet')).toHaveCount(0);
+};
+
+test('an app that does not start says so, and tells once it runs', async ({ phone }) => {
+  const p = await phone();
+  await expect(p.getByLabel('邮箱')).toBeVisible();
+  await p.evaluate(async () => {
+    // the offline copy would start it all the same
+    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    for (const k of await caches.keys()) await caches.delete(k);
+  });
+  await p.route(/assets\/index-.*\.js/, (r) => r.abort());
+  await p.reload();
+  await expect(p.getByText('Cooktell 没能打开')).toBeVisible();
+  await shot(p, 'boot');
+  await p.unroute(/assets\/index-.*\.js/);
+  const told = p.waitForRequest((r) => r.url().endsWith('/rpc/report_errors') && !!r.postData()?.includes('"boot"'));
+  await p.getByRole('button', { name: '再试一次' }).click();
+  await expect(p.getByLabel('邮箱')).toBeVisible();
+  await told;
+});
+
+test('the privacy text can be read before signing in, and by its own address', async ({ phone }) => {
+  const p = await phone();
+  await p.getByRole('button', { name: '隐私说明' }).click();
+  await expect(sheet(p)).toContainText('会存什么');
+  await shot(p, 'privacy');
+  const q = await phone('#/privacy');
+  await expect(q.getByRole('heading', { name: '隐私说明' })).toBeVisible();
+  await q.getByRole('tab', { name: 'EN' }).click();
+  await expect(q.getByRole('heading', { name: 'How to delete it' })).toBeVisible();
+  await q.getByRole('button', { name: 'Open Cooktell' }).click();
+  await expect(q.getByLabel('Email')).toBeVisible();
+});
+
+test('somebody can delete their account, and the family they shared goes on', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  await tab(mum, '库存');
+  await add(mum, '鸡蛋 3个');
+  await tab(dad, '库存');
+  await expect(amountOf(dad, '鸡蛋')).toContainText('3');
+
+  await tab(mum, '家庭');
+  await mum.getByRole('button', { name: '删除账号' }).click();
+  const go = sheet(mum).getByRole('button', { name: '永久删除' });
+  await expect(go).toBeDisabled();
+  await shot(mum, 'delete-account');
+  await sheet(mum).getByLabel(/^输入/).fill('删除');
+  await go.click();
+  await expect(mum.getByLabel('邮箱')).toBeVisible(); // signed out
+  const left = await mum.evaluate(() => Object.keys(localStorage).filter((k) => /snapshot|queue|families|auth/.test(k)));
+  expect(left).toEqual([]);
+
+  await expect(amountOf(dad, '鸡蛋')).toContainText('3');
+  await tab(dad, '家庭');
+  await expect(dad.locator('.members li')).toHaveCount(1);
+  await expect(dad.locator('.members li')).toContainText('创建者');
+});

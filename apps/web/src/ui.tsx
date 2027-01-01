@@ -1,3 +1,4 @@
+import { reportOnce } from '@cooktell/core';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from './i18n';
@@ -307,7 +308,8 @@ function useSheetDrag(sheet: React.RefObject<HTMLDivElement | null>, backdrop: R
       st.current = { id: e.pointerId, y0: e.clientY, dy: 0, t: e.timeStamp, v: 0 };
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
+      } catch (e) {
+        reportOnce('pointer.sheet', e);
         // the pointer is already gone
       }
     },

@@ -1,9 +1,10 @@
-import { BUILTIN_RECIPES, createFamily, familyLabel, joinFamily, primaryFamily, sendLoginCode, verifyLoginCode, type Family } from '@cooktell/core';
+import { BUILTIN_RECIPES, createFamily, familyLabel, joinFamily, primaryFamily, report, sendLoginCode, verifyLoginCode, type Family } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { Plate } from '../plate';
 import { Icon, Segmented } from '../ui';
+import { PrivacyLink } from './PrivacySheet';
 import type { WelcomeKind } from './Welcome';
 
 /** three dishes most people know, as the app draws them */
@@ -49,6 +50,7 @@ export function Login({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void
       await sendLoginCode(sb, email.trim(), `${location.origin}${location.pathname}${location.hash.startsWith('#join=') ? location.hash : ''}`);
       setSent(true);
     } catch (e) {
+      report('login.send', e);
       setErr((e as Error).message);
     } finally {
       setBusy(false);
@@ -61,6 +63,7 @@ export function Login({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void
     try {
       await verifyLoginCode(sb, email.trim(), code.trim());
     } catch (e) {
+      report('login.verify', e);
       setErr((e as Error).message);
     } finally {
       setBusy(false);
@@ -122,6 +125,7 @@ export function Login({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void
       <button className="link" onClick={onTryDemo}>
         {t('auth.tryDemo')}
       </button>
+      <PrivacyLink />
     </Centered>
   );
 }
@@ -167,6 +171,7 @@ export function FamilySetup({
       const f = mode === 'create' ? await createFamily(sb, familyName.trim(), myName.trim()) : await joinFamily(sb, code, myName.trim());
       onDone(f, mode);
     } catch (e) {
+      report(`family.${mode}`, e);
       setErr((e as Error).message);
     } finally {
       setBusy(false);

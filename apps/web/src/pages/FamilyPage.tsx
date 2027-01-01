@@ -1,4 +1,4 @@
-import { BUILTIN_RECIPES, EXTRA_NUTRIENTS, familyLabel, leaveFamily, primaryFamily, removeMember, rotateInviteCode, setDisplayName, type Family, type FamilySettings, type Member, type PersonalSettings } from '@cooktell/core';
+import { BUILTIN_RECIPES, EXTRA_NUTRIENTS, familyLabel, leaveFamily, primaryFamily, removeMember, report, rotateInviteCode, setDisplayName, type Family, type FamilySettings, type Member, type PersonalSettings } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { APP_VERSION, safeStorage } from '../config';
@@ -9,10 +9,13 @@ import { useShared } from '../shared';
 import { useFamily, useRepo, useRun, useSettings } from '../store';
 import { Empty, Icon, Segmented, Sheet, Toggle, useFeedback } from '../ui';
 import { AdminSheet } from './AdminSheet';
+import { DeleteAccount } from './DeleteAccount';
+import { PrivacyLink } from './PrivacySheet';
+import { ProblemsSheet } from './ProblemsSheet';
 
 export type Account =
   | { mode: 'local'; reset(): void; signIn?: () => void }
-  | { mode: 'cloud'; sb: SupabaseClient; email: string; userId: string; families: Family[]; switchFamily(): void; signOut(): void; afterLeave(): void };
+  | { mode: 'cloud'; sb: SupabaseClient; email: string; userId: string; families: Family[]; switchFamily(): void; signOut(): void; afterLeave(): void; deleteAccount(): Promise<void> };
 
 /** whether this device last left the invitation open or closed */
 const INVITE_KEY = 'cooktell.invite';
@@ -89,8 +92,10 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
   const run = useRun();
   const settings = useSettings();
   const [watching, setWatching] = useState(false);
-  const { waiting } = useShared();
+  const { waiting, problems } = useShared();
   const [reviewing, setReviewing] = useState(false);
+  const [fixing, setFixing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const hiddenRecipes = settings.hiddenRecipes.map((id) => BUILTIN_RECIPES.find((r) => r.id === id)).filter((r) => r != null);
   const me = s.members.find((m) => m.user_id === s.userId);
   const [familyName, setFamilyName] = useState(s.family?.name ?? '');
@@ -125,7 +130,8 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
     try {
       await navigator.clipboard.writeText(link);
       toast(t('fam.copied'));
-    } catch {
+    } catch (e) {
+      report('copyLink', e);
       window.prompt(t('fam.copyLink'), link);
     }
   }
@@ -133,8 +139,8 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
   async function share(url: string, text: string) {
     try {
       await navigator.share({ title: 'Cooktell', text, url });
-    } catch {
-      /* cancelled */
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') report('shareLink', e); // that one: changed their mind
     }
   }
 
@@ -151,6 +157,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
       await repo.refresh();
       toast(t('fam.rotated'));
     } catch (e) {
+      report('family.newCode', e);
       toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
     }
   }
@@ -163,6 +170,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
       await repo.refresh();
       toast(t('fam.removeDone'));
     } catch (e) {
+      report('family.remove', e);
       toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
     }
   }
@@ -173,6 +181,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
       await setDisplayName(account.sb, s.family.id, account.userId, myName.trim());
       await repo.refresh();
     } catch (e) {
+      report('family.myName', e);
       toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
     }
   }
@@ -184,6 +193,7 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
       await leaveFamily(account.sb, s.family.id, account.userId);
       account.afterLeave();
     } catch (e) {
+      report('family.leave', e);
       toast(t('common.error', { msg: (e as Error).message }), { tone: 'error' });
     }
   }
@@ -202,6 +212,17 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
         </button>
       )}
       {reviewing && account.mode === 'cloud' && <AdminSheet sb={account.sb} onClose={() => setReviewing(false)} />}
+      {account.mode === 'cloud' && problems != null && (
+        <button className="pick-me quick-entry" onClick={() => setFixing(true)}>
+          <Icon name="alert" size={20} />
+          <span>
+            {t('problems.title')}
+            <small>{problems > 0 ? t('problems.count', { n: problems }) : t('problems.nothing')}</small>
+          </span>
+          <Icon name="chevron" size={16} />
+        </button>
+      )}
+      {fixing && account.mode === 'cloud' && <ProblemsSheet sb={account.sb} onClose={() => setFixing(false)} />}
       {account.mode === 'local' && (
         <section className="card info">
           <h3>{t('fam.demoTitle')}</h3>
@@ -446,10 +467,19 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
         <small className="muted">{t('welcome.videoHint', { mb: VIDEO_MB })}</small>
         <InstallButton account={account.mode === 'cloud'} />
       </section>
+      {deleting && account.mode === 'cloud' && <DeleteAccount email={account.email} remove={account.deleteAccount} onClose={() => setDeleting(false)} />}
       {watching && <VideoSheet onClose={() => setWatching(false)} />}
 
       <p className="muted small center">
         Cooktell {APP_VERSION} · {t('fam.aboutBody')}
+      </p>
+      <p className="small center page-links">
+        <PrivacyLink />
+        {account.mode === 'cloud' && (
+          <button className="link danger-text" onClick={() => setDeleting(true)}>
+            {t('account.delete')}
+          </button>
+        )}
       </p>
     </div>
   );

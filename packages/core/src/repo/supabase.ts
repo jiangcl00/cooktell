@@ -1,5 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { addDays, todayStr, tsMs } from '../dates';
+import { report } from '../report';
 import type { CookEntry, Family, FamilyData, FamilySettings, InventoryItem, Member, PlanItem, Recipe, ShoppingItem } from '../types';
 import { withAlias, withCategory, withNickname } from '../catalog';
 import { withNutrients } from '../nutrients';
@@ -28,7 +29,8 @@ function parseJson<T>(v: unknown, fallback: T): T {
   if (typeof v === 'string') {
     try {
       return JSON.parse(v) as T;
-    } catch {
+    } catch (e) {
+      report('data.json', e);
       return fallback;
     }
   }
@@ -184,7 +186,8 @@ function readQueue(st: KV, key: string): QueuedOp[] {
     const v = raw ? JSON.parse(raw) : null;
     if (v?.v !== 1 || !Array.isArray(v.ops)) return [];
     return v.ops.filter((o: any) => o && typeof o.id === 'string' && typeof o.m?.t === 'string');
-  } catch {
+  } catch (e) {
+    report('sync.queueRead', e); // changes that were never sent are lost
     return [];
   }
 }
@@ -368,6 +371,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
     if (this.disposed || my !== this.fetchSeq) return;
     const bad = res.find((r) => r.error);
     if (bad?.error) {
+      report('sync.fetch', new SyncError(bad.error.message, bad.status, bad.error.code));
       if (isTransientStatus(bad.status)) {
         // keep showing what we have (possibly the offline copy) and try again later
         this.goOffline();
@@ -405,8 +409,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
     this.snapTimer = null;
     try {
       this.opts.storage?.removeItem(this.keys.snapshot);
-    } catch {
-      /* ignore */
+    } catch (e) {
+      report('sync.copyForget', e);
     }
   }
 
@@ -453,8 +457,9 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'family_members', filter: `family_id=eq.${fid}` }, () => void this.reloadMembers());
-    this.channel = ch.subscribe((status) => {
+    this.channel = ch.subscribe((status, err) => {
       if (this.disposed) return;
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') report(`sync.live.${status}`, err ?? new Error(status), 'network');
       if (status === 'SUBSCRIBED') {
         this.setConnection('live');
         void this.refresh(); // catch up on anything missed while disconnected, and send the queue
@@ -473,6 +478,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
 
   private async reloadMembers() {
     const { data, error } = await this.sb.from('family_members').select('*').eq('family_id', this.familyId).order('joined_at');
+    if (error) report('sync.members', error);
     if (!error && data && !this.disposed) {
       // no longer one of them: the full refresh finds out for certain and clears this device
       if (!data.some((m) => m.user_id === this.userId)) return void this.refresh();
@@ -559,6 +565,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
           err = e;
         }
         if (err instanceof SyncError && isTransientStatus(err.status)) {
+          report(`sync.send.${op.m.t}`, err);
           // a server that answers with errors must not block the queue forever
           if (err.status >= 500) op.fails = (op.fails ?? 0) + 1;
           if ((op.fails ?? 0) < MAX_SERVER_FAILS) {
@@ -572,6 +579,7 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         this.persistQueue();
         this.backOnline(false);
         if (err) {
+          report(`sync.refused.${op.m.t}`, err);
           resync = true; // the change was undone locally; make sure we show exactly what the server has
           this.fail(op, err);
         } else {
@@ -647,7 +655,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         this.maps[key] = new Map(rows.map((r) => [r.id, NORM[key](r)]));
       }
       this.ready = true;
-    } catch {
+    } catch (e) {
+      report('sync.copyRead', e);
       /* unreadable copy: start from the server */
     }
   }
@@ -665,7 +674,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
       const all = [...others, ...this.queue];
       if (all.length) st.setItem(this.keys.queue, JSON.stringify({ v: 1, ops: all }));
       else st.removeItem(this.keys.queue);
-    } catch {
+    } catch (e) {
+      report('sync.queueWrite', e);
       /* storage full or blocked: the queue still lives in memory */
     }
   }
@@ -692,7 +702,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
           ...Object.fromEntries((Object.keys(TABLES) as TableKey[]).map((k) => [k, [...this.maps[k].values()]])),
         }),
       );
-    } catch {
+    } catch (e) {
+      report('sync.copyWrite', e);
       /* storage full: the offline copy is only a convenience */
     }
   }

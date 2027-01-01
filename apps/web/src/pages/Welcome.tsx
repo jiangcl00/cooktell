@@ -19,6 +19,7 @@ import {
   type Mutation,
   type Recipe,
   type RecipeMatch,
+  report,
 } from '@cooktell/core';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safeStorage } from '../config';
@@ -50,7 +51,8 @@ export function pendingWelcome(): { id: string; kind: WelcomeKind } | null {
   try {
     const v = JSON.parse(safeStorage.getItem(KEY) ?? 'null');
     return typeof v?.id === 'string' && (v.kind === 'create' || v.kind === 'join') ? v : null;
-  } catch {
+  } catch (e) {
+    report('welcome.read', e);
     return null;
   }
 }
@@ -531,7 +533,8 @@ function InviteStep({ frame, next }: { frame: FrameProps; next(): void }) {
     try {
       await navigator.clipboard.writeText(link);
       toast(t('fam.copied'));
-    } catch {
+    } catch (e) {
+      report('copyLink', e);
       window.prompt(t('fam.copyLink'), link);
     }
     setSent(true);
@@ -540,8 +543,8 @@ function InviteStep({ frame, next }: { frame: FrameProps; next(): void }) {
     try {
       await navigator.share({ title: 'Cooktell', text: t('fam.inviteText', { name: s.family?.name ?? '' }), url: link });
       setSent(true);
-    } catch {
-      /* cancelled */
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') report('shareLink', e); // that one: changed their mind
     }
   }
 

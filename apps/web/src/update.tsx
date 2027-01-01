@@ -1,4 +1,4 @@
-import { changeCount, CHANGELOG, newestChanges, type ChangeDay } from '@cooktell/core';
+import { changeCount, CHANGELOG, newestChanges, report, type ChangeDay } from '@cooktell/core';
 import { useEffect, useState } from 'react';
 import { useI18n } from './i18n';
 import { useTimers } from './kitchen';
@@ -24,10 +24,11 @@ async function newerVersion(running: string): Promise<string | null> {
   try {
     // "no-store" also tells our service worker to stay out of it
     const res = await fetch('./', { cache: 'no-store' });
-    if (!res.ok) return null;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const files = filesOf(new DOMParser().parseFromString(await res.text(), 'text/html'));
     return files && files !== running ? files : null;
-  } catch {
+  } catch (e) {
+    report('update.look', e);
     return null; // no network: ask again next time
   }
 }
@@ -38,7 +39,8 @@ async function newsOf(): Promise<ChangeDay[]> {
     const res = await fetch('./changelog.json', { cache: 'no-store' });
     const log: unknown = res.ok ? await res.json() : [];
     return Array.isArray(log) ? (log as ChangeDay[]) : [];
-  } catch {
+  } catch (e) {
+    report('update.news', e);
     return []; // the bar does without
   }
 }

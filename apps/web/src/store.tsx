@@ -1,4 +1,4 @@
-import { settingsOf, todayStr, type FamilyRepo, type FamilyState, type Mutation } from '@cooktell/core';
+import { report, settingsOf, todayStr, type FamilyRepo, type FamilyState, type Mutation } from '@cooktell/core';
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { useI18n } from './i18n';
 import { useFeedback } from './ui';
@@ -37,10 +37,16 @@ export function useRun() {
   const { t } = useI18n();
   return useCallback(
     async (...ms: Array<Mutation | null | undefined | false>): Promise<boolean> => {
+      let doing = '';
       try {
-        for (const m of ms) if (m) await repo.mutate(m);
+        for (const m of ms) {
+          if (!m) continue;
+          doing = m.t;
+          await repo.mutate(m);
+        }
         return true;
       } catch (e) {
+        report(`change.${doing}`, e);
         toast(t('common.error', { msg: e instanceof Error ? e.message : String(e) }), { tone: 'error' });
         return false;
       }

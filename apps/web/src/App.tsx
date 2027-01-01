@@ -1,10 +1,11 @@
-import { listMyFamilies, LocalFamilyRepo, normFamily, primaryFamily, SupabaseFamilyRepo, type Family } from '@cooktell/core';
+import { deleteAccount, listMyFamilies, LocalFamilyRepo, normFamily, primaryFamily, report, SupabaseFamilyRepo, type Family } from '@cooktell/core';
 import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearUserCache, familiesKey, getSupabase, openFamily, safeStorage } from './config';
 import { I18nProvider, useI18n } from './i18n';
 import { TimerProvider } from './kitchen';
 import { FamilySetup, Login } from './pages/AuthPages';
+import { PRIVACY_HASH, PrivacyPage } from './pages/PrivacySheet';
 import { markWelcome, type WelcomeKind } from './pages/Welcome';
 import { Shell, Splash } from './Shell';
 import { startTips } from './tips';
@@ -24,7 +25,23 @@ export function App() {
   );
 }
 
+/** whether the page was opened by, or sent to, the address of the privacy text */
+function useAtPrivacy(): boolean {
+  const [at, setAt] = useState(() => location.hash === PRIVACY_HASH);
+  useEffect(() => {
+    const on = () => setAt(location.hash === PRIVACY_HASH);
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return at;
+}
+
 function Root() {
+  const atPrivacy = useAtPrivacy();
+  return atPrivacy ? <PrivacyPage /> : <Main />;
+}
+
+function Main() {
   const sb = getSupabase();
   const [demo, setDemo] = useState(() => !sb || safeStorage.getItem('cooktell.mode') === 'demo');
   if (demo || !sb) {
@@ -70,7 +87,8 @@ function storedSession(): Session | null {
     const raw = safeStorage.getItem('cooktell.auth');
     const s = raw ? JSON.parse(raw) : null;
     return s?.user?.id ? (s as Session) : null;
-  } catch {
+  } catch (e) {
+    report('session.read', e);
     return null;
   }
 }
@@ -81,6 +99,7 @@ function CloudApp({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void }) 
     let alive = true;
     void sb.auth.getSession().then(({ data, error }) => {
       if (!alive) return;
+      if (error) report('session.restore', error);
       // Opened without signal after the access token expired: renewing it failed for lack of network, which is not
       // a sign-out. Carry on as that user (offline copy + queue); supabase-js renews the token once online.
       if (!data.session && error && isAuthRetryableFetchError(error)) setSession(storedSession());
@@ -135,6 +154,7 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
       // what is open stays open, also when another phone has just chosen a different one to start with
       setCurrent((cur) => cur ?? familyToOpen(list, userId));
     } catch (e) {
+      report('families.load', e);
       // offline: keep going with the cached list; the family itself opens from its offline copy
       if (!cachedFamilies(userId)) setErr((e as Error).message);
     }
@@ -225,7 +245,8 @@ function cachedFamilies(userId: string): Family[] | null {
     const raw = safeStorage.getItem(familiesKey(userId));
     const list = raw ? JSON.parse(raw) : null;
     return Array.isArray(list) && list.length ? list.map(normFamily) : null;
-  } catch {
+  } catch (e) {
+    report('families.read', e);
     return null;
   }
 }
@@ -293,5 +314,12 @@ function CloudFamily({
     clearUserCache(userId);
     void sb.auth.signOut({ scope: 'local' });
   };
-  return <Shell repo={repo} account={{ mode: 'cloud', sb, email, userId, families, switchFamily: onSwitch, signOut, afterLeave: onLeft }} />;
+  const removeAccount = async () => {
+    await deleteAccount(sb);
+    repo.forgetLocalCopy();
+    clearUserCache(userId, true); // nobody is left to send queued changes
+    openFamily.forget();
+    await sb.auth.signOut({ scope: 'local' });
+  };
+  return <Shell repo={repo} account={{ mode: 'cloud', sb, email, userId, families, switchFamily: onSwitch, signOut, afterLeave: onLeft, deleteAccount: removeAccount }} />;
 }

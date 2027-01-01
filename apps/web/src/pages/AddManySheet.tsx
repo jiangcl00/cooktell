@@ -9,6 +9,7 @@ import {
   resolveIngredientKey,
   type IntakeEntry,
   type Location,
+  report,
 } from '@cooktell/core';
 import { useRef, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -57,9 +58,12 @@ export function AddManySheet({
       const found = await readReceipt(file, setStage);
       if (closed.current) return;
       setText(found);
-      if (!looksLikeReceipt(found) || !read(found)) toast(t('many.photoNothing'), { tone: 'error' });
+      if (!looksLikeReceipt(found) || !read(found)) {
+        report('receipt.nothing', new Error('no items found in the photo'));
+        toast(t('many.photoNothing'), { tone: 'error' });
+      }
     } catch (e) {
-      console.error('receipt photo', e);
+      report('receipt.photo', e);
       if (!closed.current) toast(t('many.photoFailed'), { tone: 'error' });
     } finally {
       setStage(null);

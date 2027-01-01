@@ -1,3 +1,4 @@
+import { reportOnce } from '@cooktell/core';
 import { useEffect, useRef, useState } from 'react';
 import { haptic } from './interact';
 
@@ -99,7 +100,8 @@ export function usePlanDrag(onDrop: (id: string, day: string) => void) {
       try {
         // takes the finger away from the row's own swipe
         el.setPointerCapture(p.pointerId);
-      } catch {
+      } catch (e) {
+        reportOnce('pointer.plan', e);
         // the pointer is already gone; its "up" still arrives at the window
       }
       haptic('tap');

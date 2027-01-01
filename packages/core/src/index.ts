@@ -28,6 +28,8 @@ export * from './undo';
 export * from './move';
 export * from './timers';
 export * from './i18n';
+export * from './privacy';
+export * from './report';
 export * from './repo/repo';
 export * from './repo/mutations';
 export * from './repo/local';

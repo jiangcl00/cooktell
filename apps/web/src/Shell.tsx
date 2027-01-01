@@ -1,5 +1,6 @@
-import { dateLine, expiryState, familyLabel, hasToured, setAliases, setCategories, setNicknames, settingsOf, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
+import { dateLine, expiryState, familyLabel, hasToured, report, setAliases, setCategories, setNicknames, settingsOf, type FamilyRepo, type FamilyState, type MessageKey } from '@cooktell/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Boundary } from './crash';
 import { useI18n } from './i18n';
 import { InstallBanner } from './install';
 import { startNews, useUnseen } from './news';
@@ -109,7 +110,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
       setWelcome({ id: s.family.id, kind: 'create' });
     }
   }
-  const toured = () => void (account.mode === 'cloud' && s.userId && repo.mutate({ t: 'mine.set', user: s.userId, settings: { toured: true } }).catch(() => undefined));
+  const toured = () => void (account.mode === 'cloud' && s.userId && repo.mutate({ t: 'mine.set', user: s.userId, settings: { toured: true } }).catch((e) => report('toured', e)));
   const unseen = useUnseen();
   const isNew = s.ready && (welcoming || account.mode === 'local');
   useEffect(() => {
@@ -204,7 +205,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
   const toBuy = s.shopping.filter((i) => !i.checked).length;
   const expiring = s.inventory.filter((i) => i.quantity > 0 && ['expired', 'today', 'soon'].includes(expiryState(i, today, 2).state)).length;
   const planMissing = outlookOf(s, today).meals.filter((m) => m.status === 'missing').length;
-  const badges: Partial<Record<Tab, number>> = { shopping: toBuy, inventory: expiring, plan: planMissing, family: shared.waiting ?? 0 };
+  const badges: Partial<Record<Tab, number>> = { shopping: toBuy, inventory: expiring, plan: planMissing, family: (shared.waiting ?? 0) + (shared.problems ?? 0) };
 
   return (
     <RepoProvider repo={repo}>
@@ -229,6 +230,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
           </header>
           {writing && <FeedbackSheet sb={account.mode === 'cloud' ? account.sb : null} page={tab} onClose={() => setWriting(false)} />}
           <main>
+            <Boundary key={tab} place={`page.${tab}`} page>
             {newHere && tab !== 'family' && <GuideBanner onStart={() => s.family && setWelcome({ id: s.family.id, kind: 'create' })} onClose={toured} />}
             {!newHere && tab === 'cook' && s.inventory.length > 0 && <InstallBanner account={account.mode === 'cloud'} />}
             {tab === 'cook' && <ShareNewsBanner />}
@@ -237,6 +239,7 @@ export function Shell({ repo, account }: { repo: FamilyRepo; account: Account })
             {tab === 'inventory' && <InventoryPage />}
             {tab === 'shopping' && <ShoppingPage goCook={() => setTab('cook')} />}
             {tab === 'family' && <FamilyPage account={account} replayWelcome={() => s.family && setWelcome({ id: s.family.id, kind: 'create' })} />}
+            </Boundary>
           </main>
           <nav className="tabbar" aria-label="main" style={{ ['--n' as string]: TABS.length, ['--i' as string]: TABS.indexOf(tab) }}>
             <span className="tab-indicator" aria-hidden="true" />

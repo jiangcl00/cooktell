@@ -19,6 +19,12 @@ export interface ChangeDay {
  */
 export const CHANGELOG: ChangeDay[] = [
   {
+    day: '2027-01-01',
+    items: [
+      { zh: ['隐私说明，和自己删除账号', '都在「家庭」页最下面：存了什么、谁能看到，写得清清楚楚；不想用了，可以自己删掉账号和数据。'], en: ['Privacy, and deleting your account', 'Both are at the bottom of the Family page: what is stored and who can see it, and a way to delete your account and data yourself.'] },
+    ],
+  },
+  {
     day: '2026-12-31',
     items: [
       { zh: ['日用品一览，不再重复买纸巾', '在「家庭」页的家庭偏好里打开「日用品单独记」。库存里会多一页「日用品」，购物清单上也会写家里还有多少。'], en: ['Household goods, so nothing is bought twice', 'Turn on "Keep track of household goods" under the family preferences on the Family page. Stock gets a Household page, and the shopping list says how much is still at home.'] },

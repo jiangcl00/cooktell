@@ -1,4 +1,4 @@
-import { adminEntries, asRecipe, reviewRecipe, sameNameInExplore, type AdminEntry, type SharedContent } from '@cooktell/core';
+import { adminEntries, asRecipe, report, reviewRecipe, sameNameInExplore, type AdminEntry, type SharedContent } from '@cooktell/core';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
@@ -24,7 +24,8 @@ export function AdminSheet({ sb, onClose }: { sb: SupabaseClient; onClose(): voi
     setFailed(false);
     try {
       setEntries(await adminEntries(sb));
-    } catch {
+    } catch (e) {
+      report('admin.list', e);
       setFailed(true);
     }
   }, [sb]);
@@ -99,7 +100,8 @@ function ReviewSheet({ sb, entry, onClose, onDone }: { sb: SupabaseClient; entry
       const done = await reviewRecipe(sb, entry, publish, reason, publish && draft ? draft : undefined);
       toast(t(!done ? 'admin.changed' : publish ? (live ? 'admin.kept' : 'admin.approved') : live ? 'admin.removed' : 'admin.returned'), done ? undefined : { tone: 'error' });
       onDone();
-    } catch {
+    } catch (e) {
+      report('admin.review', e);
       toast(t('share.err.other'), { tone: 'error' });
       setBusy(false);
     }

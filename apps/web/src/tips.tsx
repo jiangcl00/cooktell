@@ -1,3 +1,4 @@
+import { reportOnce } from '@cooktell/core';
 import type { MessageKey } from '@cooktell/core';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { safeStorage } from './config';
@@ -36,7 +37,8 @@ function unseen(): string[] {
   try {
     const v = JSON.parse(safeStorage.getItem(KEY) ?? '[]');
     return Array.isArray(v) ? v : [];
-  } catch {
+  } catch (e) {
+    reportOnce('tips.read', e);
     return [];
   }
 }

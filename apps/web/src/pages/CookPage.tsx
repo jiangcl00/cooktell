@@ -1,4 +1,5 @@
 import {
+  categoryOfItem,
   courseOf,
   dayLabel,
   dishKinds,
@@ -85,7 +86,7 @@ export function CookPage({ goPantry, others }: { goPantry(): void; /** when the 
   const active: Filter = filter ?? (can > 0 ? 'can' : next);
 
   const expiring = useMemo(
-    () => s.inventory.filter((i) => i.quantity > 0 && ['expired', 'today', 'soon'].includes(expiryState(i, today, 2).state)),
+    () => s.inventory.filter((i) => i.quantity > 0 && categoryOfItem(i) !== 'home' && ['expired', 'today', 'soon'].includes(expiryState(i, today, 2).state)),
     [s.inventory, today],
   );
 

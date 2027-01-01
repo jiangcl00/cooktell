@@ -76,7 +76,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
     note: edit.note ?? item.note ?? '',
   };
 
-  const { nicknames, aliases, health, nutrients } = useSettings();
+  const { nicknames, aliases, health, nutrients, homeGoods } = useSettings();
   const [showNutrients, setShowNutrients] = useState(false);
   const typed = name.trim() || item.name;
   const key = typed === item.name ? (item.ingredient_key ?? resolveIngredientKey(typed)) : resolveIngredientKey(typed);
@@ -115,6 +115,8 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   const usualCat = usualCategory(itemNow);
   const savedCat = categoryOfItem(itemNow);
   const [cat, setCat] = useState<Category | null>(null); // null = not touched
+  /** paper and soap have a page of their own: no shelf to choose, no portions, nothing to eat */
+  const atHome = homeGoods && (cat ?? savedCat) === 'home';
   const savedNick = (key && nicknames[key]) || '';
 
   /** Food put in the freezer keeps for months; the date moves along unless someone has set it here. */
@@ -213,7 +215,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
 
   return (
     <Sheet
-      title={t('item.edit')}
+      title={t(atHome ? 'home.edit' : 'item.edit')}
       onClose={onClose}
       actions={
         <button className="icon-btn" onClick={remove} aria-label={t('common.delete')}>
@@ -307,7 +309,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
           </select>
         </label>
       </div>
-      {canPack && (item.quantity > 0 || packLines.length > 0) && (
+      {canPack && !atHome && (item.quantity > 0 || packLines.length > 0) && (
         <div className="field pack-field" role="group" aria-label={t('pack.title')}>
           <span>{t('pack.title')}</span>
           {packLines.map((l, i) => (
@@ -334,15 +336,15 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
           )}
         </div>
       )}
-      <div className="field">
+      {!atHome && <div className="field">
         <span>{t('item.location')}</span>
         <Segmented<Location>
           value={location}
           onChange={moveTo}
           options={(['fridge', 'freezer', 'pantry'] as Location[]).map((v) => ({ value: v, label: t(`inv.loc.${v}` as 'inv.loc.fridge') }))}
         />
-      </div>
-      {item.quantity > 0 && (
+      </div>}
+      {item.quantity > 0 && !atHome && (
         <div className="field">
           <span>{t('item.part')}</span>
           <div className="part-row">
@@ -376,7 +378,7 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
         <span>{t('item.note')}</span>
         <input value={note} onChange={(e) => change({ note: e.target.value })} maxLength={120} />
       </label>
-      {health && (
+      {health && !atHome && (
         <button type="button" className="nutrients-open" onClick={() => setShowNutrients(true)}>
           <span className="grow">{t('health.own.open')}</span>
           <span className="muted small">

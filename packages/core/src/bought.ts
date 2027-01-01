@@ -1,9 +1,10 @@
 import { categoryOfItem, getIngredient, INGREDIENTS } from './catalog';
+import { HOME_GOODS, homeKind } from './home';
 import { matchKeyOf } from './match';
-import type { Category, InventoryItem } from './types';
+import type { Category, InventoryItem, Lang } from './types';
 
 /** the shelves someone walks past, in that order; 葱姜蒜 lies with the vegetables, tofu next to the eggs */
-export const SHELVES = ['veg', 'fruit', 'meat', 'seafood', 'egg_dairy', 'grain', 'dry', 'seasoning', 'other'] as const;
+export const SHELVES = ['veg', 'fruit', 'meat', 'seafood', 'egg_dairy', 'grain', 'dry', 'seasoning', 'home', 'other'] as const;
 export type Shelf = (typeof SHELVES)[number];
 
 const SHELF_OF: Partial<Record<Category, Shelf>> = { aromatic: 'veg', soy: 'egg_dairy', unsorted: 'other' };
@@ -16,8 +17,11 @@ const USUAL: Record<string, [number, string]> = {
 const BY_UNIT: Record<string, number> = { pcs: 3, slice: 10, stalk: 4 };
 const GRAMS: Partial<Record<Category, number>> = { veg: 300, dry: 200, soy: 250 };
 
-export function usualAmount(key: string | null): { qty: number; unit: string } {
+/** `name` is for what the catalog does not know */
+export function usualAmount(key: string | null, name = ''): { qty: number; unit: string } {
   const def = getIngredient(key);
+  const good = def ? undefined : homeKind(name);
+  if (good) return { qty: good.qty, unit: good.unit };
   if (!def) return { qty: 1, unit: 'pcs' };
   const own = USUAL[def.key];
   if (own) return { qty: own[0], unit: own[1] };
@@ -34,16 +38,17 @@ export interface ShelfFood {
 
 /**
  * Everything there is to tick after shopping, by shelf. What the family has or has had comes first, their own additions
- * included; leftovers and rice that is cooked already are not bought.
+ * included; leftovers and rice that is cooked already are not bought. Paper and soap are offered, in the language
+ * given, when the family keeps track of them; otherwise whatever there is of it lies with the other things.
  */
-export function shelves(inventory: InventoryItem[]): Record<Shelf, ShelfFood[]> {
+export function shelves(inventory: InventoryItem[], home: Lang | null = null): Record<Shelf, ShelfFood[]> {
   const out = Object.fromEntries(SHELVES.map((s) => [s, [] as ShelfFood[]])) as Record<Shelf, ShelfFood[]>;
   const seen = new Set<string>(['cooked_rice']);
   const put = (f: ShelfFood) => {
     if (seen.has(f.key)) return;
     seen.add(f.key);
     const cat = categoryOfItem(f);
-    out[SHELF_OF[cat] ?? (cat as Shelf)].push(f);
+    out[cat === 'home' && !home ? 'other' : (SHELF_OF[cat] ?? (cat as Shelf))].push(f);
   };
   for (const i of inventory) {
     if (i.unit === 'meal' || i.unit === 'bowl') continue;
@@ -51,5 +56,6 @@ export function shelves(inventory: InventoryItem[]): Record<Shelf, ShelfFood[]> 
     put({ key, ingredient_key: getIngredient(key)?.key ?? null, name: i.name });
   }
   for (const d of INGREDIENTS) put({ key: matchKeyOf(d.zh, d.key), ingredient_key: d.key, name: d.zh });
+  if (home) for (const x of HOME_GOODS) put({ key: matchKeyOf(x[home], null), ingredient_key: null, name: x[home] });
   return out;
 }

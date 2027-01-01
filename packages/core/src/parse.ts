@@ -1,4 +1,5 @@
 import { resolveIngredientKey } from './catalog';
+import { isHomeName } from './home';
 import { parseUsReceipt } from './receipt';
 import type { Location } from './types';
 import { parseUnit, unitWords, type UnitCode } from './units';
@@ -149,10 +150,13 @@ function amountsIn(s: string): Amount[] {
 const FILLER_FRONT = /^(?:\s|的|和(?!牛)|跟|还有|还剩|以及|然后(?:是)?|再来|加上|家里有|我家有|有(?!机)|嗯|呃|大概|大约|差不多)+/;
 const FILLER_BACK = /(?:\s|和|跟|还有|还剩|剩|以及|然后|加上|有|嗯|呃|大概|大约|差不多)+$/;
 
+/** a name that stands for one thing, as it is */
+const isKnown = (name: string) => !!resolveIngredientKey(name) || isHomeName(name);
+
 /** what people say around the name of a food; nothing goes when it is the name of a food as it stands */
 function tidySpoken(s: string): string {
   const t = s.trim();
-  return resolveIngredientKey(t) ? t : t.replace(FILLER_FRONT, '').replace(FILLER_BACK, '').trim();
+  return isKnown(t) ? t : t.replace(FILLER_FRONT, '').replace(FILLER_BACK, '').trim();
 }
 
 /** `parts` put together into foods we know, the longest first, or null when something is left over */
@@ -160,7 +164,7 @@ function cover(parts: string[], glue: string, alone: (name: string) => boolean):
   if (!parts.length) return [];
   for (let n = parts.length; n > 0; n--) {
     const name = parts.slice(0, n).join(glue);
-    if (!alone(name) || !resolveIngredientKey(name)) continue;
+    if (!alone(name) || !isKnown(name)) continue;
     const rest = cover(parts.slice(n), glue, alone);
     if (rest) return [name, ...rest];
   }
@@ -173,10 +177,10 @@ function cover(parts: string[], glue: string, alone: (name: string) => boolean):
  */
 function namesIn(text: string): string[] {
   const s = tidySpoken(text);
-  if (!s || resolveIngredientKey(s)) return s ? [s] : [];
+  if (!s || isKnown(s)) return s ? [s] : [];
   const cjk = CJK.test(s);
   const parts = s.split(cjk ? /\s+|还有|以及|和|跟/ : /\s+(?:and|plus)\s+/i).map((x) => x.trim()).filter(Boolean);
-  if (parts.length > 1 && parts.every((p) => resolveIngredientKey(p))) return parts;
+  if (parts.length > 1 && parts.every(isKnown)) return parts;
   const run = s.length > 60 ? null : cjk ? cover([...s.replace(/\s+/g, '')], '', (x) => x.length > 1 || '葱姜蒜'.includes(x)) : cover(s.split(/\s+/).filter((w) => !/^and$/i.test(w)), ' ', () => true);
   return run && run.length >= 3 ? run : [s];
 }
@@ -249,7 +253,7 @@ function parseSpoken(seg: string): ParsedLine[] | null {
   } else {
     const names = between.map(namesIn);
     if (names.some((n) => !n.length)) return null;
-    if (tail.length && (tail[0] in PLACE_WORDS || (amounts.length === 1 && !tail.every((x) => resolveIngredientKey(x))))) return null;
+    if (tail.length && (tail[0] in PLACE_WORDS || (amounts.length === 1 && !tail.every(isKnown)))) return null;
     out = [...names.flatMap((n, i) => make(n, amounts[i])), ...make(tail)];
   }
   return out.length > 1 || !lead ? out : null;

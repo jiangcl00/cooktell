@@ -365,6 +365,16 @@ export function FamilyPage({ account, replayWelcome }: { account: Account; repla
         <p className="muted small">{t('fam.prefsHint')}</p>
         <Toggle checked={settings.assumeStaples} onChange={(v) => setSetting({ assumeStaples: v })} label={t('fam.assumeStaples')} />
         <Toggle checked={settings.assumeAromatics} onChange={(v) => setSetting({ assumeAromatics: v })} label={t('fam.assumeAromatics')} />
+        <Toggle
+          checked={settings.homeGoods}
+          onChange={(v) => setSetting({ homeGoods: v })}
+          label={
+            <>
+              {t('home.toggle')}
+              <small className="muted toggle-hint">{t('home.toggleHint')}</small>
+            </>
+          }
+        />
         <Toggle checked={settings.hideBuiltin} onChange={(v) => setSetting({ hideBuiltin: v })} label={t('fam.hideBuiltin')} />
         <AvoidField avoid={settings.avoid} />
         {hiddenRecipes.length > 0 && (

@@ -3,6 +3,7 @@ import { addDays, daysBetween } from './dates';
 import { isMadeBy } from './makes';
 import { takePortions } from './packs';
 import { isPlainStaple } from './recipes';
+import { homeKind, homeKindUnsure } from './home';
 import { convert, roundQty, roundUpForShopping, unitDim } from './units';
 import type { InventoryItem, Location, Recipe, RecipeIngredient, ShoppingItem } from './types';
 
@@ -394,7 +395,9 @@ export function planIntake(entries: IntakeEntry[], inventory: InventoryItem[], t
   for (const e of entries) {
     const mk = matchKeyOf(e.name, e.key);
     const def = getIngredient(mk);
-    let unit = e.unit && e.unit !== 'some' ? e.unit : def?.unit ?? 'pcs';
+    // no unit said: as it is counted here already, or as it is usually sold
+    const counted = def ? undefined : (work.find((i) => !i.pack && matchKeyOf(i.name, i.ingredient_key) === mk)?.unit ?? homeKind(e.name)?.unit);
+    let unit = e.unit && e.unit !== 'some' ? e.unit : def?.unit ?? counted ?? 'pcs';
     const qty = e.qty != null && e.unit !== 'some' ? e.qty : 1;
     if (unit === 'some') unit = 'pcs';
     const place = e.location ?? (isFrozenName(e.name) ? 'freezer' : null);
@@ -507,7 +510,7 @@ export function withoutRecipe(inventory: InventoryItem[], recipes: Recipe[]): In
   const seen = new Set<string>();
   return sortInventory(inventory, 'category').filter((it) => {
     const k = matchKeyOf(it.name, it.ingredient_key);
-    if (!(it.quantity > 0) || seen.has(k) || categoryOfItem(it) === 'seasoning' || eatenAsIs(it, k) || isMadeBy(it, recipes)) return false;
+    if (!(it.quantity > 0) || seen.has(k) || ['seasoning', 'home'].includes(categoryOfItem(it)) || eatenAsIs(it, k) || isMadeBy(it, recipes)) return false;
     seen.add(k);
     return ![...used].some((u) => canStandIn(u, k));
   });
@@ -522,4 +525,38 @@ export function sortInventory(items: InventoryItem[], mode: 'expiry' | 'category
     copy.sort((a, b) => order.indexOf(categoryOfItem(a)) - order.indexOf(categoryOfItem(b)) || byExpiry(a, b));
   }
   return copy;
+}
+
+// ---------------------------------------------------------------------------
+// "Do we still have some?"
+// ---------------------------------------------------------------------------
+
+/**
+ * What is at home of something about to be bought. For paper and soap the brand does not matter: 维达纸巾 in the
+ * cupboard is a reason not to buy 纸巾.
+ */
+export function atHomeOf(item: { name: string; ingredient_key?: string | null }, inventory: InventoryItem[]): InventoryItem[] {
+  const key = matchKeyOf(item.name, item.ingredient_key);
+  const kind = categoryOfItem(item) === 'home' ? homeKind(item.name) : undefined;
+  return inventory.filter(
+    (i) => i.quantity > 0 && (matchKeyOf(i.name, i.ingredient_key) === key || (!!kind && categoryOfItem(i) === 'home' && homeKind(i.name) === kind)),
+  );
+}
+
+export type StockLevel = 'out' | 'last' | 'ok';
+
+/** Is it time to buy more? The last bottle, pack or roll counts as nearly out. */
+export function stockLevel(item: Pick<InventoryItem, 'quantity'>): StockLevel {
+  return !(item.quantity > 0) ? 'out' : item.quantity <= 1 ? 'last' : 'ok';
+}
+
+/**
+ * The home goods of the family, what needs buying first; something used up is left out when there is more of it in
+ * another row. Rolls of 卷纸 do not hide that the 卫生纸 is gone: they may be for the kitchen.
+ */
+export function homeStock(inventory: InventoryItem[]): InventoryItem[] {
+  const order: Record<StockLevel, number> = { out: 0, last: 1, ok: 2 };
+  return inventory
+    .filter((i) => categoryOfItem(i) === 'home' && (i.quantity > 0 || !atHomeOf(i, inventory).some((o) => homeKindUnsure(o.name) === homeKindUnsure(i.name))))
+    .sort((a, b) => order[stockLevel(a)] - order[stockLevel(b)] || a.name.localeCompare(b.name, 'zh'));
 }

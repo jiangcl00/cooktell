@@ -1,3 +1,4 @@
+import { looksLikeHomeGood } from './home';
 import type { Category } from './types';
 
 /*
@@ -35,6 +36,7 @@ const ENGLISH: Array<[RegExp, Category]> = [
 
 /** The category a name the catalog does not know seems to belong to, or null. `n` as normalizeName returns it. */
 export function guessCategory(n: string): Category | null {
+  if (looksLikeHomeGood(n)) return 'home';
   const s = n.replace(/[（(].*?[)）]/g, '').replace(/^(冷冻|速冻|急冻|冰鲜|新鲜|有机|进口|frozen|fresh|organic)/, '');
   for (const [re, cat] of /[一-鿿]/.test(s) ? RULES : ENGLISH) if (re.test(s)) return cat;
   return null;

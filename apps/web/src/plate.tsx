@@ -118,6 +118,7 @@ export const BY_CATEGORY: Partial<Record<Category, string>> = {
   grain: '#e6d3a2',
   dry: '#8a6446',
   seasoning: '#a8432f',
+  home: '#8fa9b8',
 };
 
 /** the colour an ingredient brings to a plate, if any */

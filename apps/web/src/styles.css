@@ -5010,3 +5010,84 @@ body:has(.pick-bar) .toast {
   margin: 0 0 4px;
   overflow-wrap: anywhere;
 }
+
+/* ---------- household goods ---------- */
+
+.toggle-hint {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.45;
+}
+
+.home-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 10px;
+}
+
+.home-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.home-card.fresh {
+  border-color: var(--brand);
+}
+
+.home-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+}
+
+.home-name {
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.home-card.out .home-name {
+  color: var(--muted);
+}
+
+.home-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.home-state .home-buy {
+  margin: -4px 0 -4px auto;
+  color: var(--brand);
+}
+
+.home-state:empty {
+  display: none;
+}
+
+.home-card .qty-stepper {
+  justify-content: space-between;
+  margin-top: auto;
+}
+
+.home-card .qty {
+  font-weight: 600;
+}
+
+.still-home {
+  color: var(--warn);
+  font-weight: 500;
+}

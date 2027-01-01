@@ -1,8 +1,10 @@
 import {
   applyMutation,
+  atHomeOf,
   categoryOfItem,
   CATEGORY_ORDER,
   emptyData,
+  homeStock,
   newlyCookable,
   parseItemList,
   planIntake,
@@ -10,6 +12,7 @@ import {
   restockIdeas,
   restoreShopping,
   shoppingToIntake,
+  stockLevel,
   uuid,
   visibleRecipes,
   type Category,
@@ -22,6 +25,7 @@ import { useFamily, useRun, useSettings, useToday, useUndo, useWho } from '../st
 import { animated, haptic, SwipeRow, vt } from '../interact';
 import { Empty, Icon, useFeedback } from '../ui';
 import { AddBar } from './AddBar';
+import { HomeSheet } from './HomeGoods';
 import { usePlanOutlook } from './PlanPage';
 
 export function ShoppingPage({ goCook }: { goCook(): void }) {
@@ -34,6 +38,14 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
   const today = useToday();
   const [busy, setBusy] = useState(false);
   const undo = useUndo();
+  const [glancing, setGlancing] = useState(false);
+  const goods = settings.homeGoods ? homeStock(s.inventory) : [];
+
+  /** "12卷", or with its name when that is another one: "维达纸巾 3包" */
+  const atHome = (i: { name: string; ingredient_key?: string | null }, named = false) => {
+    if (!settings.homeGoods) return '';
+    return list(atHomeOf(i, s.inventory).map((x) => (named || x.name !== i.name ? `${name(x)} ${amount(x.quantity, x.unit)}` : amount(x.quantity, x.unit))));
+  };
 
   function remove(items: ShoppingItem[]) {
     const text = items.length === 1 ? t('common.deleted', { name: name(items[0]) }) : t('common.deletedN', { n: items.length });
@@ -47,6 +59,7 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
     animated(() => void run({ t: 'shop.update', id: i.id, patch: { checked: !i.checked } }));
   }
 
+  const low = goods.filter((i) => stockLevel(i) !== 'ok').length;
   const toBuy = s.shopping.filter((i) => !i.checked);
   const bought = s.shopping.filter((i) => i.checked);
   const groups = useMemo(() => groupByAisle(toBuy), [toBuy]);
@@ -107,7 +120,8 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
     );
     if (ok) {
       const merged = plan.bumps.length + plan.already;
-      toast(t('shop.added', { n: plan.inserts.length }) + (merged ? t('shop.merged', { n: merged }) : ''));
+      const still = parsed.map((p) => atHome({ name: p.name, ingredient_key: p.key }, true)).filter(Boolean);
+      toast(still.length ? t('shop.still', { list: list(still) }) : t('shop.added', { n: plan.inserts.length }) + (merged ? t('shop.merged', { n: merged }) : ''));
     }
     return ok;
   }
@@ -158,6 +172,7 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
             {i.checked && i.checked_by ? t('shop.by', { who: who(i.checked_by) }) : i.source ? t('shop.from', { src: i.source }) : ''}
           </span>
         )}
+        {!i.checked && atHome(i) && <span className="item-sub small still-home">{t('shop.atHome', { list: atHome(i) })}</span>}
       </span>
       <button className="icon-btn subtle" aria-label={t('common.delete')} onClick={() => remove([i])}>
         <Icon name="x" size={18} />
@@ -168,6 +183,19 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
   return (
     <div className="page">
       <AddBar placeholder={t('shop.addPlaceholder')} button={t('inv.add')} onSubmit={add} />
+      {goods.length > 0 && (
+        <button className="pick-me quick-entry" onClick={() => setGlancing(true)}>
+          <Icon name="box" size={20} />
+          <span>
+            {t('home.glance')}
+            <small>
+              {[t('home.count', { n: goods.filter((i) => i.quantity > 0).length }), low > 0 && t('home.low', { n: low })].filter(Boolean).join(' · ')}
+            </small>
+          </span>
+          <Icon name="chevron" size={16} />
+        </button>
+      )}
+      {glancing && <HomeSheet onClose={() => setGlancing(false)} />}
 
       {ideas.length > 0 && (
         <section className="ideas" aria-label={t('shop.ideas')}>

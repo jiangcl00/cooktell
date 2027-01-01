@@ -4,7 +4,7 @@ export type UnitCode =
   | 'g' | 'kg' | 'jin' | 'liang' | 'lb' | 'oz'
   | 'ml' | 'l' | 'tbsp' | 'tsp'
   | 'pcs' | 'stalk' | 'head' | 'whole' | 'strip' | 'bunch' | 'piece' | 'slice' | 'clove'
-  | 'box' | 'bag' | 'pack' | 'bottle' | 'can' | 'bowl' | 'meal'
+  | 'box' | 'bag' | 'pack' | 'roll' | 'multi' | 'bottle' | 'can' | 'bowl' | 'meal'
   | 'some';
 
 export type Dim = 'mass' | 'volume' | 'count' | 'none';
@@ -42,6 +42,9 @@ export const UNITS: Record<UnitCode, UnitDef> = {
   box: { zh: '盒', en: 'box', dim: 'count', alias: ['盒', 'box', 'boxes'] },
   bag: { zh: '袋', en: 'bag', dim: 'count', alias: ['袋', 'bag', 'bags'] },
   pack: { zh: '包', en: 'pack', dim: 'count', alias: ['包', 'pack', 'packs'] },
+  roll: { zh: '卷', en: 'rolls', dim: 'count', alias: ['卷', 'roll', 'rolls'] },
+  // several packs or rolls sold as one: 一提纸
+  multi: { zh: '提', en: 'multipacks', dim: 'count', alias: ['提', 'multipack', 'multipacks'] },
   bottle: { zh: '瓶', en: 'bottle', dim: 'count', alias: ['瓶', '桶', 'bottle', 'bottles', 'jug', 'jugs'] },
   can: { zh: '罐', en: 'can', dim: 'count', alias: ['罐', '听', 'can', 'cans'] },
   bowl: { zh: '碗', en: 'bowl', dim: 'count', alias: ['碗', 'bowl', 'bowls'] },
@@ -57,7 +60,7 @@ export type UnitGroup = 'usual' | 'count' | 'pack' | 'mass' | 'volume';
 /** Units offered in pickers, like with like. */
 const PICKER_GROUPS: Array<[UnitGroup, UnitCode[]]> = [
   ['count', ['pcs', 'whole', 'strip', 'stalk', 'head', 'bunch', 'piece', 'slice', 'clove']],
-  ['pack', ['box', 'bag', 'pack', 'bottle', 'can', 'bowl', 'meal']],
+  ['pack', ['box', 'bag', 'pack', 'roll', 'multi', 'bottle', 'can', 'bowl', 'meal']],
   ['mass', ['g', 'liang', 'jin', 'kg', 'lb', 'oz']],
   ['volume', ['ml', 'l', 'tsp', 'tbsp']],
 ];

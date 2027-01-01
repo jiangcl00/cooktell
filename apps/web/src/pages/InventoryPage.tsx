@@ -4,6 +4,7 @@ import {
   CATEGORY_ORDER,
   expiryState,
   getIngredient,
+  homeStock,
   matchKeyOf,
   moveInventory,
   NUTRIENT_ORDER,
@@ -24,16 +25,18 @@ import {
 } from '@cooktell/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { useFamily, useRun, useToday, useUndo } from '../store';
+import { useFamily, useRun, useSettings, useToday, useUndo } from '../store';
 import { animated, haptic, SwipeRow, useHoldStep, vt } from '../interact';
 import { Empty, Icon, Segmented, useFeedback } from '../ui';
 import { AddBar, SayHint } from './AddBar';
 import { AddManySheet } from './AddManySheet';
 import { categoryColor, FoodTile } from '../tile';
+import { HomeGoods } from './HomeGoods';
 import { ItemSheet } from './ItemSheet';
 import { QuickAddSheet } from './QuickAddSheet';
 
-type LocFilter = 'all' | Location;
+/** 'home': paper and soap, when the family keeps track of them */
+type LocFilter = 'all' | Location | 'home';
 type SortMode = 'expiry' | 'category' | 'nutrition';
 /** a food category stands in for each group's color */
 const NUTRIENT_COLOR: Record<Nutrient, Category> = { carb: 'grain', protein: 'meat', fiber: 'veg', rest: 'other' };
@@ -55,8 +58,11 @@ export function InventoryPage() {
   const { toast } = useFeedback();
   const undo = useUndo();
   const today = useToday();
-  const [loc, setLoc] = useState<LocFilter>('all');
-  const place: Location | null = loc === 'all' ? null : loc;
+  const { homeGoods } = useSettings();
+  const [chosenLoc, setLoc] = useState<LocFilter>('all');
+  const loc: LocFilter = chosenLoc === 'home' && !homeGoods ? 'all' : chosenLoc;
+  const place: Location | null = loc === 'all' || loc === 'home' ? null : loc;
+  const isHome = (i: { name: string; ingredient_key?: string | null }) => homeGoods && categoryOfItem(i) === 'home';
   const [sort, setSort] = useState<SortMode>('expiry');
   const [editId, setEditId] = useState<string | null>(null);
   const [addingMany, setAddingMany] = useState(false);
@@ -90,20 +96,27 @@ export function InventoryPage() {
     const rest = (byKey.get(categoryKey(i)) ?? []).filter((x) => x.id !== i.id && x.location !== i.location);
     return rest.length ? t('inv.alsoIn', { list: list(rest.map((x) => `${t(`inv.loc.${x.location}`)} ${amount(x.quantity, x.unit)}`)) }) : null;
   };
-  const usedUp = s.inventory.filter((i) => !(i.quantity > 0) && !byKey.has(categoryKey(i)));
+  const usedUp = s.inventory.filter((i) => !(i.quantity > 0) && !byKey.has(categoryKey(i)) && !isHome(i));
   const counts = useMemo(() => {
-    const c: Record<LocFilter, number> = { all: inStock.length, fridge: 0, freezer: 0, pantry: 0 };
-    for (const i of inStock) c[i.location]++;
+    const c: Record<LocFilter, number> = { all: inStock.length, fridge: 0, freezer: 0, pantry: 0, home: 0 };
+    for (const i of inStock) c[isHome(i) ? 'home' : i.location]++;
     return c;
-  }, [inStock]);
+  }, [inStock, homeGoods]);
   const visible = sortInventory(
-    inStock.filter((i) => !place || i.location === place),
+    inStock.filter((i) => !place || (i.location === place && !isHome(i))),
     sort === 'category' ? 'category' : 'expiry',
   );
 
   async function add(text: string): Promise<boolean> {
     const parsed = parseItemList(text);
     if (!parsed.length) return false;
+    if (loc === 'home') {
+      // written on this page, so it is one of these, whatever its name sounds like; food we know stays food
+      const odd = parsed.filter((p) => !p.key && !p.location && !isHome(p));
+      if (!(await run(...odd.map((p) => ({ t: 'cat.set' as const, key: categoryKey(p), cat: 'home' as const }))))) return false;
+      if (parsed.some((p) => p.key || p.location)) setLoc('all');
+      return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? null, ...(p.key || p.location ? {} : { location: 'pantry' as const, expires_on: null }) })));
+    }
     if (place && parsed.some((p) => p.location && p.location !== place)) setLoc('all'); // show where it went
     return intake(parsed.map((p) => ({ name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? place })));
   }
@@ -171,7 +184,7 @@ export function InventoryPage() {
   const subOf = (i: InventoryItem) =>
     [
       portions(i),
-      !place ? t(`inv.loc.${i.location}` as 'inv.loc.fridge') : null,
+      !place ? (isHome(i) ? t('cat.home') : t(`inv.loc.${i.location}` as 'inv.loc.fridge')) : null,
       keeps(i),
       elsewhere(i),
       i.note,
@@ -204,8 +217,8 @@ export function InventoryPage() {
 
   return (
     <div className="page">
-      <AddBar placeholder={t('inv.addPlaceholder')} button={t('inv.add')} onSubmit={add} />
-      {inStock.length < STARTER_UNTIL && <SayHint />}
+      <AddBar placeholder={t(loc === 'home' ? 'home.addPlaceholder' : 'inv.addPlaceholder')} button={t('inv.add')} onSubmit={add} />
+      {loc !== 'home' && inStock.length < STARTER_UNTIL && <SayHint />}
       <button className="pick-me quick-entry" onClick={() => setQuick(true)}>
         <Icon name="box" size={20} />
         <span>
@@ -214,30 +227,35 @@ export function InventoryPage() {
         </span>
         <Icon name="chevron" size={16} />
       </button>
-      {quick && <QuickAddSheet location={place} onAdd={async (entries) => {
+      {quick && <QuickAddSheet location={place} start={loc === 'home' ? 'home' : undefined} onAdd={async (entries) => {
         // the new rows must be on the page that is showing
         if (place && entries.some((e) => e.location !== place)) setLoc('all');
+        if (loc === 'home' && entries.some((e) => !isHome({ name: e.name, ingredient_key: e.key }))) setLoc('all');
         return intake(entries);
       }} onClose={() => setQuick(false)} />}
       <button className="btn ghost add-many" onClick={() => setAddingMany(true)}>
         <Icon name="plus" size={18} /> {t('many.open')}
       </button>
 
-      {inStock.length < STARTER_UNTIL && <StarterPicks inStock={inStock} location={place} />}
+      {loc !== 'home' && inStock.length < STARTER_UNTIL && <StarterPicks inStock={inStock} location={place} />}
 
       <Segmented<LocFilter>
         tabs
         value={loc}
         onChange={(v) => {
           setLoc(v);
-          if (chosen) setChosen(new Set()); // nothing out of sight stays ticked
+          if (chosen) setChosen(v === 'home' ? null : new Set()); // nothing out of sight stays ticked
         }}
-        options={(['all', 'fridge', 'freezer', 'pantry'] as LocFilter[]).map((v) => ({
+        options={(['all', 'fridge', 'freezer', 'pantry', ...(homeGoods ? ['home'] : [])] as LocFilter[]).map((v) => ({
           value: v,
-          label: t(`inv.loc.${v}` as 'inv.loc.all'),
+          label: v === 'home' ? t('cat.home') : t(`inv.loc.${v}` as 'inv.loc.all'),
           count: counts[v],
         }))}
       />
+      {loc === 'home' ? (
+        <HomeGoods items={homeStock(s.inventory)} fresh={fresh} onOpen={setEditId} picks />
+      ) : (
+      <>
       <div className="row between wrap gap">
         <span className="pick-lead">
           <span className="muted small">{t('inv.count', { n: visible.length })}</span>
@@ -323,6 +341,8 @@ export function InventoryPage() {
             ))}
           </div>
         </section>
+      )}
+      </>
       )}
 
       {addingMany && (

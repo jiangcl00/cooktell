@@ -46,9 +46,17 @@ const BY_WORD_DRY: Array<[RegExp, string]> = [
   [/菇|菌/, '🍄'], [/坚果|花生|杏仁|开心果|瓜子/, '🥜'], [/栗/, '🌰'], [/虾/, '🦐'], [/罐头/, '🥫'],
 ];
 
+/** household goods; the first picture that fits */
+const BY_WORD_HOME: Array<[RegExp, string]> = [
+  [/牙|tooth|floss/i, '🦷'], [/锡纸|铝箔|烘焙|油纸|保鲜|foil|wrap|parchment|\bzip|口罩|mask/i, ''], [/纸|巾|tissue|towel|wipes|napkin/i, '🧻'],
+  [/海绵|百洁布|洗碗布|sponge/i, '🧽'], [/皂|soap$/i, '🧼'], [/电池|batter/i, '🔋'], [/灯泡|bulb/i, '💡'], [/垃圾袋|trash|garbage|bin bag/i, '🗑️'], [/猫|\bcat\b/i, '🐱'],
+  [/液|水|露|剂|素|霜|detergent|shampoo|conditioner|wash|lotion|softener|bleach|cleaner|disinfectant/i, '🧴'],
+];
+
 function pictureOf(item: { name: string; ingredient_key?: string | null }, cat: Category): string | undefined {
   const key = categoryKey(item);
   if (getIngredient(key)) return PICTURE[key];
+  if (cat === 'home') return BY_WORD_HOME.find(([re]) => re.test(item.name))?.[1] || undefined;
   // a seasoning such as 牛肉酱 is not a piece of beef
   if (cat === 'seasoning' || cat === 'dry' || cat === 'soy') return BY_WORD_DRY.find(([re]) => re.test(item.name))?.[1];
   return BY_WORD.find(([re]) => re.test(item.name))?.[1];

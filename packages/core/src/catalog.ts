@@ -1,4 +1,5 @@
 import { guessCategory } from './guess';
+import { homeGood } from './home';
 import type { Category, Lang, Location } from './types';
 import type { Convertible, UnitCode } from './units';
 
@@ -35,11 +36,12 @@ export const CATEGORY_DEFAULTS: Record<Category, { loc: Location; shelf: number 
   grain: { loc: 'pantry', shelf: null },
   dry: { loc: 'pantry', shelf: null },
   seasoning: { loc: 'pantry', shelf: null },
+  home: { loc: 'pantry', shelf: null },
   other: { loc: 'pantry', shelf: null },
   unsorted: { loc: 'fridge', shelf: null },
 };
 
-export const CATEGORY_ORDER: Category[] = ['veg', 'aromatic', 'meat', 'seafood', 'egg_dairy', 'soy', 'fruit', 'grain', 'dry', 'seasoning', 'other', 'unsorted'];
+export const CATEGORY_ORDER: Category[] = ['veg', 'aromatic', 'meat', 'seafood', 'egg_dairy', 'soy', 'fruit', 'grain', 'dry', 'seasoning', 'home', 'other', 'unsorted'];
 
 const S = 'seasoning' as const;
 
@@ -373,7 +375,8 @@ export function withCategory(map: Readonly<Record<string, string>> | undefined, 
 export function foodKey(name: string, key?: string | null): string {
   if (key) return key;
   const n = normalizeName(name);
-  return resolveIngredientKey(name) || OWN_TO_KEY.get(n) || 'n:' + n;
+  // 厕纸 and 卫生纸 are one thing too, or the cupboard fills up with both
+  return resolveIngredientKey(name) || OWN_TO_KEY.get(n) || 'n:' + (homeGood(name)?.zh ?? n);
 }
 
 /** What a chosen category is remembered by: the ingredient, or the name when the catalog does not know it. */

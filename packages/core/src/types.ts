@@ -14,6 +14,8 @@ export type Category =
   | 'grain'
   | 'dry'
   | 'seasoning'
+  /** paper, soap, bin bags: see home.ts */
+  | 'home'
   | 'other'
   /** not in the catalog, and the family has not said what it is yet */
   | 'unsorted';
@@ -116,6 +118,8 @@ export interface FamilySettings {
   assumeStaples?: boolean;
   /** 葱姜蒜默认视为家里有 */
   assumeAromatics?: boolean;
+  /** 日用品（纸巾、洗衣液）单独看，买之前提醒家里还有多少 */
+  homeGoods?: boolean;
   /** 隐藏 App 自带的菜谱，只看自家菜谱 */
   hideBuiltin?: boolean;
   /** 单独隐藏的内置菜谱 id（全家共享） */
@@ -190,6 +194,7 @@ export interface FamilyData {
 export const DEFAULT_SETTINGS: Required<FamilySettings> = {
   assumeStaples: true,
   assumeAromatics: false,
+  homeGoods: false,
   hideBuiltin: false,
   hiddenRecipes: [],
   nicknames: {},

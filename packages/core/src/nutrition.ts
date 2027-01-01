@@ -16,6 +16,7 @@ const BY_CATEGORY: Record<Category, Nutrient> = {
   fruit: 'fiber',
   dry: 'fiber',
   seasoning: 'rest',
+  home: 'rest',
   other: 'rest',
   unsorted: 'rest',
 };

@@ -39,7 +39,7 @@ export function PotSheet({ onClose }: { onClose(): void }) {
   const [busy, setBusy] = useState(false);
 
   const stock = sortInventory(
-    s.inventory.filter((i) => i.quantity > 0 && categoryOfItem(i) !== 'seasoning' && !isAvoided(i, avoid)),
+    s.inventory.filter((i) => i.quantity > 0 && !['seasoning', 'home'].includes(categoryOfItem(i)) && !isAvoided(i, avoid)),
     'category',
   );
   const picked = stock.filter((i) => i.id in used && Number(used[i.id].replace(',', '.')) > 0);

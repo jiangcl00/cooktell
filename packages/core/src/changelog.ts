@@ -19,6 +19,12 @@ export interface ChangeDay {
  */
 export const CHANGELOG: ChangeDay[] = [
   {
+    day: '2026-12-31',
+    items: [
+      { zh: ['日用品一览，不再重复买纸巾', '在「家庭」页的家庭偏好里打开「日用品单独记」。库存里会多一页「日用品」，购物清单上也会写家里还有多少。'], en: ['Household goods, so nothing is bought twice', 'Turn on "Keep track of household goods" under the family preferences on the Family page. Stock gets a Household page, and the shopping list says how much is still at home.'] },
+    ],
+  },
+  {
     day: '2026-12-30',
     items: [
       { zh: ['排菜单时直接写新菜', '在菜单里点「加菜」，搜不到想做的菜，就点「新建菜谱」。只写菜名也行，保存后直接排进那一天。'], en: ['Write a new dish from the menu', 'Tap "Add dish" on the menu; if yours is not there, tap "New recipe". A name is enough, and saving puts it on that day.'] },

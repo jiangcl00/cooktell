@@ -135,7 +135,36 @@ describe('a date said with it', () => {
   it('keeps them apart from what goes off at another time', () => {
     const eggs = { ...item('egg', 16, 'pcs'), expires_on: '2027-01-08' };
     const add = (expires_on?: string) => planIntake([{ name: '鸡蛋', key: 'egg', qty: 6, unit: 'pcs', expires_on }], [eggs], '2027-01-01', id)[0].inventory_id;
-    expect([add(), add('2027-01-08'), add('2027-01-30')]).toEqual([eggs.id, eggs.id, null]);
+    expect([add(), add('2027-01-08'), add('2027-01-30')]).toEqual([null, eggs.id, null]);
+  });
+});
+
+describe('batches', () => {
+  const T = '2027-01-01';
+  const row = (key: string, quantity: number, unit: string, days: number | null) => ({ ...item(key, quantity, unit), expires_on: days == null ? null : addDays(T, days) });
+  const into = (key: string, stock: InventoryItem[], extra = {}) => planIntake([{ name: getIngredient(key)!.zh, key, qty: 1, unit: 'pcs', ...extra }], stock, T, id)[0];
+
+  it('about the same date is one batch, another date is another', () => {
+    const shelf = into('egg', []).item.expires_on!;
+    const eggs = (off: number) => ({ ...row('egg', 6, 'pcs', 0), expires_on: addDays(shelf, off) });
+    for (const off of [0, -1, -3]) expect(into('egg', [eggs(off)]).inventory_id).not.toBeNull();
+    for (const off of [-4, -20, -40]) expect(into('egg', [eggs(off)])).toMatchObject({ inventory_id: null, add: 1, item: { quantity: 1, expires_on: shelf } });
+  });
+  it('goes to the batch it belongs to, and a row nobody dated takes it', () => {
+    const shelf = into('egg', []).item.expires_on!;
+    const old = row('egg', 2, 'pcs', 3);
+    const fresh = { ...row('egg', 6, 'pcs', 0), expires_on: addDays(shelf, -1) };
+    expect(into('egg', [old, fresh]).inventory_id).toBe(fresh.id);
+    const plain = row('egg', 6, 'pcs', null);
+    expect(into('egg', [plain]).inventory_id).toBe(plain.id);
+  });
+  it('a row that ran out is used again, with the new date', () => {
+    const gone = row('egg', 0, 'pcs', -5);
+    expect(into('egg', [gone])).toMatchObject({ inventory_id: gone.id, expires_on: into('egg', []).item.expires_on });
+  });
+  it('what was at home all along joins what is there', () => {
+    const old = row('egg', 2, 'pcs', 3);
+    expect(into('egg', [old], { found: true }).inventory_id).toBe(old.id);
   });
 });
 

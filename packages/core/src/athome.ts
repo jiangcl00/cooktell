@@ -16,7 +16,7 @@ const up = (q: number) => {
  * we know; a seasoning, ginger or garlic goes in as one bottle, piece or head, the way it is bought.
  */
 export function stockLine(l: LineMatch, name: string, inventory: InventoryItem[], today: string, newId: () => string): IntakeOp[] {
-  const entry = { name, key: l.ing.key };
+  const entry = { name, key: l.ing.key, found: true };
   const usual = l.deficit == null || NOT_KEPT.has(l.ing.unit ?? 'some') || isSeasoningLine(l);
   if (usual) {
     const ops = planIntake([{ ...entry, qty: null, unit: null }], inventory, today, newId);

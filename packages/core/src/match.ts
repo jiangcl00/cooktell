@@ -400,6 +400,17 @@ export interface IntakeEntry {
   unit: string | null;
   location?: Location | null;
   expires_on?: string | null;
+  /** it was there all along, nobody has been shopping: goes with what there is, whatever the dates */
+  found?: boolean;
+}
+
+/**
+ * Whether what comes in now goes off at about the same time as what is there, so that the two are one batch: a day apart
+ * for a week's milk, a few for eggs, a month for soy sauce. A row nobody dated takes everything.
+ */
+function sameBatch(there: string | null, coming: string | null, shelf: number | null): boolean {
+  if (!there) return true;
+  return !!coming && Math.abs(daysBetween(there, coming)) <= Math.max(1, Math.floor((shelf ?? 0) / 10));
 }
 
 export function planIntake(entries: IntakeEntry[], inventory: InventoryItem[], today: string, newId: () => string): IntakeOp[] {
@@ -428,12 +439,12 @@ export function planIntake(entries: IntakeEntry[], inventory: InventoryItem[], t
     const candidates = work.filter(
       (i) =>
         !i.pack &&
-        // another date was given for these: a batch of its own
-        !(typeof e.expires_on === 'string' && i.quantity > 0 && i.expires_on !== e.expires_on) &&
+        // what goes off at another time is a batch of its own
+        (e.found || !(i.quantity > 0) || (typeof e.expires_on === 'string' ? i.expires_on === e.expires_on : sameBatch(i.expires_on, expires, shelf))) &&
         (matchKeyOf(i.name, i.ingredient_key) === mk || normalizeName(i.name) === normalizeName(e.name)) &&
         (place ? i.location === place : (i.location === 'freezer') === (loc === 'freezer')),
     );
-    candidates.sort((a, b) => Number(b.unit === unit) - Number(a.unit === unit) || Number(b.location === loc) - Number(a.location === loc));
+    candidates.sort((a, b) => Number(b.unit === unit) - Number(a.unit === unit) || Number(b.location === loc) - Number(a.location === loc) || Number(b.quantity > 0) - Number(a.quantity > 0));
     const target = candidates.find((i) => convert(qty, unit, i.unit, def) != null);
     if (target) {
       const exact = convert(qty, unit, target.unit, def)!;

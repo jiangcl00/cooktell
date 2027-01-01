@@ -75,6 +75,20 @@ test('bought without an amount: one more of what is there', async ({ app }) => {
   await expect(amountOf(app, '酸奶')).toHaveText('3瓶');
 });
 
+test('new eggs get a row and a date of their own, and the old ones are used first', async ({ app }) => {
+  await tab(app, '库存');
+  await add(app, '鸡蛋 6个'); // the demo family has 8, good for 18 days
+  await expect(app.getByText('「鸡蛋」和原来那批到期日不同，已分开记')).toBeVisible();
+  await expect(amountOf(app, '鸡蛋')).toHaveText(['8个', '6个']); // the first to go off comes first
+  await add(app, '鸡蛋 2个'); // the same day: the same batch
+  await expect(amountOf(app, '鸡蛋')).toHaveText(['8个', '8个']);
+  await tab(app, '菜单');
+  await app.locator('.meal', { hasText: '番茄炒蛋' }).first().getByRole('button', { name: '扣食材' }).click();
+  await tab(app, '库存');
+  await expect(amountOf(app, '鸡蛋').first()).not.toHaveText('8个');
+  await expect(amountOf(app, '鸡蛋').last()).toHaveText('8个');
+});
+
 test('the second tap of a double tap does not hit what has just appeared', async ({ app }) => {
   await app.evaluate(() => {
     const at = (text: string, next?: () => void) => {

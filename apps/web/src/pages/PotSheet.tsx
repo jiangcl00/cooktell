@@ -12,7 +12,8 @@ import {
 } from '@cooktell/core';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
-import { useFamily, useRun, useSettings } from '../store';
+import { useFamily, useRun, useSettings, useToday } from '../store';
+import { sayKeeps } from '../say';
 import { FoodTile } from '../tile';
 import { Icon, Segmented, Sheet, useFeedback } from '../ui';
 import { ExpiryBadge } from './InventoryPage';
@@ -38,6 +39,7 @@ export function PotSheet({ onClose }: { onClose(): void }) {
   const run = useRun();
   const [kind, setKind] = useState<Kind>('hotpot');
   const [used, setUsed] = useState<Record<string, string>>({});
+  const today = useToday();
   const [busy, setBusy] = useState(false);
 
   const stock = sortInventory(
@@ -102,7 +104,7 @@ export function PotSheet({ onClose }: { onClose(): void }) {
                       <span className="grow">
                         {name(i)} <ExpiryBadge item={i} />
                         <small className="muted">
-                          {t(`inv.loc.${i.location}`)}
+                          {[t(`inv.loc.${i.location}`), stock.some((x) => x !== i && x.name === i.name) && sayKeeps(t, i, today)].filter(Boolean).join(' · ')}
                           {i.pack ? ` · ${t('pack.each', { amt: amount(i.pack, i.unit) })}` : ''} · {t('cookSheet.left', { amt: amount(i.quantity, i.unit) })}
                         </small>
                       </span>

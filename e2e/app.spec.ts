@@ -89,7 +89,7 @@ test('reads the text of a receipt', async ({ app }) => {
   expect(await rows(app)).toEqual(['鸡蛋 24 个', '草莓 2 盒']);
   await app.getByRole('button', { name: /放进库存/ }).click();
   await expect(amountOf(app, '草莓')).toHaveText('2盒');
-  await expect(amountOf(app, '鸡蛋')).toHaveText('32个');
+  await expect(amountOf(app, '鸡蛋')).toHaveText(['8个', '24个']); // the new ones keep longer: a batch of their own
 });
 
 test('reads a photo of a receipt, without sending it anywhere', async ({ app }) => {

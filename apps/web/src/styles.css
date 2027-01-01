@@ -964,6 +964,16 @@ button.chip:hover {
   max-width: 100%;
 }
 
+/* how long it keeps tells two batches of eggs apart: never cut off */
+[data-inv] .item-sub {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  word-break: keep-all; /* 还能放18天 stays in one piece */
+  overflow-wrap: anywhere;
+}
+
 .picker .item-sub {
   white-space: normal;
 }

@@ -42,6 +42,7 @@ import {
 import { useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useFamily, useRun, useSettings, useToday, useUndo } from '../store';
+import { sayKeeps } from '../say';
 import { haptic } from '../interact';
 import { useShared } from '../shared';
 import { Icon, Sheet, useFeedback } from '../ui';
@@ -572,6 +573,7 @@ export function CookSheet({
   const { toast } = useFeedback();
   const cookNow = useCookNow();
   const cookLines = useCookLines();
+  const today = useToday();
   const [busy, setBusy] = useState(false);
 
   // plan once when the sheet opens; amounts are then the user's to edit
@@ -613,7 +615,7 @@ export function CookSheet({
                   {name(l.item)}
                   <span className="muted small">
                     {' '}
-                    {lines.some((x) => x !== l && x.item.name === l.item.name) && `· ${t(`inv.loc.${l.item.location}`)} `}
+                    {lines.some((x) => x !== l && x.item.name === l.item.name) && `· ${[t(`inv.loc.${l.item.location}`), sayKeeps(t, l.item, today)].filter(Boolean).join(' · ')} `}
                     {l.portions > 0 && `· ${t('pack.take', { what: t('pack.of', { n: l.portions, amt: amount(l.item.pack, l.item.unit) }) })} `}· {l.manual ? t('cookSheet.manual') : t('cookSheet.left', { amt: amount(l.item.quantity, l.item.unit) })}
                   </span>
                 </span>

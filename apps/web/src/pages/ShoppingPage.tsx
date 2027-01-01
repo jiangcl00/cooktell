@@ -44,7 +44,13 @@ export function ShoppingPage({ goCook }: { goCook(): void }) {
   /** "12卷", or with its name when that is another one: "维达纸巾 3包" */
   const atHome = (i: { name: string; ingredient_key?: string | null }, named = false) => {
     if (!settings.homeGoods) return '';
-    return list(atHomeOf(i, s.inventory).map((x) => (named || x.name !== i.name ? `${name(x)} ${amount(x.quantity, x.unit)}` : amount(x.quantity, x.unit))));
+    // batches of the same thing count together
+    const all = new Map<string, { name: string; ingredient_key: string | null; quantity: number; unit: string }>();
+    for (const x of atHomeOf(i, s.inventory)) {
+      const k = `${x.name}|${x.unit}`;
+      all.set(k, { name: x.name, ingredient_key: x.ingredient_key, unit: x.unit, quantity: Math.round(((all.get(k)?.quantity ?? 0) + x.quantity) * 1000) / 1000 });
+    }
+    return list([...all.values()].map((x) => (named || x.name !== i.name ? `${name(x)} ${amount(x.quantity, x.unit)}` : amount(x.quantity, x.unit))));
   };
 
   function remove(items: ShoppingItem[]) {

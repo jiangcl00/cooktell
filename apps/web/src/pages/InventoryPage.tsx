@@ -33,6 +33,7 @@ import { AddBar, SayHint } from './AddBar';
 import { AddManySheet } from './AddManySheet';
 import { categoryColor, FoodTile } from '../tile';
 import { HomeGoods } from './HomeGoods';
+import { sayKeeps } from '../say';
 import { ItemSheet } from './ItemSheet';
 import { QuickAddSheet } from './QuickAddSheet';
 
@@ -97,7 +98,9 @@ export function InventoryPage() {
     const rest = (byKey.get(categoryKey(i)) ?? []).filter((x) => x.id !== i.id && x.location !== i.location);
     return rest.length ? t('inv.alsoIn', { list: list(rest.map((x) => `${t(`inv.loc.${x.location}`)} ${amount(x.quantity, x.unit)}`)) }) : null;
   };
-  const usedUp = s.inventory.filter((i) => !(i.quantity > 0) && !byKey.has(categoryKey(i)) && !isHome(i));
+  /** every row that ran out; one food may have had several batches */
+  const usedUpRows = s.inventory.filter((i) => !(i.quantity > 0) && !byKey.has(categoryKey(i)) && !isHome(i));
+  const usedUp = usedUpRows.filter((i, n) => usedUpRows.findIndex((x) => categoryKey(x) === categoryKey(i)) === n);
   const counts = useMemo(() => {
     const c: Record<LocFilter, number> = { all: inStock.length, fridge: 0, freezer: 0, pantry: 0, home: 0 };
     for (const i of inStock) c[isHome(i) ? 'home' : i.location]++;
@@ -128,14 +131,17 @@ export function InventoryPage() {
     setFresh(ops.map((o) => o.inventory_id ?? o.item.id));
     // 地瓜 typed, 红薯 already there: say where it went
     const into = entries.length === 1 && ops[0].inventory_id ? name(ops[0].item) : null;
-    toast(into && into !== entries[0].name ? t('inv.addedInto', { name: entries[0].name, into }) : t('inv.added', { n: entries.length }));
+    // more eggs, and two rows of them: say why
+    const apart = entries.length === 1 && !ops[0].inventory_id && ops[0].item.expires_on && inStock.some((i) => !i.pack && i.location === ops[0].item.location && matchKeyOf(i.name, i.ingredient_key) === matchKeyOf(ops[0].item.name, ops[0].item.ingredient_key));
+    if (apart) toast(t('inv.addedApart', { name: name(ops[0].item) }));
+    else toast(into && into !== entries[0].name ? t('inv.addedInto', { name: entries[0].name, into }) : t('inv.added', { n: entries.length }));
     return true;
   }
 
   async function clearUsedUp() {
-    const gone = usedUp;
+    const gone = usedUpRows;
     if (!(await run({ t: 'inv.delete', ids: gone.map((i) => i.id) }))) return;
-    undo(t('common.deletedN', { n: gone.length }), restoreInventory(gone, uuid));
+    undo(t('common.deletedN', { n: usedUp.length }), restoreInventory(gone, uuid));
   }
 
   async function usedUpToList() {
@@ -180,9 +186,7 @@ export function InventoryPage() {
 
   /** how long it still keeps; the last days have a badge of their own */
   const keeps = (i: InventoryItem) => {
-    const { state, days } = expiryState(i, today);
-    if (state !== 'ok' || days == null) return null;
-    return days <= 60 ? t('inv.keepsDays', { n: days }) : t('inv.keepsMonths', { n: Math.round(days / 30) });
+    return expiryState(i, today).state === 'ok' ? sayKeeps(t, i, today) : null;
   };
   const portions = (i: InventoryItem) => {
     const { count, rest } = packsOf(i);

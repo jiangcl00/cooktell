@@ -99,7 +99,7 @@ export const homeGoodName = (x: HomeGood, lang: Lang): string => x[lang];
 const ZH =
   /(抽纸|纸巾|厕纸|卫生纸|卷纸|厨房纸|餐巾纸|湿巾|纸杯|纸盘|纸碗|一次性.*(筷|杯|盘|碗|勺|手套)|洗衣|洗碗|洗洁|洗手|洗发|洗面|洁面|洁厕|清洁|清洗剂|去污|去渍|消毒|杀虫|驱蚊|蚊香|除湿|除臭|空气清新|柔顺|柔软剂|护发|沐浴|身体乳|护手霜|面霜|面膜|防晒|化妆棉|卸妆|牙膏|牙刷|牙线|漱口|剃须|刮胡|卫生巾|护垫|棉条|纸尿裤|尿不湿|尿布|棉签|口罩|创可贴|垃圾袋|保鲜膜|保鲜袋|密封袋|自封袋|锡纸|锡箔|铝箔|烘焙纸|吸油纸|海绵(?!蛋糕)|百洁布|抹布|拖把|钢丝球|手套|电池|灯泡|打火机|胶带|滤芯|滤纸|猫砂|香薰|樟脑)/;
 const EN =
-  /(tissues?|toiletpaper|papertowels?|napkins|wipes|detergent|softener|dryersheets|dishsoap|handsoap|barsoap|bodywash|shampoo|conditioner(?!s)|lotion|sunscreen|toothpaste|toothbrush(es)?|mouthwash|dentalfloss|razors?|deodorant|diapers|tampons|trashbags?|garbagebags?|ziplocbags?|freezerbags?|plasticwrap|parchmentpaper|(aluminum|tin)foil|sponges?|batter(y|ies)|lightbulbs?|bleach|disinfectant|cleaner|catlitter|paper(plates|cups))$/;
+  /(tissues?|toiletpaper|papertowels?|napkins|wipes|detergent|softener|dryersheets|dishsoap|handsoap|barsoap|bodywash|shampoo|conditioner(?!s)|lotion|sunscreen|toothpaste|toothbrush(es)?|mouthwash|dentalfloss|razors?|deodorant|diapers|tampons|(laundry|tide|gain|dishwasher)pods|trashbags?|garbagebags?|ziplocbags?|freezerbags?|plasticwrap|parchmentpaper|(aluminum|tin)foil|sponges?|batter(y|ies)|lightbulbs?|bleach|disinfectant|cleaner|catlitter|paper(plates|cups))$/;
 
 /** Does a name the catalog does not know say it is not for eating? `n` as normalizeName returns it. */
 export function looksLikeHomeGood(n: string): boolean {

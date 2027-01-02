@@ -15,6 +15,14 @@ export interface RecipeText {
   steps: string[];
 }
 
+/** "45 分钟", "1 hour 15 mins", "Prep 10 min | Total 1 hr" (the last one counts) */
+function minutesIn(line: string): number | null {
+  const s = /total|总/i.test(line) ? line.slice(line.search(/total|总/i)) : line;
+  const m = /(?:(\d{1,2}(?:\.5)?)\s*(?:小时|hours?\b|hrs?\b|h\b)\s*)?(?:(\d{1,3})\s*(?:分钟|min(?:ute)?s?\b))?/gi;
+  for (const [, h, min] of s.matchAll(m)) if (h || min) return Math.round(Number(h ?? 0) * 60 + Number(min ?? 0));
+  return null;
+}
+
 /** 食材 or 做法 on a line of its own: says what follows, and is no food */
 export function isRecipeHeading(line: string): boolean {
   const m = ING.exec(line.trim()) ?? STEP.exec(line.trim());
@@ -39,8 +47,9 @@ export function splitRecipe(text: string): RecipeText | null {
     if (at !== 'steps') {
       const people = /(\d{1,2}|[一二两三四五六七八九十]+)\s*人[份食]|(?:serves|servings?|yield)\s*[:：]?\s*(\d{1,2})/i.exec(l);
       if (people) out.servings ??= readNumber(people[1] ?? people[2]);
-      const time = /(\d{1,3})\s*(?:分钟|min(?:ute)?s?\b)/i.exec(l);
-      if (time) out.minutes ??= Number(time[1]);
+      // the whole time, when it says so; not just the preparation
+      const time = minutesIn(l);
+      if (time != null && (out.minutes == null || /total|总/i.test(l))) out.minutes = time;
     }
     const ing = ING.exec(l);
     const step = ing ? null : STEP.exec(l);

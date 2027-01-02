@@ -4,9 +4,9 @@ import {
   categoryKey,
   categoryOfItem,
   displayName,
+  expiryAfterMove,
   cutsOf,
   foodKey,
-  FREEZER_DAYS,
   normalizeName,
   getIngredient,
   packsOf,
@@ -15,6 +15,8 @@ import {
   planPacks,
   planShoppingAdd,
   resolveIngredientKey,
+  sameBatch,
+  shelfDays,
   restoreInventory,
   unitChoices,
   unitLabel,
@@ -120,13 +122,10 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
   const atHome = homeGoods && (cat ?? savedCat) === 'home';
   const savedNick = (key && nicknames[key]) || '';
 
-  /** Food put in the freezer keeps for months; the date moves along unless someone has set it here. */
+  /** Food keeps for months in the freezer and for days out of it; the date moves along unless someone has set it here. */
   function moveTo(next: Location) {
-    const frozen = addDays(today, FREEZER_DAYS);
-    const before = item.expires_on ?? '';
-    if (next === 'freezer' && item.location !== 'freezer' && expires === before && (!before || (before >= today && before < frozen))) change({ expires: frozen });
-    if (next !== 'freezer' && location === 'freezer' && expires === frozen) change({ expires: undefined });
-    change({ location: next });
+    const usual = (to: Location) => expiryAfterMove(item, to, today) ?? '';
+    change({ location: next, ...(expires === usual(location) && { expires: next === item.location ? undefined : usual(next) }) });
   }
 
   /** portions, one line per size, and the item they were made from; null = not touched */
@@ -156,7 +155,11 @@ export function ItemSheet({ item, onClose }: { item: InventoryItem; onClose(): v
       uuid,
     );
     const { name: itemName, ingredient_key, unit: itemUnit, pack } = item;
-    const there = item.pack && s.inventory.find((i) => i.name === itemName && i.unit === itemUnit && i.pack === pack && i.location === to && i.quantity > 0);
+    const there =
+      item.pack &&
+      s.inventory.find(
+        (i) => i.name === itemName && i.unit === itemUnit && i.pack === pack && i.location === to && i.quantity > 0 && sameBatch(i.expires_on, ops[0].item.expires_on, shelfDays(categoryKey(item), to)),
+      );
     const moved = !item.pack
       ? { t: 'intake' as const, ops }
       : there

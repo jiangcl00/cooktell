@@ -408,7 +408,7 @@ export interface IntakeEntry {
  * Whether what comes in now goes off at about the same time as what is there, so that the two are one batch: a day apart
  * for a week's milk, a few for eggs, a month for soy sauce. A row nobody dated takes everything.
  */
-function sameBatch(there: string | null, coming: string | null, shelf: number | null): boolean {
+export function sameBatch(there: string | null, coming: string | null, shelf: number | null): boolean {
   if (!there) return true;
   return !!coming && Math.abs(daysBetween(there, coming)) <= Math.max(1, Math.floor((shelf ?? 0) / 10));
 }
@@ -430,8 +430,10 @@ export function planIntake(entries: IntakeEntry[], inventory: InventoryItem[], t
     }
     if (unit === 'some') unit = 'pcs';
     const place = e.location ?? (isFrozenName(e.name) ? 'freezer' : null);
-    const loc: Location = place ?? defaultLocation(mk);
-    const shelf = shelfDays(mk, loc);
+    // crushed tomatoes in a can keep for years, in the cupboard
+    const canned = unit === 'can' && !def;
+    const loc: Location = place ?? (canned ? 'pantry' : defaultLocation(mk));
+    const shelf = canned && loc !== 'freezer' ? null : shelfDays(mk, loc);
     const expires = e.expires_on !== undefined ? e.expires_on : shelf != null ? addDays(today, shelf) : null;
 
     // frozen and fresh are kept apart: today's shopping must not disappear into the bag in the freezer
@@ -506,7 +508,16 @@ export function planCook(match: RecipeMatch): CookLine[] {
       const amount = convert(it.quantity, it.unit, line.ing.unit, defOfItem(it, line.def));
       return amount == null ? [] : [{ it, amount, size: it.pack ? (amount * it.pack) / it.quantity : null }];
     });
-    takePortions(line.need, stock).forEach(({ amount: take, portions }, i) => {
+    // what goes off in the next days goes before undivided food that keeps; between portions, the fewest still win
+    const urgent = (s: (typeof stock)[number]) => match.expiring.includes(s.it);
+    const orderly = stock.every((s) => urgent(s) || !s.size);
+    const soon = stock.map((s) => (orderly && urgent(s) ? s : { ...s, amount: 0 }));
+    const first = takePortions(Math.min(line.need, soon.reduce((sum, s) => sum + s.amount, 0)), soon);
+    const then = takePortions(
+      line.need - first.reduce((sum, x) => sum + x.amount, 0),
+      stock.map((s, i) => (soon[i].amount ? { ...s, amount: 0 } : s)),
+    );
+    first.map((x, i) => (soon[i].amount ? x : then[i])).forEach(({ amount: take, portions }, i) => {
       if (take <= 0) return;
       const { it, amount: all } = stock[i];
       const amount = (take * it.quantity) / all;

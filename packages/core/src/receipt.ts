@@ -195,7 +195,7 @@ interface Bought {
 const near = (a: number | null | undefined, b: number) => a != null && Math.abs(a - b) < 0.015;
 
 /** The things bought, from the lines of a US receipt. A few will be wrong; callers show the list before adding it. */
-export function parseUsReceipt(text: string): ParsedLine[] {
+export function parseUsReceipt(text: string, home = false): ParsedLine[] {
   const all = text.split(/\n+/).map(tidy);
   // the name of the shop is a drawing, often not read; the numbers in front of everything give it away too
   const costco = /COSTCO|WHOLESALE/i.test(text) || all.filter((s) => /^(?:E+\s+)?\d{4,7}\s+[A-Z]{2}/.test(s)).length >= 3;
@@ -269,7 +269,7 @@ export function parseUsReceipt(text: string): ParsedLine[] {
       continue;
     }
     const item: Bought = { code: front, name, price: p ? Number(`${p[2]}.${p[3]}`) : null, qty: 1, weight: null, at };
-    if (HOUSEHOLD.test(name)) {
+    if (!home && HOUSEHOLD.test(name)) {
       ahead = null;
       continue;
     }

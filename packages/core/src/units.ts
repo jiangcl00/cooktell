@@ -32,9 +32,10 @@ export const UNITS: Record<UnitCode, UnitDef> = {
   l: { zh: '升', en: 'L', dim: 'volume', f: 1000, alias: ['l', '升', '公升', 'liter', 'litre'] },
   tbsp: { zh: '勺', en: 'tbsp', dim: 'volume', f: 15, alias: ['勺', '大勺', '汤匙', 'tbsp', 'tbsps', 'tablespoon', 'tablespoons'] },
   tsp: { zh: '小勺', en: 'tsp', dim: 'volume', f: 5, alias: ['小勺', '茶匙', 'tsp', 'tsps', 'teaspoon', 'teaspoons'] },
+  // as kitchens and labels there count: 8 fl oz to a cup, 16 cups to a gallon
   cup: { zh: '杯', en: 'cup', many: 'cups', dim: 'volume', f: 240, alias: ['杯', 'cup', 'cups'] },
-  floz: { zh: '液盎司', en: 'fl oz', dim: 'volume', f: 29.57, alias: ['液盎司', 'floz'] },
-  gal: { zh: '加仑', en: 'gal', dim: 'volume', f: 3785, alias: ['加仑', 'gal', 'gallon', 'gallons'] },
+  floz: { zh: '液盎司', en: 'fl oz', dim: 'volume', f: 30, alias: ['液盎司', 'floz'] },
+  gal: { zh: '加仑', en: 'gal', dim: 'volume', f: 3840, alias: ['加仑', 'gal', 'gallon', 'gallons'] },
   pcs: { zh: '个', en: 'pc', many: 'pcs', dim: 'count', alias: ['个', '枚', 'pcs', 'pc'] },
   stalk: { zh: '根', en: 'stalk', many: 'stalks', dim: 'count', alias: ['根', '支', '枝', 'stalk', 'stalks'] },
   head: { zh: '颗', en: 'head', many: 'heads', dim: 'count', alias: ['颗', '棵', '头', 'head', 'heads'] },

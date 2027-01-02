@@ -11,6 +11,7 @@ import {
   lastCooked,
   foodKey,
   normalizeName,
+  POT_DISHES,
   rankRecipes,
   roundNutrient,
   visibleRecipes,
@@ -99,6 +100,8 @@ export function CookPage({ goPantry, others }: { goPantry(): void; /** when the 
     if (!inFilter(m, active)) return false;
     return !needle || matches(m, needle);
   });
+
+  const potAsked = !!needle && POT_DISHES.some((r) => [r.title, r.title_en ?? ''].some((x) => normalizeName(x).includes(needle)));
 
   const open = openId ? everything.find((m) => m.recipe.id === openId) : undefined;
 
@@ -239,7 +242,7 @@ export function CookPage({ goPantry, others }: { goPantry(): void; /** when the 
             <Icon name="chevron" size={16} />
           </button>
         )}
-        {!needle && !kind && everything.length > 0 && s.inventory.some((i) => i.quantity > 0) && (
+        {(!needle || potAsked) && !kind && everything.length > 0 && s.inventory.some((i) => i.quantity > 0) && (
           <button onClick={() => setPot(true)}>
             <Icon name="pot" size={18} />
             <span>{t('pot.button')}</span>

@@ -1,4 +1,4 @@
-import { deleteAccount, listMyFamilies, LocalFamilyRepo, normFamily, primaryFamily, report, SupabaseFamilyRepo, type Family } from '@cooktell/core';
+import { deleteAccount, hasSession, listMyFamilies, LocalFamilyRepo, normFamily, primaryFamily, report, SupabaseFamilyRepo, type Family } from '@cooktell/core';
 import { isAuthRetryableFetchError, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearUserCache, familiesKey, getSupabase, openFamily, safeStorage } from './config';
@@ -97,6 +97,8 @@ function CloudApp({ sb, onTryDemo }: { sb: SupabaseClient; onTryDemo(): void }) 
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;
+    // without a connection supabase-js would spend half a minute trying to renew an old sign-in first
+    if (!navigator.onLine) setSession(storedSession() ?? undefined);
     void sb.auth.getSession().then(({ data, error }) => {
       if (!alive) return;
       if (error) report('session.restore', error);
@@ -149,6 +151,8 @@ function FamilyGate({ sb, session }: { sb: SupabaseClient; session: Session }) {
   const load = useCallback(async () => {
     try {
       setErr(null);
+      // as a stranger one has no families at all
+      if (!(await hasSession(sb, 15_000))) throw new Error(t('err.network'));
       const list = await listMyFamilies(sb);
       setFamilies(list);
       // what is open stays open, also when another phone has just chosen a different one to start with
@@ -288,6 +292,8 @@ function CloudFamily({
     const r = new SupabaseFamilyRepo(sb, family.id, userId, {
       // the offline queue and the last synced copy live in localStorage
       storage: safeStorage,
+      // after the "done" that the sheet says by itself
+      onCookedAlready: (m) => window.setTimeout(() => say.current.toast(say.current.t('sync.cookedAlready', { title: m.title }), { life: 9000 }), 500),
       onRejected: (_m, msg) => say.current.toast(say.current.t('sync.rejected', { msg }), { tone: 'error' }),
     });
     setRepo(r);

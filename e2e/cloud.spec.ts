@@ -341,6 +341,53 @@ test('changes made without a connection arrive later', async ({ phone }) => {
   await expect(mum.locator('.conn')).toHaveText('实时同步');
 });
 
+test('shopping without a connection for longer than a sign-in lasts loses nothing', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  await tab(mum, '购物');
+  await tab(dad, '购物');
+  await add(mum, '牛奶 1瓶');
+  await expect(toBuy(dad, '牛奶')).toBeVisible();
+  await mum.evaluate(() => navigator.serviceWorker.ready);
+  await mum.reload();
+  await expect(toBuy(mum, '牛奶')).toBeVisible();
+  await expect.poll(() => mum.evaluate(async () => (await (await caches.open('cooktell-shell-v1')).keys()).filter((r) => /index-.*\.(js|css)$/.test(r.url)).length)).toBeGreaterThanOrEqual(2);
+  await mum.context().setOffline(true);
+  await add(mum, '香蕉 6根');
+  await toBuy(mum, '牛奶').getByRole('checkbox').click();
+  await mum.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('cooktell.auth')!);
+    localStorage.setItem('cooktell.auth', JSON.stringify({ ...s, expires_at: Math.floor(Date.now() / 1000) - 60 }));
+  });
+  await mum.reload();
+  await expect(toBuy(mum, '香蕉')).toBeVisible({ timeout: 5_000 }); // at once, not after half a minute of trying
+  await mum.context().setOffline(false);
+  await expect(toBuy(dad, '香蕉')).toBeVisible({ timeout: 25_000 });
+  await expect(toBuy(dad, '牛奶').getByRole('checkbox')).toBeChecked();
+  await expect(toBuy(mum, '香蕉')).toBeVisible();
+});
+
+test('two say what went into the same hot pot: the second is told', async ({ phone }) => {
+  const { mum, dad } = await together(phone);
+  await tab(mum, '库存');
+  await add(mum, '土豆 5个、番茄 5个');
+  await tab(mum, '菜单');
+  await mum.locator('.agenda-day').first().getByRole('button', { name: /加菜/ }).click();
+  await sheet(mum).getByRole('button', { name: '火锅', exact: true }).click();
+  await tab(dad, '菜单');
+  const eat = async (p: Page, what: RegExp) => {
+    await p.locator('.meal', { hasText: '火锅' }).getByRole('button', { name: '扣食材' }).click();
+    await sheet(p).getByRole('checkbox', { name: what }).click();
+  };
+  await dad.context().setOffline(true);
+  await eat(dad, /土豆/);
+  await sheet(dad).getByRole('button', { name: /吃完了/ }).click();
+  await eat(mum, /番茄/);
+  await sheet(mum).getByRole('button', { name: /吃完了/ }).click();
+  await expect(mum.locator('.meal')).toContainText('做过了');
+  await dad.context().setOffline(false);
+  await expect(dad.getByText('家里人已经扣过「火锅」了')).toBeVisible({ timeout: 20_000 });
+});
+
 test('the copy on the phone is saved when the app is left', async ({ phone }) => {
   const { mum } = await together(phone);
   const saved = () => mum.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('cooktell.snapshot') && v.includes('苹果')));

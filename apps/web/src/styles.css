@@ -1194,9 +1194,9 @@ button.chip:hover {
 
 .line .status {
   min-width: 64px;
+  max-width: 40%;
   text-align: right;
   color: var(--muted);
-  white-space: nowrap;
 }
 
 .line.short .status {
@@ -5218,4 +5218,16 @@ body:has(.pick-bar) .toast {
   overflow-wrap: anywhere;
   border: 1px solid var(--line);
   border-radius: 8px;
+}
+
+/* the name of the page before the word "Feedback" */
+@media (max-width: 420px) {
+  .topbar:has(.conn.offline) .topbar-fb span {
+    display: none;
+  }
+}
+
+.meal .meal-sub > .pot-later {
+  flex: 0 1 auto;
+  white-space: normal;
 }

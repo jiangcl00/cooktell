@@ -2,6 +2,7 @@ import {
   CATEGORY_ORDER,
   categoryOfItem,
   cookingId,
+  eatersOn,
   isAvoided,
   planShoppingAdd,
   POT_KINDS,
@@ -25,6 +26,12 @@ import { Icon, Segmented, Sheet, useFeedback } from '../ui';
 import { ExpiryBadge } from './InventoryPage';
 import { MealChips } from './MealChips';
 
+/** ticked, but the sheet was closed before it was eaten, or the eating was taken back: still there when it is opened again */
+const kept = new Map<string, Record<string, string>>();
+
+/** soup base and dips are used up along with the food, unlike salt */
+const FOR_THE_POT = /底料|汤底|锅底|蘸料|火锅|麻辣烫|烧烤|烤肉|hot ?pot|soup base|dipping|bbq|barbecue/i;
+
 /** a first guess at how much goes in; everything can be changed */
 function portion(i: InventoryItem): number {
   const most: Record<string, number> = { g: 200, ml: 250, kg: 0.3, l: 0.3, jin: 0.5, liang: 4, pcs: 2, piece: 2, stalk: 2, whole: 2, slice: 4, strip: 1 };
@@ -37,17 +44,25 @@ function portion(i: InventoryItem): number {
  */
 export function PotSheet({ plan, onClose }: { plan?: PlanItem; onClose(): void }) {
   const s = useFamily();
-  const { avoid } = useSettings();
+  const settings = useSettings();
+  const { avoid } = settings;
   const { t, name, amount, list } = useI18n();
   const { toast } = useFeedback();
   const run = useRun();
   const [kind, setKind] = useState<PotKind>((plan && potKindOf(plan.recipe_id)) ?? 'hotpot');
-  const [used, setUsed] = useState<Record<string, string>>({});
+  const keep = plan?.id ?? 'unplanned';
+  const [used, setUsedState] = useState<Record<string, string>>(() => kept.get(keep) ?? {});
+  const setUsed = (next: (u: Record<string, string>) => Record<string, string>) =>
+    setUsedState((u) => {
+      const now = next(u);
+      kept.set(keep, now);
+      return now;
+    });
   const today = useToday();
   const [busy, setBusy] = useState(false);
 
   const stock = sortInventory(
-    s.inventory.filter((i) => i.quantity > 0 && !['seasoning', 'home'].includes(categoryOfItem(i)) && !isAvoided(i, avoid)),
+    s.inventory.filter((i) => i.quantity > 0 && (categoryOfItem(i) !== 'seasoning' || FOR_THE_POT.test(i.name)) && categoryOfItem(i) !== 'home' && !isAvoided(i, avoid)),
     'category',
   );
   const usedOf = (id: string) => readNumber(used[id] ?? '') ?? 0;
@@ -60,18 +75,26 @@ export function PotSheet({ plan, onClose }: { plan?: PlanItem; onClose(): void }
 
   async function done() {
     if (busy || (!plan && !picked.length)) return;
+    // left empty: nothing of it was used
+    if (stock.some((i) => used[i.id]?.trim() && readNumber(used[i.id]) == null)) return toast(t('common.badNumber'), { tone: 'error' });
     setBusy(true);
     const deductions = picked.map((i) => ({ inventory_id: i.id, amount: Math.min(i.quantity, usedOf(i.id)) }));
     // the meal this fulfils: the one it was opened from, else the earliest one due by today
     const meal = plan ?? s.plans.filter((p) => p.recipe_id === potId(kind) && !p.done && p.day <= today).sort((a, b) => a.day.localeCompare(b.day))[0];
-    const cook = { t: 'cook' as const, recipe_id: potId(kind), title: t(`pot.${kind}`), servings: meal?.servings ?? Math.max(1, s.members.length), deductions, log_id: meal ? cookingId(meal) : uuid() };
+    const cook = { t: 'cook' as const, recipe_id: potId(kind), title: t(`pot.${kind}`), servings: eatersOn(meal?.day ?? today, settings, s.members.length), deductions, log_id: meal ? cookingId(meal) : uuid() };
     const ok = await run(cook, meal && { t: 'plan.update', id: meal.id, patch: { done: true } });
     setBusy(false);
     if (!ok) return;
+    kept.delete(keep);
     onClose();
     const gone = picked.filter((i) => noneLeft(i, deductions, s.inventory));
     const restock = planShoppingAdd(gone.map((i) => ({ name: i.name, key: i.ingredient_key, qty: null, unit: null })), s.shopping, cook.title, uuid);
-    const takeBack = { label: t('common.undo'), run: () => void run(...undoCooking(cook, meal?.id)).then((back) => back && toast(t('cookSheet.undone'))) };
+    const takeBack = { label: t('common.undo'), run: () => void run(...undoCooking(cook, meal?.id)).then((back) => {
+        if (!back) return;
+        kept.set(keep, used);
+        toast(t('cookSheet.undone'));
+      }),
+    };
     if (restock.inserts.length) {
       toast(`${t('cookSheet.done')} ${t('cookSheet.usedUp', { names: list(gone.map((i) => name(i))) })}`, {
         action: [{ label: t('cookSheet.addUsedUp'), run: () => void run({ t: 'shop.add', items: restock.inserts }) }, takeBack],

@@ -263,7 +263,7 @@ function FoodStep({ frame, next }: { frame: FrameProps; next(): void }) {
     const lines = parseItemList(text);
     if (!lines.length) return false;
     for (const p of lines) {
-      const entry = { name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? null };
+      const entry = { name: p.name, key: p.key, qty: p.qty, unit: p.unit, location: p.location ?? null, ...(p.expires && { expires_on: p.expires }) };
       const { quantity, unit } = planIntake([entry], [], today, uuid)[0].item; // without an amount: the usual one
       put(matchKeyOf(p.name, p.key), { ...entry, qty: quantity, unit });
     }

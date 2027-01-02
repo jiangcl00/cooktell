@@ -35,7 +35,7 @@ import {
   type PlanOutlook,
   type Recipe,
 } from '@cooktell/core';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useFamily, useRun, useSettings, useToday, useUndo, useWho } from '../store';
 import { Empty, Icon, Sheet, useFeedback } from '../ui';
@@ -117,6 +117,15 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
   const cooking = cookingId ? s.plans.find((p) => p.id === cookingId && !p.done) : undefined;
   const cookingRecipe = cooking ? recipeOf(cooking.recipe_id) : null;
   const { root, drag } = usePlanDrag(move);
+  // a sheet was open for it when somebody else said it is eaten: it closes, and that needs a word
+  const atWork = s.plans.find((p) => p.id === (cookingId ?? (open && potKindOf(open.recipe_id) ? openId : null)));
+  const beaten = !!atWork?.done && !!atWork.updated_by && atWork.updated_by !== s.userId;
+  useEffect(() => {
+    if (!beaten) return;
+    toast(t('sync.cookedAlready', { title: titleOf(recipeOf(atWork!.recipe_id)) }), { life: 9000 });
+    setCookingId(null);
+    setOpenId(null);
+  }, [beaten]);
 
   function move(id: string, day: string) {
     const p = s.plans.find((x) => x.id === id);
@@ -135,7 +144,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
     if (potKindOf(recipe.id)) return setCookingId(p.id);
     const { lines, canMake } = cookLines(recipe, p.servings);
     // what it makes goes into the stock too, and only the cook knows how much came out
-    if (makesOf(recipe) || !canMake || !lines.length || lines.some((l) => l.manual)) return setCookingId(p.id);
+    if (makesOf(recipe) || !canMake || !lines.length || lines.some((l) => l.manual) || lines.every((l) => l.line.ing.optional)) return setCookingId(p.id);
     setBusy(true);
     if (await cookNow(recipe, p.servings, lines.map((line) => ({ line, amount: line.amount })), p, true)) haptic('success');
     setBusy(false);
@@ -230,7 +239,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
                     <button className="btn tiny ghost" onClick={() => animated(() => void run({ t: 'plan.update', id: p.id, patch: { day: today } }))}>
                       {t('plan.moveToday')}
                     </button>
-                    <button className="btn tiny ghost" onClick={() => animated(() => void run({ t: 'plan.update', id: p.id, patch: { done: true } }))}>
+                    <button className="btn tiny ghost" onClick={() => animated(() => void run({ t: 'plan.update', id: p.id, patch: { done: true } }).then((ok) => ok && undo(t('plan.done'), [{ t: 'plan.update', id: p.id, patch: { done: false } }])))}>
                       {t('plan.markDone')}
                     </button>
                   </span>
@@ -474,11 +483,14 @@ function PortionSheet({ day, portion, onClose }: { day: string; portion: DayPort
           </button>
         </div>
       </div>
-      {n !== usual && (
-        <button className="btn ghost wide" onClick={() => void run({ t: 'family.update', settings: { people: n } }, { t: 'people.set', day, n: null })}>
-          {t('portion.always', { n })}
-        </button>
-      )}
+      {/* always takes its room, or it would slide under the finger that is tapping + */}
+      <button
+        className="btn ghost wide"
+        style={n === usual ? { visibility: 'hidden' } : undefined}
+        onClick={() => void run({ t: 'family.update', settings: { people: n } }, { t: 'people.set', day, n: null })}
+      >
+        {t('portion.always', { n })}
+      </button>
       <ul className="lines">
         <li className="line">
           <span className="grow">{t('portion.animal')}</span>
@@ -540,8 +552,8 @@ function MealRow({
         <span className="meal-text">
           <span className="meal-name">{recipe ? title(recipe) : t('plan.status.unknown')}</span>
           <span className="meal-sub">
-            <span>{t('plan.servings', { n: plan.servings })}</span>
-            {recipe && potKindOf(recipe.id) ? <span>{t('pot.later')}</span> : status === 'ready' && <span className="meal-status ok">{t('plan.status.ready')}</span>}
+            {!(recipe && potKindOf(recipe.id)) && <span>{t('plan.servings', { n: plan.servings })}</span>}
+            {recipe && potKindOf(recipe.id) ? <span className="pot-later">{t('pot.later')}</span> : status === 'ready' && <span className="meal-status ok">{t('plan.status.ready')}</span>}
             {status === 'listed' && <span className="meal-status warn">{t('plan.status.listed')}</span>}
             {status === 'missing' && (
               <span className="meal-status bad">{t('cook.missingList', { names: list(missing.map((l) => name(l.ing))) })}</span>
@@ -580,6 +592,7 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
     [recipes, s.inventory, today, settings.assumeStaples, settings.assumeAromatics, settings.nicknames, settings.aliases],
   );
   const needle = normalizeName(q);
+  const isNamed = (r: Recipe) => [r.title, r.title_en ?? ''].some((x) => normalizeName(x).includes(needle));
   const [only, setOnly] = useState(ANY_DISH);
   const pool = useMemo(() => ranked.filter((m) => passes(m.recipe, only, settings)), [ranked, only, settings]);
   const shown = needle
@@ -590,6 +603,8 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
           m.lines.some((l) => foodKey(l.ing.name, l.ing.key) === foodKey(needle) || normalizeName(l.ing.name).includes(needle) || normalizeName(name(l.ing)).includes(needle)),
       )
     : pool;
+  // called that before made with that
+  if (needle) shown.sort((a, b) => Number(isNamed(b.recipe)) - Number(isNamed(a.recipe)));
   const label = dayLabel(lang, day, today);
   const [lucky, setLucky] = useState(false);
   const [meal, setMealState] = useState(lastMeal);
@@ -606,7 +621,6 @@ function RecipePicker({ day, onClose }: { day: string; onClose(): void }) {
 
   // a name no dish has yet: writing it down comes first, before dishes that merely use it as an ingredient
   const typed = q.trim();
-  const isNamed = (r: Recipe) => [r.title, r.title_en ?? ''].some((x) => normalizeName(x).includes(needle));
   const pots = only.kind || only.course ? [] : POT_DISHES.filter(isNamed);
   const known = [...recipes, ...POT_DISHES].some((r) => [r.title, r.title_en ?? ''].some((x) => normalizeName(x) === needle));
   const [writing, setWriting] = useState(false);

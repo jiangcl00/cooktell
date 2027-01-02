@@ -133,7 +133,7 @@ export function RecipeEditor({ recipe, startWith, startTitle, saveLabel, onSave,
       </div>
       <label className="field">
         <span>{t('editor.ingredients')}</span>
-        <textarea rows={6} value={ings} onChange={(e) => typeIngredients(e.target.value)} placeholder={'鸡蛋 3个\n番茄 2个\n葱 1根?\n盐 适量'} />
+        <textarea rows={6} value={ings} onChange={(e) => typeIngredients(e.target.value)} placeholder={t('editor.ingredientsExample')} />
       </label>
       {parsed.length > 0 && (
         <div className="chips">

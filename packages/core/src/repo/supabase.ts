@@ -175,6 +175,23 @@ export function isTransientStatus(status: number | undefined): boolean {
   return !status || status === 401 || status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
+/**
+ * Is there a sign-in to send with? Once its token has run out and could not be renewed for lack of network, supabase-js
+ * goes on without one: the server would take the family for strangers, refuse their changes and show them nothing.
+ */
+export async function hasSession(sb: SupabaseClient, timeoutMs: number): Promise<boolean> {
+  if (!sb.auth) return true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const late = new Promise<false>((r) => (timer = setTimeout(() => r(false), timeoutMs)));
+    return await Promise.race([sb.auth.getSession().then(({ data }) => !!data.session), late]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** a change sent later than this after it was made had to wait, and things may have moved on */
 const LATE_MS = 5_000;
 const MAX_SERVER_FAILS = 5;
@@ -212,6 +229,8 @@ export interface SupabaseRepoOptions {
    * deleted by someone else and the change no longer makes sense). It has already been undone on screen.
    */
   onRejected?: (m: Mutation, message: string) => void;
+  /** somebody else had already cooked that planned dish, so nothing was taken for it again */
+  onCookedAlready?: (m: Extract<Mutation, { t: 'cook' }>) => void;
   /** a request with no answer after this long counts as lost (default 15 s) */
   timeoutMs?: number;
 }
@@ -349,6 +368,11 @@ export class SupabaseFamilyRepo implements FamilyRepo {
       return;
     }
     const my = ++this.fetchSeq;
+    if (!(await hasSession(this.sb, this.timeoutMs))) {
+      if (!this.disposed && my === this.fetchSeq) this.goOffline();
+      return;
+    }
+    if (this.disposed || my !== this.fetchSeq) return;
     this.touched.clear();
     const fid = this.familyId;
     const ctl = new AbortController();
@@ -573,7 +597,9 @@ export class SupabaseFamilyRepo implements FamilyRepo {
     try {
       while (this.queue.length && !this.disposed) {
         if (isOffline()) return this.goOffline();
+        if (!(await hasSession(this.sb, this.timeoutMs))) return this.goOffline();
         const op = this.queue[0];
+        if (!op || this.disposed) return;
         this.lastAttempt = Date.now();
         let err: unknown = null;
         try {
@@ -876,10 +902,12 @@ export class SupabaseFamilyRepo implements FamilyRepo {
               p_op: m.log_id ?? op.id,
             })
             .abortSignal(s),
-        )) as { inventory?: any[]; log?: any } | any[] | null;
+        )) as { inventory?: any[]; log?: any; duplicate?: boolean } | any[] | null;
         // 0002 returned the rows only; 0003 returns {inventory, log}
         this.upsertRows('inventory', Array.isArray(rows) ? rows : (rows?.inventory ?? []));
         if (rows && !Array.isArray(rows) && rows.log) this.upsertRows('cooked', [rows.log]);
+        // our own, sent again because the answer got lost, is no news
+        if (rows && !Array.isArray(rows) && rows.duplicate && rows.log?.cooked_by && rows.log.cooked_by !== this.userId) this.opts.onCookedAlready?.(m);
         return;
       }
       case 'plan.add':

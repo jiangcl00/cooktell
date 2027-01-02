@@ -557,8 +557,21 @@ export function Segmented<T extends string>({
   /** page-level filter: text tabs with an underline instead of a pill switch */
   tabs?: boolean;
 }) {
+  // more tabs than fit: the chosen one is in sight
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const on = row.current?.querySelector<HTMLElement>('[aria-selected=true]');
+    if (!tabs || !row.current || !on) return;
+    const [box, tab] = [row.current.getBoundingClientRect(), on.getBoundingClientRect()];
+    // only as far as it takes
+    row.current.scrollLeft += Math.max(0, tab.right - box.right) + Math.min(0, tab.left - box.left);
+  }, [tabs, value]);
   return (
-    <div className={`segmented${small ? ' small' : ''}${tabs ? ' tabs' : ''}${options.length > 4 ? ' many' : ''}`} role="tablist">
+    <div
+      ref={row}
+      className={`segmented${small ? ' small' : ''}${tabs ? ' tabs' : ''}${options.length > 4 ? ' many' : ''}`}
+      role="tablist"
+    >
       {options.map((o) => (
         <button key={o.value} role="tab" aria-selected={o.value === value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>
           {o.label}

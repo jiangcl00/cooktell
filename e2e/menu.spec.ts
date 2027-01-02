@@ -89,6 +89,11 @@ test('hot pot goes on the menu, and what went in is ticked when it is eaten', as
   await meal.getByRole('button', { name: '扣食材' }).click();
   await sheet(app).getByRole('checkbox', { name: /鸡翅/ }).click();
   await sheet(app).getByRole('textbox', { name: '鸡翅' }).fill('4');
+  // closed by mistake: still ticked
+  await sheet(app).getByRole('button', { name: '关闭' }).click();
+  await expect(app.locator('.sheet')).toHaveCount(0);
+  await meal.getByRole('button', { name: '扣食材' }).click();
+  await expect(sheet(app).getByRole('textbox', { name: '鸡翅' })).toHaveValue('4');
   await sheet(app).getByRole('button', { name: '吃完了，扣库存（1 样）' }).click();
   await expect(app.locator('.sheet')).toHaveCount(0);
   await expect(today.locator('.meal.done', { hasText: '火锅' })).toHaveCount(1);

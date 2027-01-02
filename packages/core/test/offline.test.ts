@@ -32,6 +32,8 @@ class MemKV implements KV {
 
 class FakeSupabase {
   online = true;
+  /** the sign-in ran out and is not renewed yet; the server refuses strangers */
+  signedIn = true;
   refuse: ((q: Req) => { message: string; status: number; code?: string } | null) | null = null;
   calls: Req[] = [];
   tables: Record<string, Map<string, Row>> = {
@@ -73,6 +75,7 @@ class FakeSupabase {
   async handle(q: Req, apply: () => unknown): Promise<Answer> {
     await Promise.resolve();
     if (!this.online) return NO_ANSWER;
+    if (!this.signedIn) return { data: null, error: { message: 'permission denied', code: '42501' }, status: 403 };
     this.calls.push(q);
     const no = this.refuse?.(q);
     if (no) return { data: null, error: { message: no.message, code: no.code ?? '' }, status: no.status };
@@ -104,7 +107,8 @@ class FakeSupabase {
       const p = { abortSignal: () => p, then: (ok: any, bad: any) => this.rpc(name, args).then(ok, bad) };
       return p;
     };
-    return { from: (t: string) => new FakeQuery(this, t), rpc, channel: () => chan, removeChannel: async () => 'ok' } as unknown as SupabaseClient;
+    const auth = { getSession: async () => ({ data: { session: this.signedIn ? {} : null }, error: null }) };
+    return { auth, from: (t: string) => new FakeQuery(this, t), rpc, channel: () => chan, removeChannel: async () => 'ok' } as unknown as SupabaseClient;
   }
 }
 
@@ -273,6 +277,29 @@ describe('offline write queue', () => {
     expect(kv.getItem(cloudCacheKeys(U, F).queue)).toBeNull();
     await until(() => r2.getState().connection !== 'offline', 'back online');
     expect(egg(r2).quantity).toBe(8);
+    r2.dispose();
+  });
+
+  it('waits for the sign-in to be renewed instead of sending changes as a stranger', async () => {
+    const srv = new FakeSupabase();
+    const kv = new MemKV();
+    const refused: string[] = [];
+    const r1 = await open(srv, kv);
+    srv.online = false;
+    await r1.mutate(bump(2));
+    r1.dispose();
+
+    srv.online = true; // the network is back before the sign-in is
+    srv.signedIn = false;
+    const r2 = new SupabaseFamilyRepo(srv.client(), F, U, { storage: kv, onRejected: (_m, msg) => refused.push(msg) });
+    await r2.refresh();
+    await until(() => r2.getState().connection === 'offline', 'offline badge');
+    expect(r2.getState()).toMatchObject({ pending: 1, error: null });
+    srv.signedIn = true;
+    await r2.refresh();
+    await until(() => r2.getState().pending === 0, 'queue to drain');
+    expect(refused).toEqual([]);
+    expect(srv.tables.inventory_items.get(EGG)!.quantity).toBe(8);
     r2.dispose();
   });
 

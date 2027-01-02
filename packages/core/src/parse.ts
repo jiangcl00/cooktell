@@ -48,6 +48,15 @@ export function readNumber(text: string): number | null {
   return n == null ? null : n + (said![2] ? 0.5 : 0);
 }
 
+/** "ground turkey 1 lb in the freezer", "ice cream frozen" */
+const ENGLISH_PLACE = /^(.*\S)\s+(?:\(?(?:in|into|to)\s+(?:the\s+|my\s+)?(freezer|fridge|refrigerator|pantry|cupboard)\)?|(frozen))$/i;
+function placedEnglish(line: string): { rest: string; location: Location } | null {
+  const m = CJK.test(line) ? null : ENGLISH_PLACE.exec(line.trim());
+  if (!m) return null;
+  const at = (m[2] ?? m[3]).toLowerCase();
+  return { rest: m[1], location: /^fr(?:ee|oz)/.test(at) ? 'freezer' : /ridge/.test(at) ? 'fridge' : 'pantry' };
+}
+
 const PLACE_WORDS: Record<string, Location> = { 冷冻: 'freezer', 冷藏: 'fridge', 常温: 'pantry' };
 
 const NUM_TAIL = /(\d+(?:\.\d+)?|\d*\.\d+)$/;
@@ -71,27 +80,31 @@ function splitTrailingNumber(s: string): { rest: string; qty: number } | null {
 const SAID = '(?:\\d+(?:\\.\\d+)?|[一二两三四五六七八九十百半]+)';
 const UNIT_AFTER = unitWords().map(([w]) => w).filter((w) => /[一-鿿]/.test(w) && w !== '勺').join('|');
 const SIZED = new RegExp(`(${SAID}\\s*)[大小整](?=${UNIT_AFTER})`, 'g');
+const COUNTER = new RegExp(`(${SAID}\\s*)([盘碟份串朵粒])`, 'g');
 const numberOf = (w: string) => (/\d/.test(w) ? parseFloat(w) : parseChineseNumber(w));
 
-/** "牛奶 1瓶 1月10日到期", "酸奶 3天后过期", "milk exp 1/10": the date, and the rest without it. The day nearest to now when no year is said. */
+/** "牛奶 1瓶 1月10日到期", "牛奶 1瓶 保质期到1/10", "酸奶 3天后过期", "milk exp 1/10": the date, and the rest without it. The day nearest to now when no year is said. */
 function dated(line: string): { rest: string; expires: string } | null {
   const m =
     /^(.*?)[\s(（]*(?:到期[日是]?\s*[:：]?\s*)?(?:(\d{4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?\s*(?:之?前吃完|到期|过期)[)）]?\s*$/.exec(line) ??
-    /^(.*?)[\s(（]*(?:\bexp(?:ires?|iry)?\b\.?|\bbest before\b|\buse by\b|到期[日是]?)\s*(?:on\s+|[:：]\s*)?(?:(\d{4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?[)）]?\s*$/i.exec(line);
+    /^(.*?)[\s(（]*(?:\bexp(?:ires?|iry)?\b\.?|\bbest (?:before|by)\b|\b(?:use|sell)[ -]by\b|\bgood until\b|到期[日是]?|保质期?[到至是]?)\s*(?:on\s+|[:：]\s*)?(?:(\d{4})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?[)）]?\s*$/i.exec(line);
   const today = todayStr();
   if (m?.[1].trim()) {
     const at = (year: number) => `${year}-${m[3].padStart(2, '0')}-${m[4].padStart(2, '0')}`;
     let expires = at(Number(m[2] ?? today.slice(0, 4)));
     if (!m[2] && expires < addDays(today, -60)) expires = at(Number(today.slice(0, 4)) + 1);
+    // there is no February 30th: the last day of the month is meant
+    const last = new Date(Date.UTC(Number(expires.slice(0, 4)), Number(m[3]), 0)).getUTCDate();
+    if (Number(m[4]) > last && Number(m[4]) <= 31) expires = `${expires.slice(0, 8)}${last}`;
     const real = new Date(`${expires}T00:00:00Z`);
     if (!Number.isNaN(real.getTime()) && real.toISOString().slice(0, 10) === expires) return { rest: m[1].trim(), expires };
   }
-  const soon = /^(.*?)[\s(（]*(?:(\d{1,3}|[一二两三四五六七八九十]+)\s*天[之以]?后?|(今天|明天|后天))\s*(?:到期|过期)[)）]?\s*$/.exec(line);
-  const days = soon && (soon[3] ? ['今天', '明天', '后天'].indexOf(soon[3]) : numberOf(soon[2]));
+  const soon = /^(.*?)[\s(（]*(?:(\d{1,3}|[一二两三四五六七八九十]+)\s*天[之以]?后?|(前天|昨天|今天|明天|后天))\s*(?:就|刚|已经?)?(?:到期|过期)了?[)）]?\s*$/.exec(line);
+  const days = soon && (soon[3] ? ['前天', '昨天', '今天', '明天', '后天'].indexOf(soon[3]) - 2 : numberOf(soon[2]));
   return soon?.[1].trim() && days != null ? { rest: soon[1].trim(), expires: addDays(today, days) } : null;
 }
 
-/** Ways of counting that are not units here: 俩, 一打, 一板鸡蛋 (a tray of thirty), 一小把. */
+/** Ways of counting that are not units here: 俩, 一打, 一板鸡蛋 (a tray of thirty), 一小把, 两盘肥牛, 五串, 三朵. */
 function plainCount(s: string): string {
   const times = (n: number) => (all: string, w: string) => {
     const q = numberOf(w.trim());
@@ -103,9 +116,13 @@ function plainCount(s: string): string {
       .replace(/(?:(\d+)\s+)?(\d+)\s*[/⁄]\s*(\d+)(?![\d/])/g, (all, whole: string | undefined, a: string, b: string) => (Number(b) ? String(Math.round((Number(whole ?? 0) + Number(a) / Number(b)) * 1000) / 1000) : all));
   }
   return s
+    .replace(/[０-９Ａ-Ｚａ-ｚ．]/g, (c) => c.normalize('NFKC'))
+    // 两三个: enough for either, as with 2-3 cloves
+    .replace(new RegExp(`[一二两三四五六七八]([二三四五六七八九])(?=\\s*(?:${UNIT_AFTER}))`, 'g'), (all: string, b: string) => (CN_DIGIT[all[0]] + 1 === CN_DIGIT[b] ? b : all))
     .replace(/俩个?/g, '两个')
     .replace(/仨个?/g, '三个')
     .replace(SIZED, '$1')
+    .replace(COUNTER, (_all: string, w: string, c: string) => `${w}${/[盘碟份]/.test(c) ? '盒' : c === '串' ? '根' : '个'}`)
     .replace(new RegExp(`(${SAID}\\s*)打(?!卤|糕)`, 'g'), times(12))
     .replace(new RegExp(`(${SAID}\\s*)板(?!栗|鸭|筋|油)`, 'g'), /蛋/.test(s) ? times(30) : (_all: string, w: string) => `${w}盒`);
 }
@@ -121,6 +138,9 @@ function plainEnglish(line: string): string {
   const by = (n: number, unit: string) => (_all: string, q: string) => `${Math.round((/\d/.test(q) ? Number(q) : 1) * n * 100) / 100}${unit}`;
   let s = line
     .replace(/^\s*[-•*·▢]\s+/, '')
+    .trim()
+    .replace(/^half\s+(?:an?\s+)?(?!an?\b|dozen|and\b|&)(?=[a-z])/i, '0.5 ')
+    .replace(/^(?:an?\s+)?([a-z]+)\s+of\s+(?=[a-z])/i, (all, w: string) => (parseUnit(w) ? `1 ${w} of ` : all))
     .replace(/(\d?)\s*([½¼¾⅓⅔⅛])/g, (_all, d: string, f: string) => `${d} ${SIGNS[f]}`.trim())
     .replace(/(?:\b(\d+)[\s-]+)?\b(\d+)\s*[/⁄]\s*(\d+)(?![\d/])/g, (all, whole: string | undefined, a: string, b: string) => (Number(b) ? String(Math.round((Number(whole ?? 0) + Number(a) / Number(b)) * 1000) / 1000) : all))
     // 2-3 cloves: enough for either
@@ -133,6 +153,8 @@ function plainEnglish(line: string): string {
     .replace(re(`(?:${num}|\\b(?:an?|one))\\s+dozen\\b`), by(12, ''))
     .replace(re(`(?:${num}|\\b(?:an?|one))\\s*(?:quarts?|qts?)\\b`), by(4, ' cups'))
     .replace(re(`(?:${num}|\\b(?:an?|one))\\s*pints?\\b`), by(2, ' cups'));
+  // a 5 lb bag of chicken is five pounds of chicken
+  s = s.replace(re(`^(${num}[\\s-]*(?:lbs?|oz|ounces?|pounds?|g|kg))\\s+(?:bags?|packs?|packages?|box(?:es)?|containers?|tubs?|blocks?)\\s+(?:of\\s+)?(?=[a-z])`), '$1 ');
   if (/butter/i.test(s)) s = s.replace(re(`(?:${num}|\\b(?:an?|one))\\s*sticks?\\b`), by(113, 'g'));
   s = s.replace(re(`^(${num}\\s*[a-z]+)\\s+of\\s+`), '$1 ');
   const pinch = /^(?:an?\s+|\d+\s+)?(?:(?:small|big|large|good|generous)\s+)?(?:pinch|dash|sprinkle|handful|drizzle|splash)(?:es)?\s+(?:of\s+)?(.+)$/i.exec(s);
@@ -140,7 +162,7 @@ function plainEnglish(line: string): string {
   return s.replace(/,?\s+(?:or\s+)?to taste$/i, ' some');
 }
 
-const HOW = new RegExp(`^(?:${CUT}|fresh|large|medium|small|extra|boneless|skinless|ripe|organic|cold|warm|packed|lean)\\s+`, 'i');
+const HOW = new RegExp(`^(?:${CUT}|fresh|large|medium|small|extra|boneless|skinless|ripe|organic|cold|warm|packed|lean|baby|whole|skim|frozen|\\d(?:\\.\\d)?%)\\s+`, 'i');
 
 /** "garlic, minced" and "large fresh eggs" are garlic and eggs; what is in a can is something else than the fresh food */
 function keyOf(name: string, unit: UnitCode | null): string | null {
@@ -174,6 +196,11 @@ export function parseItemLine(raw: string): ParsedLine | null {
   if (date) {
     const p = parseItemLine(date.rest);
     return p && { ...p, expires: date.expires };
+  }
+  const put = placedEnglish(raw);
+  if (put) {
+    const p = parseItemLine(put.rest);
+    return p && { ...p, location: put.location };
   }
   raw = plainEnglish(plainCount(raw));
   const where = /^(.*[^\s（(放存])[\s（(]*[放存]?(冷冻|冷藏|常温)[)）]?$/.exec(raw.trim());
@@ -375,7 +402,19 @@ function parseSpoken(seg: string): ParsedLine[] | null {
     if (tail.length && (tail[0] in PLACE_WORDS || (amounts.length === 1 && !tail.every(isKnown)))) return null;
     out = [...names.flatMap((n, i) => make(n, amounts[i])), ...make(tail)];
   }
-  return out.length > 1 || !lead ? out : null;
+  return out.length > 1 || !lead ? placed(out) : null;
+}
+
+/** "半斤虾冷冻 三个玉米", "虾半斤冷冻 鸡蛋6个": where it is kept is not part of a name */
+function placed(lines: ParsedLine[]): ParsedLine[] {
+  return lines.map((p, i) => {
+    const own = /^(.+?)[\s（(]*[放存]?(冷冻|冷藏|常温)[)）]?$/.exec(p.name);
+    const before = i > 0 ? /^(?:冷冻|冷藏|常温)\s+(.+)$/.exec(p.name) : null;
+    const next = /^(冷冻|冷藏|常温)\s+/.exec(lines[i + 1]?.name ?? '');
+    const name = own?.[1] ?? before?.[1];
+    const word = own?.[2] ?? next?.[1];
+    return { ...p, ...(name && { name, key: keyOf(name, p.unit) }), ...(word && { location: PLACE_WORDS[word] }) };
+  });
 }
 
 const SEP = /[,，、;；。！\n]+/;
@@ -384,11 +423,18 @@ const SEP = /[,，、;；。！\n]+/;
 export function parseItemList(text: string): ParsedLine[] {
   const out: ParsedLine[] = [];
   // "garlic, minced" is one thing
-  for (const seg of text.replace(new RegExp(`,\\s*${CUT}(?=\\s*(?:[,;\\n]|$))`, 'gi'), '').split(SEP)) {
+  for (const seg of text.replace(new RegExp(`,\\s*${CUT}(?:\\s+and\\s+${CUT})?(?=\\s*(?:[,;\\n]|$))`, 'gi'), '').split(SEP)) {
     const date = dated(seg);
     if (date) {
       const p = parseItemLine(seg);
       if (p) out.push(p);
+      continue;
+    }
+    const put = placedEnglish(seg);
+    if (put) {
+      // said of the last one
+      const some = parseItemList(put.rest);
+      out.push(...some.slice(0, -1), ...some.slice(-1).map((p) => ({ ...p, location: put.location })));
       continue;
     }
     const t = plainEnglish(plainCount(seg.trim().replace(/([a-z])[.!]$/i, '$1')));
@@ -427,11 +473,12 @@ export function looksLikeReceipt(text: string): boolean {
 
 /**
  * The things bought, from the text of a receipt (copied out of a photo). Prices, codes, totals and shop details go;
- * what is left still needs a look, so callers show it before adding anything.
+ * what is left still needs a look, so callers show it before adding anything. Paper and soap only for families that
+ * keep track of them (`home`).
  */
-export function parseReceipt(text: string): ParsedLine[] {
+export function parseReceipt(text: string, opts: { home?: boolean } = {}): ParsedLine[] {
   // a photo of an English receipt may still have the odd Chinese character misread into it
-  if ((text.match(/[一-鿿]/g) ?? []).length * 20 < (text.match(/[a-z]/gi) ?? []).length) return parseUsReceipt(text);
+  if ((text.match(/[一-鿿]/g) ?? []).length * 20 < (text.match(/[a-z]/gi) ?? []).length) return parseUsReceipt(text, opts.home);
   const out: ParsedLine[] = [];
   for (const raw of text.split(/\n+/)) {
     if (NOT_FOOD.test(raw) || /@|\/\s*(?:lb|kg|斤|ea)\b/i.test(raw) || /\d{1,4}[-/:]\d{1,2}[-/:]\d{1,4}/.test(raw)) continue;

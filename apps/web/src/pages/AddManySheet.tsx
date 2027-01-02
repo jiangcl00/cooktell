@@ -2,6 +2,8 @@ import {
   categoryKey,
   defaultLocation,
   getIngredient,
+  homeGoodName,
+  homeKind,
   impliedUnit,
   isFrozenName,
   looksLikeReceipt,
@@ -16,7 +18,8 @@ import {
 } from '@cooktell/core';
 import { useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { Icon, Segmented, Sheet, useFeedback } from '../ui';
+import { useSettings } from '../store';
+import { Icon, Segmented, Sheet, useDiscard, useFeedback } from '../ui';
 import { readReceipt, type OcrStage } from '../ocr';
 import { SayHint } from './AddBar';
 import { UnitOptions } from './ItemSheet';
@@ -46,7 +49,8 @@ export function AddManySheet({
   onAdd(entries: IntakeEntry[], where: Where): Promise<boolean>;
   onClose(): void;
 }) {
-  const { t, name } = useI18n();
+  const { t, name, lang } = useI18n();
+  const { homeGoods } = useSettings();
   const { toast } = useFeedback();
   const [text, setText] = useState('');
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -56,6 +60,11 @@ export function AddManySheet({
   const [stage, setStage] = useState<OcrStage | null>(null);
   const photo = useRef<HTMLInputElement>(null);
   const closed = useRef(false);
+
+  const close = useDiscard(!!text.trim() || !!rows, () => {
+    closed.current = true;
+    onClose();
+  });
 
   async function readPhoto(file: File | undefined) {
     if (!file || stage) return;
@@ -78,18 +87,22 @@ export function AddManySheet({
 
   function read(text: string): boolean {
     const receipt = looksLikeReceipt(text);
-    const found = receipt ? parseReceipt(text) : parseItemList(text);
+    const found = receipt ? parseReceipt(text, { home: homeGoods }) : parseItemList(text);
     if (!found.length) return false;
+    const paper = (p: (typeof found)[number]) => (receipt && !p.key && !p.unit ? homeKind(p.name) : undefined);
     setRows(
-      found.map((p, id) => ({
+      found.map((p, id) => {
+        const home = paper(p);
+        return {
         id,
         loc: p.location,
         expires: p.expires,
         // what the till calls BNLS CK BRST goes in as what the family calls it
-        name: (receipt && p.key ? name({ name: p.name, key: p.key }) : p.name).slice(0, 80),
-        printed: receipt && p.key ? p.name : undefined,
-        ...(p.unit && p.unit !== 'some' ? { qty: String(p.qty ?? 1), unit: p.unit } : p.qty != null ? { qty: String(p.qty), unit: impliedUnit(p.qty, getIngredient(p.key)) } : said(unsaidAmount(p.key, p.name))),
-      })),
+        name: (receipt && p.key ? name({ name: p.name, key: p.key }) : home ? homeGoodName(home, lang) : p.name).slice(0, 80),
+        printed: receipt && (p.key || home) ? p.name : undefined,
+        ...(home ? said({ qty: home.qty * (p.qty ?? 1), unit: home.unit }) : p.unit && p.unit !== 'some' ? { qty: String(p.qty ?? 1), unit: p.unit } : p.qty != null ? { qty: String(p.qty), unit: impliedUnit(p.qty, getIngredient(p.key)) } : said(unsaidAmount(p.key, p.name))),
+        };
+      }),
     );
     return true;
   }
@@ -119,10 +132,7 @@ export function AddManySheet({
   return (
     <Sheet
       title={t('many.title')}
-      onClose={() => {
-        closed.current = true;
-        onClose();
-      }}
+      onClose={close}
       footer={
         rows ? (
           <div className="row gap">

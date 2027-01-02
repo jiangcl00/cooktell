@@ -11,6 +11,8 @@ import {
   makesOf,
   suggestDishes,
   eatersOn,
+  expiryState,
+  pairCooking,
   foodKey,
   normalizeName,
   overduePlans,
@@ -97,6 +99,8 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
   const [counting, setCounting] = useState<string | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [cookingId, setCookingId] = useState<string | null>(null);
+  const [eatenPot, setEatenPot] = useState<{ log: string; recipe_id: string } | null>(null);
+  const logOf = useMemo(() => new Map(pairCooking(s.cooked, s.plans).flatMap((r) => (r.plan && r.entry ? [[r.plan.id, r.entry.id] as const] : []))), [s.cooked, s.plans]);
   const cookLines = useCookLines();
   const cookNow = useCookNow();
   const settings = useSettings();
@@ -144,7 +148,8 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
     if (potKindOf(recipe.id)) return setCookingId(p.id);
     const { lines, canMake } = cookLines(recipe, p.servings);
     // what it makes goes into the stock too, and only the cook knows how much came out
-    if (makesOf(recipe) || !canMake || !lines.length || lines.some((l) => l.manual) || lines.every((l) => l.line.ing.optional)) return setCookingId(p.id);
+    const old = lines.some((l) => expiryState(l.item, today).state === 'expired');
+    if (old || makesOf(recipe) || !canMake || !lines.length || lines.some((l) => l.manual) || lines.every((l) => l.line.ing.optional)) return setCookingId(p.id);
     setBusy(true);
     if (await cookNow(recipe, p.servings, lines.map((line) => ({ line, amount: line.amount })), p, true)) haptic('success');
     setBusy(false);
@@ -291,14 +296,25 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
                             />
                           );
                         const r = recipeOf(p.recipe_id);
+                        const log = logOf.get(p.id);
+                        const text = (
+                          <>
+                            <Plate recipe={r} size={40} />
+                            <span className="meal-text">
+                              <span className="meal-name">{titleOf(r)}</span>
+                              {log && settings.pots[log] && <span className="meal-sub">{t('pot.see')}</span>}
+                            </span>
+                          </>
+                        );
                         return (
                           <li key={p.id} className="meal done" style={vt('meal', p.id)}>
-                            <span className="meal-main">
-                              <Plate recipe={r} size={40} />
-                              <span className="meal-text">
-                                <span className="meal-name">{titleOf(r)}</span>
-                              </span>
-                            </span>
+                            {log && settings.pots[log] ? (
+                              <button className="meal-main" onClick={() => setEatenPot({ log, recipe_id: p.recipe_id })}>
+                                {text}
+                              </button>
+                            ) : (
+                              <span className="meal-main">{text}</span>
+                            )}
                             <span className="meal-status ok">
                               <Icon name="check" size={13} /> {t('plan.done')}
                             </span>
@@ -341,6 +357,7 @@ export function PlanPage({ goShopping }: { goShopping(): void }) {
         ) : (
           <RecipeSheet key={open.id} recipe={openRecipe} plan={open} onClose={() => setOpenId(null)} />
         ))}
+      {eatenPot && <PotSheet key={eatenPot.log} eaten={eatenPot} onClose={() => setEatenPot(null)} />}
       {showHistory && <HistorySheet history={history} onClose={() => setShowHistory(false)} />}
       {cooking &&
         cookingRecipe &&
@@ -383,6 +400,8 @@ function HistorySheet({ history, onClose }: { history: ReturnType<typeof cookHis
   const recipes = useAllRecipes();
   const [open, setOpen] = useState<Recipe | null>(null);
   const [eating, setEating] = useState<string | null>(null);
+  const { pots } = useSettings();
+  const [pot, setPot] = useState<{ log: string; recipe_id: string } | null>(null);
   return (
     <Sheet title={t('history.title')} onClose={onClose}>
       {history.map(({ day, dishes }) => (
@@ -393,12 +412,12 @@ function HistorySheet({ history, onClose }: { history: ReturnType<typeof cookHis
               const r = recipes.find((x) => x.id === d.recipe_id) ?? null;
               return (
                 <li key={d.id} className="item">
-                  <button className="item-main with-plate" disabled={!r || !!potKindOf(r.id)} onClick={() => setOpen(r)}>
+                  <button className="item-main with-plate" disabled={!r || (!!potKindOf(r.id) && !pots[d.id])} onClick={() => (pots[d.id] ? setPot({ log: d.id, recipe_id: d.recipe_id }) : setOpen(r))}>
                     <Plate recipe={r} size={40} />
                     <span className="meal-text">
                       <span className="item-name">{r ? title(r) : (d.title ?? t('plan.status.unknown'))}</span>
                       <span className="item-sub muted small">
-                        {[t('plan.servings', { n: d.servings }), d.by && t('history.by', { who: who(d.by) })].filter(Boolean).join(' · ')}
+                        {[t('plan.servings', { n: d.servings }), d.by && t('history.by', { who: who(d.by) }), pots[d.id] && t('pot.see')].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                   </button>
@@ -411,6 +430,7 @@ function HistorySheet({ history, onClose }: { history: ReturnType<typeof cookHis
       ))}
       {eating && <DayIntakeSheet key={eating} day={eating} onClose={() => setEating(null)} />}
       {open && <RecipeSheet key={open.id} recipe={open} onClose={() => setOpen(null)} />}
+      {pot && <PotSheet key={pot.log} eaten={pot} onClose={() => setPot(null)} />}
     </Sheet>
   );
 }

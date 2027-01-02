@@ -287,7 +287,7 @@ export function Sheet({
   const { t } = useI18n();
   const sheet = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
-  const closing = useRef(false);
+  const closing = useRef<Animation | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -295,9 +295,10 @@ export function Sheet({
   const close = useCallback(() => {
     const el = sheet.current;
     const bd = backdrop.current;
-    if (closing.current) return;
+    // on its way out; but once it is down and its owner asked first, it can be closed again
+    if (closing.current && closing.current.playState !== 'finished') return;
+    closing.current?.cancel();
     if (!el || !bd || matchMedia('(prefers-reduced-motion: reduce)').matches) return closeRef.current();
-    closing.current = true;
     bd.classList.add('closing');
     const wide = matchMedia('(min-width: 700px)').matches;
     const from = getComputedStyle(el).transform;
@@ -307,15 +308,16 @@ export function Sheet({
         : [{ transform: from === 'none' ? 'translateY(0)' : from }, { transform: 'translateY(100%)' }],
       { duration: wide ? 150 : 230, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' },
     );
+    closing.current = anim;
     anim.onfinish = () => {
       if (!sheet.current) return; // gone already: something else was opened meanwhile, and that one stays
       closeRef.current();
       // an owner that keeps the sheet open after all gets it back
       window.setTimeout(() => {
-        if (!sheet.current) return;
+        if (!sheet.current || closing.current !== anim) return;
         anim.cancel();
         backdrop.current?.classList.remove('closing');
-        closing.current = false;
+        closing.current = null;
       }, 60);
     };
   }, []);

@@ -5231,3 +5231,7 @@ body:has(.pick-bar) .toast {
   flex: 0 1 auto;
   white-space: normal;
 }
+
+.expired-mark {
+  margin-left: 6px;
+}

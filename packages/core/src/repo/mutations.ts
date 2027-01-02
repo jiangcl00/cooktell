@@ -2,6 +2,7 @@ import type { IntakeOp, NewInventory, NewShopping } from '../match';
 import { withAlias, withCategory, withNickname } from '../catalog';
 import { withNutrients, type NutrientValues } from '../nutrients';
 import { withDayPeople, withDishKind } from '../portion';
+import { withoutPot, withPotChange, type PotUse } from '../pot';
 import { withShare } from '../shares';
 import { withAvoid, withHidden } from '../recipes';
 import { withPersonal } from '../types';
@@ -62,6 +63,10 @@ export type Mutation =
   | { t: 'kind.set'; id: string; kinds: DishKind[] }
   /** how many people eat on a day; null = as usual */
   | { t: 'people.set'; day: string; n: number | null }
+  /** what went into a hot pot, more (or, below zero, less) of it; `op` is an id of its own. See pot.ts */
+  | { t: 'pot.change'; log_id: string; op: string; day: string; uses: PotUse[]; /** written down along with the cooking, not a correction */ first?: boolean }
+  /** that meal was taken back */
+  | { t: 'pot.forget'; log_id: string }
   | { t: 'plan.add'; items: NewPlan[] }
   | { t: 'plan.update'; id: string; patch: PlanPatch }
   | { t: 'plan.share'; id: string; who: string; pct: number | null }
@@ -294,6 +299,16 @@ export function applyMutation(d: FamilyData, m: Mutation, ctx: MutationCtx): Fam
     case 'people.set': {
       if (!d.family) return d;
       const settings = { ...d.family.settings, dayPeople: withDayPeople(d.family.settings.dayPeople, m.day, m.n) };
+      return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
+    }
+    case 'pot.change': {
+      if (!d.family) return d;
+      const settings = { ...d.family.settings, pots: withPotChange(d.family.settings.pots, m) };
+      return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
+    }
+    case 'pot.forget': {
+      if (!d.family) return d;
+      const settings = { ...d.family.settings, pots: withoutPot(d.family.settings.pots, m.log_id) };
       return { ...d, family: { ...d.family, settings, updated_at: ctx.now } };
     }
     case 'recipe.hide': {

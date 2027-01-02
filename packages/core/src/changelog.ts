@@ -19,6 +19,13 @@ export interface ChangeDay {
  */
 export const CHANGELOG: ChangeDay[] = [
   {
+    day: '2027-01-02',
+    items: [
+      { zh: ['火锅吃完了也能改放了什么', '在菜单里点吃完的火锅、麻辣烫、烧烤，就能看到放了哪些。漏记的补上，记错的去掉，库存跟着改。'], en: ['Correct a hot pot afterwards', 'Tap a hot pot, malatang or barbecue that is done on the menu to see what went in. Add what was forgotten or take off what was not used, and the pantry follows.'] },
+      { zh: ['过期的食材会标出来', '过期的还算家里有，但在菜谱和扣食材时会写上「已过期」。'], en: ['Expired food is marked', 'It still counts as being at home, but recipes and the deduct page now say that it has expired.'] },
+    ],
+  },
+  {
     day: '2027-01-01',
     items: [
       { zh: ['断网买东西更放心了', '在没信号的超市里打勾、入库，过几个小时再打开，联网后也不会丢。'], en: ['Shopping without a signal is safer', 'What you tick off and put away in a shop without reception is kept, also when you open the app again hours later.'] },

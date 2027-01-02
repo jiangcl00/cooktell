@@ -36,6 +36,7 @@ import {
   type RecipeIngredient,
   readNumber,
   cookingId,
+  expiryState,
   idFrom,
   noneLeft,
 } from '@cooktell/core';
@@ -170,6 +171,12 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
     if (await run({ t: 'recipe.delete', id: recipe.id })) onClose();
   }
 
+  /** it counts as being there, but whoever cooks should know */
+  const expiredOf = (l: LineMatch) => {
+    const old = l.items.filter((it) => expiryState(it, today).state === 'expired').length;
+    return !old ? null : old === l.items.length ? 'inv.expired' : 'recipe.partExpired';
+  };
+
   const lineRow = (l: LineMatch, i: number) => (
     <li key={i} className={`line ${l.state}`}>
       <span className="dot" aria-hidden="true">
@@ -177,6 +184,7 @@ export function RecipeSheet({ recipe, plan, onAdd, onClose }: { recipe: Recipe; 
       </span>
       <span className="grow">
         {lineName(l)}
+        {expiredOf(l) && <span className="pill tiny bad expired-mark">{t(expiredOf(l)!)}</span>}
         {l.state === 'ok' && portionsFor(l) && <small className="take-portions">{portionsFor(l)}</small>}
         {m.missing.includes(l) && (
           <button className="at-home" onClick={() => void atHome(l)} aria-label={t('recipe.atHomeName', { name: lineName(l) })}>
@@ -613,6 +621,7 @@ export function CookSheet({
               <li key={i} className="line">
                 <span className="grow">
                   {name(l.item)}
+                  {expiryState(l.item, today).state === 'expired' && <span className="pill tiny bad expired-mark">{t('inv.expired')}</span>}
                   <span className="muted small">
                     {' '}
                     {lines.some((x) => x !== l && x.item.name === l.item.name) && `· ${[t(`inv.loc.${l.item.location}`), sayKeeps(t, l.item, today)].filter(Boolean).join(' · ')} `}

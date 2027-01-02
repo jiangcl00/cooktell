@@ -1,4 +1,4 @@
-import { add, amountOf, expect, sheet, tab, test } from './helpers';
+import { add, amountOf, expect, sheet, stock, tab, test } from './helpers';
 
 test('today’s menu says what it lacks, and what to thaw', async ({ app }) => {
   await tab(app, '库存');
@@ -103,4 +103,52 @@ test('hot pot goes on the menu, and what went in is ticked when it is eaten', as
   await expect(meal).toHaveCount(1);
   await tab(app, '库存');
   await expect(amountOf(app, '鸡翅')).toHaveText('10个');
+});
+
+test('what went into the hot pot is corrected afterwards', async ({ app }) => {
+  await tab(app, '菜单');
+  const today = app.locator('.agenda-day.today');
+  await today.getByRole('button', { name: /加菜/ }).click();
+  await sheet(app).getByRole('button', { name: '火锅', exact: true }).click();
+  await today.locator('.meal', { hasText: '火锅' }).getByRole('button', { name: '扣食材' }).click();
+  await sheet(app).getByRole('checkbox', { name: /鸡翅/ }).click();
+  await sheet(app).getByRole('textbox', { name: '鸡翅' }).fill('4');
+  await sheet(app).getByRole('button', { name: '吃完了，扣库存（1 样）' }).click();
+  await expect(app.locator('.sheet')).toHaveCount(0);
+  const eaten = today.locator('.meal.done', { hasText: '火锅' });
+  await eaten.getByRole('button', { name: /看放了什么/ }).click();
+  await expect(sheet(app).getByRole('textbox', { name: '鸡翅' })).toHaveValue('4');
+  await sheet(app).getByRole('textbox', { name: '鸡翅' }).fill('3');
+  await sheet(app).getByRole('checkbox', { name: /豆腐/ }).click(); // forgotten, and now it is all gone
+  await sheet(app).getByRole('button', { name: '改好了' }).click();
+  await expect(app.locator('.sheet')).toHaveCount(0);
+  // there are both of them now, also in the history
+  await app.getByRole('button', { name: /做过的菜/ }).click();
+  await sheet(app).getByRole('button', { name: /火锅/ }).click();
+  await expect(sheet(app).getByRole('textbox', { name: '鸡翅' })).toHaveValue('3');
+  await expect(sheet(app).getByRole('textbox', { name: '豆腐' })).toHaveValue('1');
+  await app.goBack();
+  await expect(app.locator('.sheet')).toHaveCount(1);
+  await app.goBack();
+  await expect(app.locator('.sheet')).toHaveCount(0);
+  await tab(app, '库存');
+  await expect(amountOf(app, '鸡翅')).toHaveText('7个');
+  await expect(stock(app, '豆腐')).toHaveCount(0);
+});
+
+test('expired food counts, and is said to be expired before it is used', async ({ app }) => {
+  await tab(app, '库存');
+  await add(app, '牛腩 1000克 昨天过期');
+  await tab(app, '菜单');
+  const today = app.locator('.agenda-day.today');
+  await today.getByRole('button', { name: /加菜/ }).click();
+  await sheet(app).getByRole('button', { name: /土豆炖牛肉/ }).click();
+  const meal = today.locator('.meal', { hasText: '土豆炖牛肉' });
+  await meal.locator('.meal-main').click();
+  await expect(sheet(app).locator('.line', { hasText: '牛' }).first()).toContainText('已过期');
+  await sheet(app).getByRole('button', { name: '关闭' }).click();
+  await expect(app.locator('.sheet')).toHaveCount(0);
+  // not taken in one tap: the cook is asked first
+  await meal.getByRole('button', { name: '扣食材' }).click();
+  await expect(sheet(app).locator('.deduct .line', { hasText: '牛腩' })).toContainText('已过期');
 });

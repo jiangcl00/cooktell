@@ -354,12 +354,14 @@ test('shopping without a connection for longer than a sign-in lasts loses nothin
   await mum.context().setOffline(true);
   await add(mum, '香蕉 6根');
   await toBuy(mum, '牛奶').getByRole('checkbox').click();
+  await expect(toBuy(mum, '牛奶').getByRole('checkbox')).toBeChecked();
   await mum.evaluate(() => {
     const s = JSON.parse(localStorage.getItem('cooktell.auth')!);
     localStorage.setItem('cooktell.auth', JSON.stringify({ ...s, expires_at: Math.floor(Date.now() / 1000) - 60 }));
   });
   await mum.reload();
   await expect(toBuy(mum, '香蕉')).toBeVisible({ timeout: 5_000 }); // at once, not after half a minute of trying
+  await expect(toBuy(mum, '牛奶').getByRole('checkbox')).toBeChecked();
   await mum.context().setOffline(false);
   await expect(toBuy(dad, '香蕉')).toBeVisible({ timeout: 25_000 });
   await expect(toBuy(dad, '牛奶').getByRole('checkbox')).toBeChecked();
@@ -386,6 +388,17 @@ test('two say what went into the same hot pot: the second is told', async ({ pho
   await expect(mum.locator('.meal')).toContainText('做过了');
   await dad.context().setOffline(false);
   await expect(dad.getByText('家里人已经扣过「火锅」了')).toBeVisible({ timeout: 20_000 });
+  // he sees what she wrote down, and adds his
+  await expect(dad.locator('.conn')).toHaveText('实时同步', { timeout: 15_000 });
+  await dad.reload();
+  await dad.getByRole('button', { name: /看放了什么/ }).click();
+  await expect(sheet(dad).getByRole('checkbox', { name: /番茄/ })).toBeChecked();
+  await expect(sheet(dad).getByRole('checkbox', { name: /土豆/ })).not.toBeChecked();
+  await sheet(dad).getByRole('checkbox', { name: /土豆/ }).click();
+  await sheet(dad).getByRole('button', { name: '改好了' }).click();
+  await tab(mum, '库存');
+  await expect(amountOf(mum, '土豆')).toHaveText('3个');
+  await expect(amountOf(mum, '番茄')).toHaveText('3个');
 });
 
 test('the copy on the phone is saved when the app is left', async ({ phone }) => {

@@ -5,6 +5,7 @@ import { report } from '../report';
 import type { CookEntry, Family, FamilyData, FamilySettings, InventoryItem, Member, PlanItem, Recipe, ShoppingItem } from '../types';
 import { withAlias, withCategory, withNickname } from '../catalog';
 import { withNutrients } from '../nutrients';
+import { withoutPot, withPotChange } from '../pot';
 import { withDayPeople, withDishKind } from '../portion';
 import { withAvoid, withHidden } from '../recipes';
 import { withPersonal } from '../types';
@@ -274,6 +275,8 @@ export class SupabaseFamilyRepo implements FamilyRepo {
   private flushing = false;
   /** the last request got no answer: we are effectively offline until one gets through */
   private stalled = false;
+  /** meals this phone wanted to record, after somebody else had */
+  private cookedByOthers = new Set<string>();
   private lastAttempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private retryDelay = 0;
@@ -907,7 +910,10 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         this.upsertRows('inventory', Array.isArray(rows) ? rows : (rows?.inventory ?? []));
         if (rows && !Array.isArray(rows) && rows.log) this.upsertRows('cooked', [rows.log]);
         // our own, sent again because the answer got lost, is no news
-        if (rows && !Array.isArray(rows) && rows.duplicate && rows.log?.cooked_by && rows.log.cooked_by !== this.userId) this.opts.onCookedAlready?.(m);
+        if (rows && !Array.isArray(rows) && rows.duplicate && rows.log?.cooked_by && rows.log.cooked_by !== this.userId) {
+          if (m.log_id) this.cookedByOthers.add(m.log_id);
+          this.opts.onCookedAlready?.(m);
+        }
         return;
       }
       case 'plan.add':
@@ -972,6 +978,12 @@ export class SupabaseFamilyRepo implements FamilyRepo {
         return this.writeSettings((cur) => ({ ...cur, nicknames: withNickname(cur.nicknames, m.key, m.name) }));
       case 'kind.set':
         return this.writeSettings((cur) => ({ ...cur, dishKinds: withDishKind(cur.dishKinds, m.id, m.kinds) }));
+      case 'pot.change':
+        // what this phone sent was not taken, somebody else's was: it must not be written down either
+        if (m.first && this.cookedByOthers.has(m.log_id)) return;
+        return this.writeSettings((cur) => ({ ...cur, pots: withPotChange(cur.pots, m) }));
+      case 'pot.forget':
+        return this.writeSettings((cur) => ({ ...cur, pots: withoutPot(cur.pots, m.log_id) }));
       case 'people.set':
         return this.writeSettings((cur) => ({ ...cur, dayPeople: withDayPeople(cur.dayPeople, m.day, m.n) }));
       case 'avoid.set':

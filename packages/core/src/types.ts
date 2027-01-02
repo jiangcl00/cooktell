@@ -1,3 +1,5 @@
+import type { PotRecord } from './pot';
+
 export type Lang = 'zh' | 'en';
 
 export type Location = 'fridge' | 'freezer' | 'pantry';
@@ -114,6 +116,8 @@ export interface CookEntry {
 export type DishKind = 'main' | 'home' | 'guest';
 
 export interface FamilySettings {
+  /** 火锅这类吃完后记下放了什么：做菜记录 id → 用了哪些（全家共享），见 withPotChange */
+  pots?: Record<string, PotRecord>;
   /** 盐糖油酱醋等基础调味料默认视为家里有 */
   assumeStaples?: boolean;
   /** 葱姜蒜默认视为家里有 */
@@ -192,6 +196,7 @@ export interface FamilyData {
 }
 
 export const DEFAULT_SETTINGS: Required<FamilySettings> = {
+  pots: {},
   assumeStaples: true,
   assumeAromatics: false,
   homeGoods: false,
